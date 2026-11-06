@@ -21,3 +21,4 @@ cube_tree_website/UI_references/
 
 # last-layer generator work dir (binary, pruning tables, raw solutions; tools/ll-gen.js)
 cube_tree_website/llgen-work/
+_local/
