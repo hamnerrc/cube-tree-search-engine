@@ -974,9 +974,22 @@ static inline bool enter(const S &s, int frame, int g, int t, S &u, int &nf) {
   if (f + hc > B) return false;
   lastF = f + hc;
   if (h <= hGoalMax && cur->exact.count(fullKey(u, nf)) && acceptsEnd(path, n)) {
-    double sc = exactScore(vector<int>(path, path + n));
+    // goal 0 accepts any final frame (llScore drops a final rotation); what
+    // the site shows ends with U on top: a frame off the y family gets the
+    // rotation that brings it back (free: llScore drops it, so the output
+    // scores as read, >= the floors). A lead's closing that ends off the y
+    // family is not taken (appending would change how llScore reads it).
+    vector<int> out(path, path + n);
+    bool take = true;
+    if (!YFAM[nf]) {
+      bool closing = n >= 3 && TOKROT[path[0]] && !TOKROT[path[1]] && t == TOKINV[path[0]];
+      int fix = -1;
+      for (int r = 0; r < NTOK && fix < 0; r++) if (TOKROT[r] && YFAM[NF[nf][r]]) fix = r;
+      if (closing || fix < 0) take = false; else out.push_back(fix);
+    }
+    double sc = take ? exactScore(out) : INFINITY;
     if (sc <= bound.load() + 1e-9) {
-      string a = algString(n);
+      string a; for (size_t i = 0; i < out.size(); i++) { if (i) a += ' '; a += TOKNAME[out[i]]; }
       std::lock_guard<std::mutex> lk(solMu);
       if (!seen.count(a)) { seen.insert(a); sols.push_back({sc, startIdx, a}); tightenLocked(); }
     }
