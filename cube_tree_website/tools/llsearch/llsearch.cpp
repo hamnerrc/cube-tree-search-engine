@@ -422,6 +422,7 @@ static string tableKey() {
   auto mix = [&](double v) { uint64_t x; memcpy(&x, &v, 8); h = (h ^ x) * 1099511628211ULL; };
   for (int t = 0; t < NTOK; t++) mix(TOKFLOOR[t]);
   mix(FLOORBITS[NTOK]); mix((double)GOAL);
+  if (GOAL == 0) mix(2.0); // goal states AUF-then-rotation (older goal-0 tables are wrong)
   char buf[64]; snprintf(buf, sizeof buf, "%s_g%d_%016llx", SETNAME.c_str(), GOAL, (unsigned long long)h);
   return buf;
 }
@@ -472,11 +473,14 @@ static void buildTables() {
   if (cur && loaded == key) return;
   delete cur; cur = new Tables(); loaded = key;
   // goal states in every frame (a closing rotation of a lead is free; in
-  // goal 0 any final rotation is) -- exact: the frames a solution may end in
+  // goal 0 any final rotation is) -- exact: the frames a solution may end in.
+  // A goal state is the pattern (AUF) first, then the whole-cube rotation:
+  // mul(n, ROT[f]). The other order turns the spatial top layer of a rotated
+  // cube, which after an x or z is not the last layer.
   vector<Cubie> G = goalStates(GOAL);
   for (int f = 0; f < 24; f++) {
     if (GOAL != 0 && !YFAM[f]) continue;
-    for (auto &n : G) cur->exact.insert(fullKey(fromCubie(mul(ROT[f], n)), f));
+    for (auto &n : G) cur->exact.insert(fullKey(fromCubie(mul(n, ROT[f])), f));
   }
   // sources: every goal state in all 24 orientations, plus the ends whose
   // last U costs no MCC (algSpeed's ignoreauf: "... U" before a free
@@ -484,7 +488,7 @@ static void buildTables() {
   vector<pair<Cubie, double>> srcs;
   double endBits = NAT * FLOORBITS[NTOK];
   for (int f = 0; f < 24; f++) for (auto &n : G) {
-    Cubie g = mul(ROT[f], n);
+    Cubie g = mul(n, ROT[f]);
     srcs.push_back({g, endBits});
     for (int u = 0; u < NTOK; u++) if (TOK_ISU[u]) {
       double cu = TOKFLOOR[u] - MCCMIN[u];
@@ -619,7 +623,7 @@ static void buildSuffixTables() {
   vector<Cubie> G = goalStates(GOAL);
   set<size_t> cs, ea, eb, js;
   for (int f = 0; f < 24; f++) for (auto &n : G) {
-    S s = fromCubie(mul(ROT[f], n));
+    S s = fromCubie(mul(n, ROT[f]));
     cs.insert(cIdx(s.cp, s.tw)); ea.insert(eIdx(s.pa, s.oa)); eb.insert(eIdx(s.pb, s.ob)); js.insert(jIdx(s.c4, s.e4));
   }
   int q0 = (int)floor(NAT * MINEND0 / Q);
@@ -783,7 +787,7 @@ static void buildFullEndings() {
   vector<Cubie> G = goalStates(GOAL);
   vector<FS> src;
   { unordered_set<uint64_t> seenK;
-    for (int f = 0; f < 24; f++) for (auto &n : G) { FS x{fromCubie(mul(ROT[f], n)), f}; if (seenK.insert(fullKey(x.s, x.f)).second) src.push_back(x); } }
+    for (int f = 0; f < 24; f++) for (auto &n : G) { FS x{fromCubie(mul(n, ROT[f])), f}; if (seenK.insert(fullKey(x.s, x.f)).second) src.push_back(x); } }
   int r[66];
   double C = 10; long long n = countEndings(C, r, 0);
   for (;;) {
@@ -1077,7 +1081,7 @@ static void runCase(const string &id, const vector<S> &starts, double seedBound)
     // the largest bound any goal state has: deeper nodes skip the goal lookup
     hGoalMax = 0;
     vector<Cubie> G = goalStates(GOAL);
-    for (int f = 0; f < 24; f++) for (auto &n : G) { S x = fromCubie(mul(ROT[f], n)); hGoalMax = max(hGoalMax, max(hm(x), fullSlots.empty() ? 0 : fullLookup(fullKey(x, f)))); }
+    for (int f = 0; f < 24; f++) for (auto &n : G) { S x = fromCubie(mul(n, ROT[f])); hGoalMax = max(hGoalMax, max(hm(x), fullSlots.empty() ? 0 : fullLookup(fullKey(x, f)))); }
   }
   // Bands up to the first alg (the best: the band before held none); then
   // one pass to best + MARGIN, keeping at most topN (the bound falls to the

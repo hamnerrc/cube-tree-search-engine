@@ -336,7 +336,7 @@ async function runSet(setId, from = 0, to = Infinity, only = null, extraSeeds = 
     input += `LM ${lmFile(setId, named.get(i))}\nCASE ${i} 20 ${sd} 30 4\n${starts.map(cub).join('\n')}\n`;
   }
   const t0 = Date.now();
-  let cur = null, done = 0, stopped = 0;
+  let cur = null, done = 0, stopped = 0, badTotal = 0;
   await run(input, (l) => {
     if (l.startsWith('CASE ')) {
       const [, id, n, best, complete, nodes, ms, , st] = l.split(' ');
@@ -345,13 +345,22 @@ async function runSet(setId, from = 0, to = Infinity, only = null, extraSeeds = 
       const [, sc, pre, ...alg] = l.split(' ');
       cur.algs.push([PRE[+pre], alg.join(' '), +sc]);
     } else if (l.startsWith('END ') && cur) {
+      // every alg is replayed on the site's cube (ll-build does it again); one
+      // that fails is a search bug: dropped, and said loudly
+      const st = named.get(cur.i).state;
+      const bad = cur.algs.filter(a => LLB.preAufFor(setId, st, a[1]) < 0);
+      if (bad.length) {
+        badTotal += bad.length;
+        console.log(`  REPLAY FAILED ${setId} ${cur.i}: ${bad.length} algs, e.g. ${bad[0][0]} ${bad[0][1]}`);
+        cur.algs = cur.algs.filter(a => !bad.includes(a));
+      }
       fs.writeFileSync(path.join(dir, `${cur.i}.json`), JSON.stringify(cur));
       done++; if (cur.stopped) stopped++;
       console.log(`${setId} ${cur.i}: ${cur.algs.length} algs, best ${cur.best.toFixed(2)}, complete to ${cur.complete.toFixed(2)}${cur.stopped ? ' (time limit)' : ''}, ${(cur.ms / 1000).toFixed(1)} s  [${done}/${todo.length}, ${((Date.now() - t0) / 60000).toFixed(1)} min]`);
       cur = null;
     }
   });
-  console.log(`${setId}: ${done} cases in ${((Date.now() - t0) / 60000).toFixed(1)} min, ${stopped} stopped by the time limit`);
+  console.log(`${setId}: ${done} cases in ${((Date.now() - t0) / 60000).toFixed(1)} min, ${stopped} stopped by the time limit${badTotal ? `, ${badTotal} ALGS FAILED THE REPLAY` : ''}`);
 }
 
 if (require.main === module) {
