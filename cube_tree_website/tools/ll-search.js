@@ -240,7 +240,9 @@ async function trace(setId, index, alg) {
 }
 
 // the ending budget per set (tables built once per set, cached)
-const SUFFIX_BY_SET = {};
+// (the sets that finish the cube have the deepest algs, ~80: a bigger budget,
+// built once per set, ~30 min, pays back many times per case)
+const SUFFIX_BY_SET = { pll: 50, zbll: 50, '1lll': 50 };
 const suffixOf = setId => Number(process.env.LLSEARCH_SUF || SUFFIX_BY_SET[setId] || SUFFIX_C);
 const PRE = ['', 'U', 'U2', "U'"];
 
@@ -278,13 +280,45 @@ function seeds(setId) {
   return out;
 }
 
-async function runSet(setId, from = 0, to = Infinity) {
+/**
+ * Second pass: the cases a time limit stopped, again (a longer limit via
+ * LLSEARCH_TIME), seeded with the best they found; the old and new lists merge.
+ */
+async function rerun(setId) {
+  const dir = path.join(WORK, 'search', setId);
+  if (!fs.existsSync(dir)) return;
+  const old = new Map();
+  for (const f of fs.readdirSync(dir)) {
+    const m = /^(\d+)\.json$/.exec(f);
+    if (!m) continue;
+    const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    if (r.stopped) old.set(+m[1], r);
+  }
+  if (!old.size) { console.log(`${setId}: no stopped cases`); return; }
+  for (const i of old.keys()) fs.renameSync(path.join(dir, `${i}.json`), path.join(dir, `${i}.prev.json`));
+  await runSet(setId, 0, Infinity, [...old.keys()], new Map([...old].filter(([, r]) => r.best > 0).map(([i, r]) => [i, r.best])));
+  for (const [i, prev] of old) {
+    const file = path.join(dir, `${i}.json`);
+    if (!fs.existsSync(file)) { fs.renameSync(path.join(dir, `${i}.prev.json`), file); continue; }
+    const cur = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const seen = new Set(cur.algs.map(a => a[1]));
+    for (const a of prev.algs) if (!seen.has(a[1])) cur.algs.push(a);
+    cur.algs.sort((a, b) => a[2] - b[2]);
+    cur.algs = cur.algs.slice(0, 20);
+    if (cur.stopped) cur.complete = Math.max(cur.complete, prev.complete);
+    fs.writeFileSync(file, JSON.stringify(cur));
+    fs.unlinkSync(path.join(dir, `${i}.prev.json`));
+  }
+}
+
+async function runSet(setId, from = 0, to = Infinity, only = null, extraSeeds = null) {
   const cases = AlgSets.enumerateCases(setId);
   const named = new Map(LLB.namedCases(setId).map(c => [c.index, c]));
   const dir = path.join(WORK, 'search', setId);
   fs.mkdirSync(dir, { recursive: true });
   const todo = [];
   for (let i = from; i < Math.min(to, cases.length); i++) {
+    if (only && !only.includes(i)) continue;
     if (setId === '1lll' && AlgSets.llEO(cases[i].rep)) continue;
     if (!fs.existsSync(path.join(dir, `${i}.json`))) todo.push(i);
   }
@@ -294,6 +328,7 @@ async function runSet(setId, from = 0, to = Infinity) {
   let input = prelude(setId, named.get(todo[0])) + `SUFFIX ${suffixOf(setId)}\nFULL ${process.env.LLSEARCH_FULL ?? 0}\n` + ysym + `MARGIN ${marginOf(setId)}\n`
     + `TIMELIMIT ${Number(process.env.LLSEARCH_TIME || 300)}\nTHREADS ${process.env.LLSEARCH_THREADS || 4}\n`;
   const seed = process.env.LLSEARCH_NOSEED ? new Map() : seeds(setId);
+  if (extraSeeds) for (const [i, v] of extraSeeds) if (!(v >= (seed.get(i) ?? Infinity))) seed.set(i, v);
   console.log(`${setId}: ${todo.length} cases to search, ${[...seed.keys()].filter(i => todo.includes(i)).length} seeded from the database`);
   for (const i of todo) {
     const starts = AlgSets.uPowers().map(u => AlgSets.mul(cases[i].rep, u));
@@ -329,6 +364,7 @@ if (require.main === module) {
   } else if (cmd === 'score') scoreCheck(a, +b).then(ok => process.exit(ok ? 0 : 1), fail);
   else if (cmd === 'fuzz') fuzz(a, b ? +b : undefined).catch(fail);
   else if (cmd === 'checkdb') checkDb(a).catch(fail);
+  else if (cmd === 'rerun') rerun(a).catch(fail);
   else if (cmd === 'run') runSet(a, b ? +b : 0, c ? +c : Infinity).catch(fail);
   else if (cmd === 'trace') trace(a, +b, c).catch(fail);
   else if (cmd === 'case') oneCase(a, +b, c ? +c : 20, d ? +d : 24).catch(fail);
