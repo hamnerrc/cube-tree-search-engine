@@ -212,3 +212,46 @@ solver_function with a look-ahead parameter) driven by `tools/ll-search.js`
      (lossless: the alg without it scores the same and solves).
   2. In F2L-solved sets a leading y is an AUF of the same alg, plus a cost.
      Those branches are skipped (YSYM).
+
+## Status (2026-11-30): the whole database, and scoring in context
+
+- **Batch over every set** (`node tools/ll-search.js run <set>`, then
+  `ll-build.js build <set>`): per-case time limits PLL 120 s, OLL 90 s, COLL and
+  ZBLS 45 s, ZBLL 45 s, OLS 10 s, 1LLL 15 s. Seeded with the database's best.
+  Smart cutoff: bands of 2 until the first alg (the proven best), then one pass
+  to best + margin (PLL/OLL 24, others 16), at most 20 kept; a case stops early
+  when nothing more is within the margin.
+  - PLL: best proven in 20 of 21 (V found at 86.8, not proven in 120 s).
+  - OLL: 48 of 57 complete to the margin, the rest best proven.
+  - COLL: best proven in 306 of 329. ZBLS: 296 of 302 complete.
+- **Bug fixed (935095c):** goal states in the sets that finish the cube were
+  "rotate, then turn the spatial U layer"; after an x or z that is not the last
+  layer. 594 ZBLL algs were wrong (ll-build's replay dropped them all) and the
+  ending tables missed real goals. Now AUF-then-rotation; the driver replays
+  every alg and prints `REPLAY FAILED`. PLL and ZBLL were searched again.
+- **Scoring in context (`tools/ll-context.js`, developer's idea):** an alg is
+  ranked by what it costs inside a solve: after every case of the previous step
+  (weighted by probability, each with its current first alg) and each of the 4
+  AUFs the cube can arrive in, `llScore(prev + AUF + alg) - llScore(prev)`.
+  Previous steps: PLL after OLL; OLL, COLL, OLS and ZBLS after an F2L pair
+  (ZBLS's plain F2L cases). ZBLL (and 1LLL with it) stays ranked alone: in
+  context the pros' ZBLLs ranked a little lower (first 39.0% -> 36.0%). The junction: the recognition pause allows a free
+  regrip (speed = the cheaper of going straight on and a fresh start), no turn
+  merging across it, a trailing y of the previous alg dropped (it is an AUF). A
+  rotation that opens the alg is a real rotation (alone, `z ... z'` was a 1.5
+  regrip). Checked on reco.nz pro solves (how often the pro's alg ranks first):
+
+  | set | alone | in context | top 3 alone | top 3 in context |
+  |---|---|---|---|---|
+  | PLL (7,438 steps) | 27.9% | 36.9% | 40.6% | 53.1% |
+  | OLL (6,040) | 54.8% | 56.1% | 74.8% | 72.6% |
+  | COLL (225) | 45.8% | 47.6% | 69.8% | 68.0% |
+  | ZBLS (62) | 29.0% | 37.1% | 38.7% | 46.8% |
+  | ZBLL (1,493; not used) | 39.0% | 36.0% | 70.6% | 70.3% |
+
+  Going straight on (no pause) made OLL worse (48%); merging turns across the
+  junction (R' + R' = R2) favoured algs that start with R (OLL 50%). Trap: a
+  previous alg's lead rotation must never pair with the current alg's last
+  rotation as one wrap (`y' R' U2 R` + `... y` read as a 1.5 regrip).
+  `ll-build` scores the best 30 alone (OLS 20) plus every community alg in
+  context; `LL_NO_CONTEXT=1` builds with the old score.

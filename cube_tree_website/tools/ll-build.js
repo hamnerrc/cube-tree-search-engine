@@ -452,8 +452,14 @@ function postAuf(setId, state, pre, body) {
   throw new Error('postAuf: not solved');
 }
 
+// candidates scored in context per case (ll-context.js; LL_NO_CONTEXT=1: alone)
+const CTX_POOL = { default: 30, ols: 20 };
+
 function buildSet(setId, { requireRaw = true } = {}) {
   const cases = namedCases(setId);
+  const LLC = require('./ll-context.js');
+  const ctxList = process.env.LL_NO_CONTEXT ? null : LLC.contexts(setId);
+  if (ctxList) console.log(`${setId}: scored in context, after ${LLC.PREV_OF[setId]} (${ctxList.length} cases)`);
   let missing = 0, genBest = 0, dbBest = 0, withDb = 0, rejected = 0, noAlgs = 0;
   const outCases = cases.map((c) => {
     // 1LLL's oriented-edge cases are ZBLL's and PLL's: their lists as built there
@@ -501,6 +507,18 @@ function buildSet(setId, { requireRaw = true } = {}) {
       // awkward, whatever its moves (developer, 2026-10-14: pros turn the
       // u G perms, f OLL 51, B OLL 52, S algs; the rule had hidden them)
       if ((proUse(setId).get(a.body) || 0) >= AWK_PRO_USES || (a.votes || 0) >= AWK_VOTES) a.awk = { ...a.awk, awkward: false, drop: false };
+    }
+    // the score in a solve (tools/ll-context.js): after the previous step's
+    // algs and an AUF. Computed for the best CTX_POOL alone and every
+    // community alg; the rest are out (alone they are far behind).
+    if (ctxList) {
+      const byAlone = [...cand.values()].sort((a, b) => a.score - b.score);
+      const pool = new Set(byAlone.slice(0, CTX_POOL[setId] || CTX_POOL.default));
+      for (const a of cand.values()) if (a.src === 'db') pool.add(a);
+      for (const a of cand.values()) {
+        a.alone = a.score;
+        a.score = pool.has(a) ? LLC.contextScore(setId, a.body, LLC.allPres(setId, c.state, a.body), model, ctxList) : Infinity;
+      }
     }
     // (an alg several databases list counts as a vote from each of the others)
     const weight = a => (a.votes || 0) + Math.max(0, a.from.length - 1);
