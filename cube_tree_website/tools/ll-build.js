@@ -278,6 +278,17 @@ function rawSolutions(setId, i) {
   const parts = RAW_PARTS[setId].get(i);
   return parts ? parts.map(f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))) : null;
 }
+/**
+ * rawSolutions plus the score-driven search's list for the case (tools/ll-search.js
+ * run: <work>/search/<set>/<i>.json), as one more part.
+ */
+function allSolutions(setId, i) {
+  const raw = rawSolutions(setId, i);
+  const file = path.join(WORK, 'search', setId, `${i}.json`);
+  if (!fs.existsSync(file)) return raw;
+  const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return [...(raw || []), { ms: 'ALL', algs: s.algs.map(([pre, body]) => [pre, body]) }];
+}
 
 /** Every case of a set: display state, name, group, database algs. */
 function namedCases(setId) {
@@ -471,7 +482,7 @@ function buildSet(setId, { requireRaw = true } = {}) {
       if (p < 0) { rejected++; continue; }
       add(body, p, 'db', 0, a.from);
     }
-    const raw = rawSolutions(setId, c.index);
+    const raw = allSolutions(setId, c.index);
     if (!raw) missing++;
     if (!raw && setId === '1lll' && !c.db.length && !(c.extra || []).length) noAlgs++;
     for (const part of raw || []) {
