@@ -20,6 +20,12 @@
  * previous case uses its current first alg (data/ll/<prev>.json). A trailing
  * y of the previous alg is dropped (before a last-layer alg a y is an AUF).
  *
+ * OLS and ZBLS (always in the front-right slot) follow the third pair (developer,
+ * 2026-11-30): 1/3 a pair alg then y, 1/3 then y' (the last slot brought to
+ * the front), 1/9 each a pair inserted in front-left, back-left or back-right
+ * (the last slot already in front). The other slots' algs are the pair algs
+ * mirrored: L-R for front-left, F-B for back-right, both for back-left.
+ *
  *   node tools/ll-context.js eval <set> [prev ...]   pro algs' ranks, alone vs in context
  */
 'use strict';
@@ -51,11 +57,51 @@ function merge(tokens) {
   return out;
 }
 
+const y2Tok = new Map();
+/** The alg turned half way round (y2 ... y2 conjugate): front-right becomes back-left. */
+function y2Alg(toks) {
+  if (!y2Tok.size) {
+    const all = [...'URFDLBurfdlbMESxyz'].flatMap(f => [f, `${f}'`, `${f}2`]);
+    const result = t => applyAlgorithm(SOLVED_FACELETS, t);
+    for (const t of all) {
+      const u = all.find(v => result(`y2 ${v} y2`) === result(t));
+      if (!u) throw new Error(`ll-context: no y2 conjugate for ${t}`);
+      y2Tok.set(t, u);
+    }
+  }
+  return toks.map(t => { const u = y2Tok.get(t); if (!u) throw new Error(`ll-context: cannot turn ${t}`); return u; });
+}
+const lrAlg = toks => AlgSets.mirrorAlg(toks.join(' ')).split(' ').filter(Boolean);
+/** OLS's previous step: the third pair (see the header). */
+function thirdPair(pairs) {
+  const out = [];
+  for (const { alg, w } of pairs) {
+    out.push({ alg, rot: 'y', w: w / 3 }, { alg, rot: "y'", w: w / 3 });
+    out.push({ alg: lrAlg(alg), rot: '', w: w / 9 }); // front-left
+    out.push({ alg: y2Alg(lrAlg(alg)), rot: '', w: w / 9 }); // back-right
+    out.push({ alg: y2Alg(alg), rot: '', w: w / 9 }); // back-left
+  }
+  return out;
+}
+
 const contextCache = new Map();
 /** The previous step's algs with weights: [{ alg, w }] (w sums to 1). */
 function contexts(setId, dataDir = path.join(ROOT, 'data', 'll')) {
   const prev = PREV_OF[setId];
   if (!prev) return null;
+  if (THIRD_PAIR.has(setId) && prev === 'f2l') {
+    if (!contextCache.has('third-pair')) {
+      const pairs = previousAlgs('f2l', dataDir);
+      contextCache.set('third-pair', pairs && thirdPair(pairs));
+    }
+    return contextCache.get('third-pair');
+  }
+  return previousAlgs(prev, dataDir);
+}
+// the last-slot sets: their alg always goes in front-right, after the third pair
+const THIRD_PAIR = new Set(['ols', 'zbls']);
+if (process.env.LL_NO_THIRD_PAIR) THIRD_PAIR.clear(); // (for comparisons: the plain pair before)
+function previousAlgs(prev, dataDir) {
   if (contextCache.has(prev)) return contextCache.get(prev);
   const file = path.join(dataDir, `${prev === 'f2l' ? 'zbls' : prev}.json`);
   if (!fs.existsSync(file)) return null;
@@ -101,13 +147,19 @@ function mccOf(body, setId) {
  */
 const isRot = t => /^[xyz]/.test(t);
 const invRot = t => (t.endsWith("'") ? t[0] : t.endsWith('2') ? t : t + "'");
-function parts(prev, auf, rest0, model, setId) {
+/** A rotation before the alg, joined with the alg's own opening rotation (y y' -> nothing). */
+function withRot(rot, b) {
+  if (!rot) return b;
+  if (b.length && b[0][0] === rot[0]) return [...merge([rot, b[0]]), ...b.slice(1)];
+  return [rot, ...b];
+}
+function parts(prev, auf, rest0, model, setId, rot = '') {
   const P = AlgSets.llParams(setId);
   let p = prev, lead = 0;
   if (p.length > 2 && isRot(p[0]) && !isRot(p[1]) && p[p.length - 1] === invRot(p[0])) { p = p.slice(1, -1); lead = 1; }
   // the AUF joins the previous alg's last U turn; nothing else is merged
   // across the junction (R' then R' is not an R2 across a pause)
-  const toks = [...merge([...p, ...(auf ? [auf] : [])]), ...rest0];
+  const toks = [...merge([...p, ...(auf ? [auf] : [])]), ...withRot(rot, rest0)];
   if (AlgSets.SET_BY_ID[setId].goal === 0) while (toks.length > 1 && isRot(toks[toks.length - 1])) toks.pop();
   const body = toks.join(' ');
   let left = 0, turns = 0;
@@ -137,25 +189,26 @@ function contextScore(setId, body, pres, model, ctx = contexts(setId)) {
   const goal0 = AlgSets.SET_BY_ID[setId].goal === 0;
   // the alg's own speed after each AUF, starting fresh (the pause)
   const freshOwn = new Map();
-  const ownMcc = (auf) => {
-    if (!freshOwn.has(auf)) {
-      const own = [...(auf ? [auf] : []), ...b];
+  const ownMcc = (auf, rot) => {
+    const key = `${auf}|${rot}`;
+    if (!freshOwn.has(key)) {
+      const own = [...(auf ? [auf] : []), ...withRot(rot, b)];
       if (goal0) while (own.length > 1 && /^[xyz]/.test(own[own.length - 1])) own.pop();
-      freshOwn.set(auf, mccOf(own.join(' '), setId));
+      freshOwn.set(key, own.length ? mccOf(own.join(' '), setId) : 0);
     }
-    return freshOwn.get(auf);
+    return freshOwn.get(key);
   };
   const pp = prevParts(setId, ctx, model);
   let total = 0;
   for (let c = 0; c < ctx.length; c++) {
-    const { alg, w } = ctx[c];
+    const { alg, w, rot = '' } = ctx[c];
     let sum = 0;
     for (let r = 0; r < 4; r++) {
       let best = Infinity;
       for (const p of pres) {
         const auf = PRE[(p - r + 4) % 4];
-        const q = parts(alg, auf, b, model, setId);
-        const speed = MODE === 'pause' ? Math.min(q.mcc, pp[c].mcc + ownMcc(auf)) : q.mcc;
+        const q = parts(alg, auf, b, model, setId, rot);
+        const speed = MODE === 'pause' ? Math.min(q.mcc, pp[c].mcc + ownMcc(auf, rot)) : q.mcc;
         const s = q.rest + speed;
         if (s < best) best = s;
       }
