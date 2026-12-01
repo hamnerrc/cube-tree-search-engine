@@ -281,10 +281,11 @@ function seeds(setId) {
 }
 
 /**
- * Second pass: the cases a time limit stopped, again (a longer limit via
- * LLSEARCH_TIME), seeded with the best they found; the old and new lists merge.
+ * Second pass: the cases a time limit stopped (or only the listed ones:
+ * `rerun <set> 3,17`), again (a longer limit via LLSEARCH_TIME), seeded with
+ * the best they found; the old and new lists merge.
  */
-async function rerun(setId) {
+async function rerun(setId, only = null) {
   const dir = path.join(WORK, 'search', setId);
   if (!fs.existsSync(dir)) return;
   const old = new Map();
@@ -292,7 +293,7 @@ async function rerun(setId) {
     const m = /^(\d+)\.json$/.exec(f);
     if (!m) continue;
     const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-    if (r.stopped) old.set(+m[1], r);
+    if (r.stopped && (!only || only.includes(+m[1]))) old.set(+m[1], r);
   }
   if (!old.size) { console.log(`${setId}: no stopped cases`); return; }
   for (const i of old.keys()) fs.renameSync(path.join(dir, `${i}.json`), path.join(dir, `${i}.prev.json`));
@@ -373,7 +374,7 @@ if (require.main === module) {
   } else if (cmd === 'score') scoreCheck(a, +b).then(ok => process.exit(ok ? 0 : 1), fail);
   else if (cmd === 'fuzz') fuzz(a, b ? +b : undefined).catch(fail);
   else if (cmd === 'checkdb') checkDb(a).catch(fail);
-  else if (cmd === 'rerun') rerun(a).catch(fail);
+  else if (cmd === 'rerun') rerun(a, b ? b.split(',').map(Number) : null).catch(fail);
   else if (cmd === 'run') runSet(a, b ? +b : 0, c ? +c : Infinity).catch(fail);
   else if (cmd === 'trace') trace(a, +b, c).catch(fail);
   else if (cmd === 'case') oneCase(a, +b, c ? +c : 20, d ? +d : 24).catch(fail);
