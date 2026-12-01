@@ -46,6 +46,12 @@
  * a model built without their fold (5 folds by solve), held-out solves with
  * a model built from the training solves only.
  *
+ * TUNE_JUNCTION=pause scores a step as the cheaper of going straight on and
+ * starting fresh after the prior steps (the last-layer junction model,
+ * ll-context.js). Measured 2026-11-30 on 139 solves (cpools --solves 60):
+ * no difference (later steps mean log10 rank 0.247 -> 0.246, top 1 61.1% ->
+ * 60.8%), so the app keeps going straight on.
+ *
  * Cost of a step (as SolveSession.pathCost): algSpeed(prior steps + step)
  * + stepPenalty(step); the prior steps' own penalties are the same for every
  * alternative and cancel. Rank 1 = the pro's step scores best. Steps that a
@@ -403,19 +409,27 @@ function buildCache(pools, solvesByKey, sample, filter) {
   }
   return cache;
 }
+const JUNCTION = process.env.TUNE_JUNCTION || 'straight';
 function fillMcc(cache, params) {
   const vals = MCC_KEYS.map(k => params[k]);
   for (const c of cache) {
     let tail = [];
     let state = null;
+    let priorCost = 0;
     if (c.prior.length) {
       const st = S.algSpeed(c.prior, false, false, ...vals, null, c.prior.length);
       tail = c.prior.slice(st.offset);
       state = { offset: 0, starts: st.starts };
+      if (JUNCTION === 'pause') priorCost = S.algSpeed(c.prior, false, false, ...vals);
     }
     for (let i = 0; i < c.algs.length; i++) {
       const toks = c.algs[i].split(' ');
-      c.mcc[i] = (state ? S.algSpeed(tail.concat(toks), false, false, ...vals, state) : S.algSpeed(toks, false, false, ...vals)) + c.look[i];
+      let m = state ? S.algSpeed(tail.concat(toks), false, false, ...vals, state) : S.algSpeed(toks, false, false, ...vals);
+      // TUNE_JUNCTION=pause: a step may also start fresh after the previous
+      // one (a free regrip in the pause between steps), as the last-layer
+      // context scoring does (ll-context.js)
+      if (state && JUNCTION === 'pause') m = Math.min(m, priorCost + S.algSpeed(toks, false, false, ...vals));
+      c.mcc[i] = m + c.look[i];
     }
   }
 }
