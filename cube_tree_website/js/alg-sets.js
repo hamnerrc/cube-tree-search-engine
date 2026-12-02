@@ -14,7 +14,7 @@ const AlgSets = (() => {
   const EDGE_COLORS = EDGE_NAMES.map(n => [...n]);
   const SOLVED_LABELS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
   // the data files' cache-buster: bump it whenever data/ll/*.json are rebuilt
-  const DATA_VERSION = '20261202c';
+  const DATA_VERSION = '20261202d';
   const dataUrl = setId => `data/ll/${setId}.json?v=${DATA_VERSION}`;
 
   function labelsOf(facelets) {
