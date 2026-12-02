@@ -289,14 +289,23 @@ async function rerun(setId, only = null) {
   const dir = path.join(WORK, 'search', setId);
   if (!fs.existsSync(dir)) return;
   const old = new Map();
+  // an interrupted rerun left <i>.prev.json files: resume exactly that rerun
+  // (cases with a new <i>.json are done; the rest are searched), nothing else
   for (const f of fs.readdirSync(dir)) {
-    const m = /^(\d+)\.json$/.exec(f);
-    if (!m) continue;
-    const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-    if (r.stopped && (!only || only.includes(+m[1]))) old.set(+m[1], r);
+    const m = /^(\d+)\.prev\.json$/.exec(f);
+    if (m) old.set(+m[1], JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
   }
-  if (!old.size) { console.log(`${setId}: no stopped cases`); return; }
-  for (const i of old.keys()) fs.renameSync(path.join(dir, `${i}.json`), path.join(dir, `${i}.prev.json`));
+  if (old.size) console.log(`${setId}: resuming an interrupted rerun (${old.size} cases)`);
+  else {
+    for (const f of fs.readdirSync(dir)) {
+      const m = /^(\d+)\.json$/.exec(f);
+      if (!m) continue;
+      const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      if (r.stopped && (!only || only.includes(+m[1]))) old.set(+m[1], r);
+    }
+    if (!old.size) { console.log(`${setId}: no stopped cases`); return; }
+    for (const i of old.keys()) fs.renameSync(path.join(dir, `${i}.json`), path.join(dir, `${i}.prev.json`));
+  }
   await runSet(setId, 0, Infinity, [...old.keys()], new Map([...old].filter(([, r]) => r.best > 0).map(([i, r]) => [i, r.best])));
   for (const [i, prev] of old) {
     const file = path.join(dir, `${i}.json`);
@@ -306,6 +315,7 @@ async function rerun(setId, only = null) {
     for (const a of prev.algs) if (!seen.has(a[1])) cur.algs.push(a);
     cur.algs.sort((a, b) => a[2] - b[2]);
     cur.algs = cur.algs.slice(0, 20);
+    if (cur.algs.length && !(cur.best > 0 && cur.best <= cur.algs[0][2])) cur.best = cur.algs[0][2];
     if (cur.stopped) cur.complete = Math.max(cur.complete, prev.complete);
     fs.writeFileSync(file, JSON.stringify(cur));
     fs.unlinkSync(path.join(dir, `${i}.prev.json`));
