@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./cube_tree_website/data/ll/**)",
+      "Read(./cube_tree_website/data/f2l_nodes_and_edges.json)",
+      "Read(./archived_attempts/**)"
+    ]
+  }
+}
