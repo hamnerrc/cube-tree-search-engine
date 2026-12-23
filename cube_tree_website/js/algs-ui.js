@@ -56,6 +56,8 @@
 
   const hand = () => Hand.get();
   const secs = (set, a) => Pace.text(AlgData.seconds(set, a, hand()), hand());
+  // recognition + execution
+  const split = (set, a) => { const rec = AlgData.set(set).rec[hand()], f = Pace.factor(hand()); return `${(rec * f).toFixed(2)} + ${(a.cs / 100 * f).toFixed(2)}`; };
   function algHtml(a, typed = 0) {
     const body = a.alg.split(' ').map((t, k) => (k < typed ? `<b>${esc(t)}</b>` : esc(t))).join(' ');
     return `${a.pre ? `<span class="auf">(${a.pre})</span> ` : ''}${body}${a.post ? ` <span class="auf">(${esc(a.post)})</span>` : ''}`;
@@ -75,11 +77,18 @@
   const caseTitle = (set, name) => { const n = AlgData.set(set).name; return name.toLowerCase().startsWith(n.toLowerCase()) ? name : `${n} ${name}`; };
 
   // set menu
+  // the sets of the profile's method, for the hand in use
+  function mySets() {
+    const p = profile(), m = p && p.answers && p.answers.method && methodById(p.answers.method[hand()]);
+    return m ? m.sets : [];
+  }
   function renderMenu() {
     const box = $('set-tabs');
     if (!box.children.length) {
       let list = null, menu = null;
-      for (const s of MAN.sets) {
+      const mine = mySets();
+      const order = [...MAN.sets.filter(s => mine.includes(s.id)).sort((a, b) => mine.indexOf(a.id) - mine.indexOf(b.id)).map(s => ({ ...s, menu: 'My method' })), ...MAN.sets.filter(s => !mine.includes(s.id))];
+      for (const s of order) {
         if (s.menu !== menu) { menu = s.menu; box.appendChild(el('h3', 'menu-head', menu)); list = box.appendChild(el('ul', 'set-list')); }
         const b = el('button', 'set-item');
         b.type = 'button';
@@ -358,7 +367,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29966644');
+      worker = new Worker('js/alg-search-worker.js?v=29966651');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -516,7 +525,7 @@
       li.dataset.alg = a.alg;
       li.tabIndex = 0;
       li.innerHTML = `<span class="alg">${algHtml(a)}</span><span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(a.alg === main ? caption('algs.main') : sourceText(a))}</span>`
-        + `<span class="time">${secs(set, a)}</span><span class="stm">${a.stm}</span>`;
+        + `<span class="time" title="${caption('algs.time.title')}"><small>${split(set, a)}</small>${secs(set, a)}</span><span class="stm">${a.stm}</span>`;
       const tools = el('span', 'alg-tools');
       const star = el('button', 'btn quiet star', '★');
       star.type = 'button';
@@ -644,6 +653,7 @@
     idle(() => { CaseDiagram.warm(cssVar('--cube-line')); countAll(); });
     window.addEventListener('hashchange', openHash);
     const again = () => {
+      $('set-tabs').innerHTML = '';
       updateSearch();
       if ($('case-dialog').open && shown) openCase(shown.set, shown.k, shown.i, shown.alg);
     };

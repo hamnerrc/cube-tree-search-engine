@@ -413,6 +413,10 @@ details summary { cursor: pointer; color: var(--link); }
 .profile-row .choice { flex: 1; }
 .speed-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .speed-row .input { width: 80px; }
+.speed-row .pair { display: inline-flex; align-items: center; gap: 6px; }
+.device-row { padding: 12px 0; border-top: 1px solid var(--line-2); font-size: 12px; }
+.device-row .code-box { flex-basis: 100%; }
+.intro { padding: 2px 0 14px; max-width: 60ch; line-height: 1.5; }
 .level-readout { font-weight: bold; }
 .level-note { color: var(--dim); font-size: 12px; }
 .colour-row { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -538,8 +542,8 @@ details summary { cursor: pointer; color: var(--link); }
 .match-time { font-variant-numeric: tabular-nums; color: var(--dim); }
 
 /* case dialog */
-.case-dialog { width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 40px); margin: auto; padding: 0; overflow: hidden; }
-.case-body { display: grid; grid-template-columns: minmax(220px, 0.8fr) minmax(300px, 1.3fr); gap: 16px; padding: 12px 14px 14px; height: min(560px, calc(100vh - 80px)); }
+.case-dialog { width: min(1120px, calc(100vw - 32px)); max-height: calc(100vh - 40px); margin: auto; padding: 0; overflow: hidden; }
+.case-body { display: grid; grid-template-columns: minmax(220px, 0.65fr) minmax(300px, 1.35fr); gap: 16px; padding: 12px 14px 14px; height: min(560px, calc(100vh - 80px)); }
 .case-algs { display: flex; flex-direction: column; min-height: 0; }
 .case-algs .alg-list { overflow: auto; }
 .case-view { display: flex; flex-direction: column; min-height: 0; }
@@ -548,13 +552,13 @@ details summary { cursor: pointer; color: var(--link); }
 .case-view .known-btn { margin-top: 8px; align-self: flex-start; }
 .case-sub { color: var(--dim); margin-bottom: 6px; }
 .case-sub:empty { display: none; }
-.alg-list-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) 48px 32px 92px; gap: 0 8px; padding: 3px 6px 3px 0; font-size: 11px; color: var(--dim); border: 1px solid var(--line-2); border-bottom: none; border-radius: 4px 4px 0 0; background: var(--panel-2); }
+.alg-list-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) 124px 32px 92px; gap: 0 8px; padding: 3px 6px 3px 0; font-size: 11px; color: var(--dim); border: 1px solid var(--line-2); border-bottom: none; border-radius: 4px 4px 0 0; background: var(--panel-2); }
 .alg-list-head span:first-child, .alg-list-head span:nth-child(4) { text-align: center; }
 .alg-list-head span:nth-child(3) { text-align: right; }
 .alg-list { list-style: none; display: grid; counter-reset: alg; border: 1px solid var(--line-2); border-radius: 0 0 4px 4px; }
 .alg-move {
     counter-increment: alg;
-    display: grid; grid-template-columns: 26px minmax(0, 1fr) 48px 32px 92px; grid-template-rows: auto auto;
+    display: grid; grid-template-columns: 26px minmax(0, 1fr) 124px 32px 92px; grid-template-rows: auto auto;
     align-items: center; gap: 0 8px; padding: 5px 6px 5px 0; cursor: pointer;
     border-bottom: 1px solid var(--line-2);
 }
@@ -563,6 +567,7 @@ details summary { cursor: pointer; color: var(--link); }
 .alg-move .alg { font-family: var(--notation); grid-column: 2; grid-row: 1; font-size: 14px; }
 .alg-move .src { grid-column: 2; grid-row: 2; font-size: 10px; color: var(--dim); }
 .alg-move .time { grid-column: 3; grid-row: 1 / 3; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.alg-move .time small { margin-right: 10px; font-size: 11px; color: var(--dim); }
 .alg-move .stm { grid-column: 4; grid-row: 1 / 3; text-align: center; font-size: 13px; color: var(--dim); }
 .alg-move .alg-tools { grid-column: 5; grid-row: 1 / 3; display: flex; width: 92px; }
 .alg-move .alg-tools .btn { color: var(--faint); opacity: 0; }
@@ -610,6 +615,9 @@ details summary { cursor: pointer; color: var(--link); }
     .cube-stage { aspect-ratio: auto; height: 44vh; min-height: 250px; }
 }
 @media (max-width: 600px) {
+    .alg-list-head, .alg-move { grid-template-columns: 22px minmax(0, 1fr) 48px 24px 76px; gap: 0 5px; }
+    .alg-move .alg-tools { width: 76px; }
+    .alg-move .time small { display: none; }
     .header { padding: 6px 10px 0; gap: 10px; flex-wrap: nowrap; }
     .logo { font-size: 17px; }
     .userbar { gap: 8px; }

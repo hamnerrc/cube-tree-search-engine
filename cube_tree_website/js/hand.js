@@ -10,7 +10,10 @@ const Hand = (() => {
   const listeners = [];
   const key = () => (typeof profileKey === 'function' ? profileKey(KEY) : KEY);
   let hand = null;
+  // a profile that does only one of them has no switch
+  const only = () => { const p = typeof cubeProfiles !== 'undefined' && cubeProfiles && cubeProfiles.active(), h = p && p.answers && p.answers.hands; return h === '2h' || h === 'oh' ? h : null; };
   function get() {
+    if (only()) return only();
     if (hand) return hand;
     try { hand = localStorage.getItem(key()); } catch (e) { /* blocked */ }
     if (hand !== 'oh') hand = '2h';
@@ -25,6 +28,7 @@ const Hand = (() => {
   }
   function render() {
     document.querySelectorAll('.hand-switch').forEach((box) => {
+      box.hidden = !!only();
       box.setAttribute('role', 'group');
       box.setAttribute('aria-label', 'two-handed or one-handed');
       if (!box.children.length) {

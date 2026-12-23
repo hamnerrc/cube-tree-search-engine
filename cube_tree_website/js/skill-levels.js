@@ -15,6 +15,9 @@ const SKILL_LEVELS = [
   { id: 'professional', minSeconds: 0, caption: 'level.professional' },
 ];
 
+// The averages setup offers: [the seconds kept, what it says]
+const AVERAGE_RANGES = [[4.7, 'Sub-5'], [5.5, 'Sub-6'], [7, 'Sub-8'], [9, 'Sub-10'], [11, 'Sub-12'], [13.5, 'Sub-15'], [17.5, 'Sub-20'], [25, 'Sub-30'], [37, 'Sub-45'], [60, '45 or more']];
+
 const LEARNING_GOALS = [
   { id: 'xcross', from: 0, to: 3, caption: 'goal.xcross', settings: { advanced: ['xcross'] } },
   { id: 'wide_cross', from: 0, to: 3, caption: 'goal.wide_cross', settings: {} },
@@ -116,7 +119,7 @@ function settingsFromAnswers(answers, fromAverage = true) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    SKILL_LEVELS, LEARNING_GOALS, INSPECTION_OPTIONS, CROSS_COLOURS, LAST_LAYER_OPTIONS, LAST_SLOT_OPTIONS, lastLayerOption,
+    SKILL_LEVELS, AVERAGE_RANGES, LEARNING_GOALS, INSPECTION_OPTIONS, CROSS_COLOURS, LAST_LAYER_OPTIONS, LAST_SLOT_OPTIONS, lastLayerOption,
     inspectionOption, levelFor, goalsFor, goalAllowed, averageDefaults, sameDefaults, settingsFromAnswers,
   };
 }

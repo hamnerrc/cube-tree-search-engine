@@ -22,10 +22,10 @@
   const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const initial = name => el('span', { class: 'initial', 'aria-hidden': 'true', text: (name || '?')[0].toUpperCase() });
 
-  const SCREENS = ['welcome', 'speed', 'goals', 'inspection', 'lastlayer', 'lastslot', 'colours'];
+  const SCREENS = ['welcome', 'speed', 'method', 'colours', 'lastlayer', 'lastslot'];
+  const MORE = ['lastlayer', 'lastslot'];
   const params = new URLSearchParams(location.search);
   let draft = null; // { editingId, name, searcher, theme, answers }
-  let showAllGoals = false;
 
   function startDraft(profile) {
     const a = (profile && profile.answers) || {};
@@ -37,6 +37,9 @@
       theme: (profile && profile.prefs && profile.prefs.theme) || document.documentElement.dataset.themeChoice || PROFILE_THEMES[0],
       answers: {
         speed: a.speed || '',
+        speedOh: a.speedOh || '',
+        hands: a.hands || 'both',
+        method: { '2h': 'CFOP', oh: 'CFOP', ...(a.method || {}) },
         inspection: inspectionOption(a.inspection).id,
         goals: (a.goals || []).slice(),
         lastLayer: (lastLayerOption(a.lastLayer) || LAST_LAYER_OPTIONS[1]).id,
@@ -44,7 +47,6 @@
         colours: (a.colours && a.colours.length ? a.colours : ['white']).slice(),
       },
     };
-    showAllGoals = false;
     renderOnboarding();
   }
 
@@ -96,7 +98,6 @@
       message ? el('p', { class: 'sub', text: message }) : null,
       el('div', { class: 'speed-row' },
         active && active.onboarded ? el('a', { class: 'btn primary', href: 'solver.html' }, `Solve as ${active.name} ›`) : null,
-        el('button', { type: 'button', class: active && active.onboarded ? 'btn' : 'btn primary', onclick: () => { cubeProfiles.signOut(); startDraft(null); } }, caption('profiles.new')),
         el('button', { type: 'button', class: 'link-btn', onclick: () => { importBox.hidden = false; importGo.hidden = false; importBox.focus(); } }, caption('profiles.import')),
       ),
       importBox,
@@ -115,7 +116,7 @@
       box,
       el('div', { class: 'speed-row' },
         el('button', { type: 'button', class: 'btn', onclick: () => { box.select(); try { navigator.clipboard.writeText(code); } catch (e) { document.execCommand('copy'); } } }, 'Copy'),
-        el('button', { type: 'button', class: 'btn quiet', onclick: () => renderProfiles() }, 'Back'),
+        el('button', { type: 'button', class: 'btn quiet', onclick: () => (cubeProfiles.list().length > 1 ? renderProfiles() : startDraft(cubeProfiles.active())) }, 'Back'),
       ),
     );
   }
@@ -141,40 +142,48 @@
       if (!body.isConnected) setTimeout(() => name.focus(), 0);
     },
     speed(body) {
-      const input = el('input', { class: 'input', type: 'number', min: 3, max: 600, step: 0.1, inputmode: 'decimal', 'aria-label': 'average in seconds', value: draft.answers.speed });
-      const readout = el('span', { class: 'level-readout' });
-      const note = el('p', { class: 'level-note' });
-      const update = () => {
-        draft.answers.speed = input.value ? Number(input.value) : '';
-        const level = draft.answers.speed ? SKILL_LEVELS[levelFor(draft.answers.speed)] : null;
-        readout.textContent = level ? caption(level.caption) : '';
-        note.textContent = level ? caption(`${level.caption}.note`) : '';
+      const pick = (label, key) => {
+        const s = el('select', { class: 'select', 'aria-label': label });
+        s.add(new Option('Not sure', ''));
+        const own = Number(draft.answers[key]) || 0;
+        for (const [v, name] of AVERAGE_RANGES) s.add(new Option(name, v));
+        // an exact average from before stays as it is
+        if (own && !AVERAGE_RANGES.some(r => r[0] === own)) s.add(new Option(`${own} s`, own), 1);
+        s.value = own ? String(own) : '';
+        s.addEventListener('change', () => { draft.answers[key] = s.value ? Number(s.value) : ''; });
+        return s;
       };
-      let t = 0;
-      input.addEventListener('input', () => { update(); clearTimeout(t); t = setTimeout(() => rerender('goals'), 400); });
-      update();
-      body.append(...heading('speed'), el('div', { class: 'speed-row' }, input, el('span', { text: 's' }), readout), note);
+      const hands = el('select', { class: 'select', 'aria-label': 'hands' });
+      for (const [v, name] of [['both', '2H and OH'], ['2h', 'Two-handed only'], ['oh', 'One-handed only']]) hands.add(new Option(name, v));
+      hands.value = draft.answers.hands;
+      hands.addEventListener('change', () => { draft.answers.hands = hands.value; rerender('speed'); rerender('method'); });
+      const h = draft.answers.hands;
+      body.append(...heading('speed'), el('div', { class: 'speed-row' }, hands,
+        h !== 'oh' ? el('label', { class: 'pair' }, '2H', pick('average', 'speed')) : null,
+        h !== '2h' ? el('label', { class: 'pair' }, 'OH', pick('one-handed average', 'speedOh')) : null));
     },
-    inspection(body) {
-      body.append(...heading('inspection'), choiceList('inspection', INSPECTION_OPTIONS, draft.answers.inspection, false, (id) => { draft.answers.inspection = id; }));
-    },
-    goals(body) {
-      const split = goalsFor(levelFor(draft.answers.speed));
-      const toggle = (id, on) => {
-        const g = new Set(draft.answers.goals);
-        if (on) g.add(id); else g.delete(id);
-        draft.answers.goals = [...g];
+    method(body) {
+      const h = draft.answers.hands;
+      const pick = (hand) => {
+        const chosen = methodById(draft.answers.method[hand]) || METHOD_LIST[0];
+        const m = el('select', { class: 'select', 'aria-label': `method ${hand}` }), v = el('select', { class: 'select', 'aria-label': `variant ${hand}` });
+        for (const name of new Set(METHOD_LIST.map(x => x.name))) m.add(new Option(name, name));
+        const fill = (name, id) => {
+          v.innerHTML = '';
+          for (const x of METHOD_LIST.filter(y => y.name === name)) v.add(new Option(x.variant || x.name, x.id));
+          if (id) v.value = id;
+          v.hidden = v.options.length < 2;
+          draft.answers.method = { ...draft.answers.method, [hand]: v.value };
+          const more = document.querySelector('.more-setup');
+          if (more) more.hidden = !usesCfop();
+        };
+        m.value = chosen.name;
+        m.addEventListener('change', () => fill(m.value));
+        v.addEventListener('change', () => { draft.answers.method = { ...draft.answers.method, [hand]: v.value }; });
+        fill(chosen.name, chosen.id);
+        return el('label', { class: 'pair' }, h === 'both' ? hand.toUpperCase() : null, m, v);
       };
-      body.append(...heading('goals'), choiceList('goals', split.recommended, draft.answers.goals, true, toggle));
-      const extra = [
-        ...split.later.map(g => ({ ...g, tag: caption('onboard.goals.later') })),
-        ...split.basics.map(g => ({ ...g, tag: caption('onboard.goals.basics') })),
-      ];
-      if (extra.length) {
-        if (showAllGoals) body.append(choiceList('goals-more', extra, draft.answers.goals, true, toggle));
-        else body.append(el('button', { type: 'button', class: 'link-btn', onclick: () => { showAllGoals = true; rerender('goals'); } }, caption('onboard.goals.showAll')));
-      }
-      body.append(el('p', { class: 'sub', text: caption('onboard.goals.settings') }));
+      body.append(...heading('method'), el('div', { class: 'speed-row' }, h !== 'oh' ? pick('2h') : null, h !== '2h' ? pick('oh') : null));
     },
     lastlayer(body) {
       body.append(...heading('lastlayer'), choiceList('lastlayer', LAST_LAYER_OPTIONS, draft.answers.lastLayer, false, (id) => { draft.answers.lastLayer = id; }));
@@ -206,6 +215,30 @@
     },
   };
 
+  // the last-layer questions are CFOP's
+  function usesCfop() {
+    const { hands, method } = draft.answers;
+    return ['2h', 'oh'].some(h => (hands === 'both' || hands === h) && (methodById(method[h]) || {}).name === 'CFOP');
+  }
+
+  // to another device, and back
+  function deviceRow() {
+    const box = el('textarea', { class: 'textarea code-box', placeholder: 'paste a profile code', 'aria-label': 'profile code', hidden: true });
+    const go = el('button', {
+      type: 'button', class: 'btn', hidden: true,
+      onclick: () => {
+        const p = cubeProfiles.importCode(box.value);
+        if (!p) { box.value = ''; box.placeholder = caption('profiles.importFailed'); return; }
+        applyProfileLook(p);
+        if (p.onboarded) location.href = 'solver.html'; else startDraft(p);
+      },
+    }, 'Import');
+    return el('div', { class: 'speed-row device-row' },
+      draft.editingId ? el('button', { type: 'button', class: 'link-btn', onclick: () => showCode(cubeProfiles.exportCode(draft.editingId)) }, caption('profiles.export')) : null,
+      el('button', { type: 'button', class: 'link-btn', onclick: () => { box.hidden = go.hidden = false; box.focus(); } }, caption('profiles.import')),
+      box, go);
+  }
+
   function rerender(key) {
     const sec = document.querySelector(`#screen [data-q="${key}"]`);
     if (!sec) return;
@@ -218,15 +251,18 @@
     const body = $('#screen');
     body.innerHTML = '';
     const more = el('details', { class: 'more-setup', open: !!draft.editingId },
-      el('summary', { text: 'More: goals, inspection, last layer, cross colours' }));
+      el('summary', { text: 'More: last layer, last slot' }));
     for (const key of SCREENS) {
       const sec = el('section', { class: 'q', 'data-q': key });
       SCREEN_RENDER[key](sec);
-      (key === 'welcome' || key === 'speed' ? body : more).append(sec);
+      (MORE.includes(key) ? more : body).append(sec);
     }
+    more.hidden = !usesCfop();
     body.append(more);
+    if (!draft.editingId) body.prepend(el('p', { class: 'intro', text: caption('onboard.intro') }));
+    body.append(deviceRow());
     $('#onboard-nav').hidden = false;
-    $('#onboard-back').hidden = !cubeProfiles.list().length;
+    $('#onboard-back').hidden = cubeProfiles.list().length < 2;
     $('#onboard-next').textContent = caption('onboard.done');
   }
 
@@ -242,7 +278,7 @@
     const fields = {
       name: draft.name.trim() || 'cuber',
       searcher: draft.searcher,
-      answers: { ...draft.answers, speed: draft.answers.speed || null, knownSets: ll ? ll.knownSets.slice() : [] },
+      answers: { ...draft.answers, speed: draft.answers.speed || (draft.answers.hands === 'oh' && draft.answers.speedOh ? Math.round(draft.answers.speedOh * 5.8) / 10 : null), speedOh: draft.answers.speedOh || null, knownSets: ll ? ll.knownSets.slice() : [] },
       onboarded: true,
     };
     const profile = draft.editingId
@@ -279,7 +315,8 @@
     const active = cubeProfiles.active();
     if (params.has('onboard') && active) { startDraft(active); return; }
     if (active && active.onboarded && !params.has('profiles')) { location.replace('solver.html'); return; }
-    if (active && !params.has('profiles')) { startDraft(active); return; }
-    if (cubeProfiles.list().length) renderProfiles(); else startDraft(null);
+    if (active && (!params.has('profiles') || cubeProfiles.list().length === 1)) { startDraft(active); return; }
+    // one profile per device; a device that already has more can still pick
+    if (cubeProfiles.list().length === 1) { cubeProfiles.signIn(cubeProfiles.list()[0].id); startDraft(cubeProfiles.active()); } else if (cubeProfiles.list().length) renderProfiles(); else startDraft(null);
   });
 })();
