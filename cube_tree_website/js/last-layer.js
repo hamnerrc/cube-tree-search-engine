@@ -70,18 +70,21 @@ const LastLayer = (() => {
   function setPrefs(p) { Object.assign(PREFS, p || {}); }
   const caseId = (setId, kase) => kase.id || `${setId}/${String(kase.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
   const stmOf = alg => String(alg).split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
+  // the solver's own algs of a case
+  const mainsOf = (id) => { const m = PREFS.main[id]; return m ? [].concat(m) : []; };
+  // what the U turn before an alg adds: which of two algs of one's own is quicker from the angle the cube arrives in
+  const entry = toks => (toks.length && /^[Uy]/.test(toks[0]) ? (typeof TimeModel === 'undefined' ? 0.07 : Math.max(0, TimeModel.seconds(toks.join(' '), hand.slice(0, 2), true) - TimeModel.seconds(toks.slice(1).join(' '), hand.slice(0, 2), true))) : 0);
   function orderedAlgs(setId, kase) {
-    const main = PREFS.main[caseId(setId, kase)];
+    const main = mainsOf(caseId(setId, kase)), isMain = a => main.includes(a.alg);
     const byHands = l => (typeof Moves === 'undefined' ? l : Moves.order(l, a => a.score));
-    // the solver's alg is one they added themselves
-    const mine = main && !kase.algs.some(a => a.alg === main) && (PREFS.own[caseId(setId, kase)] || []).find(o => o.alg === main);
-    if (mine) {
-      const U = AlgSets.AUF, h = hand;
-      const added = { alg: mine.alg, pre: Math.max(0, U.indexOf(mine.pre)), post: U.includes(mine.post) ? U.indexOf(mine.post) : mine.post, cs: mine.cs[h], score: mine.cost[h], src: 'own' };
-      return [added, ...byHands(kase.algs)];
-    }
+    // the solver's algs that they added themselves
+    const U = AlgSets.AUF, h = hand;
+    const added = (main.length ? PREFS.own[caseId(setId, kase)] || [] : []).filter(o => isMain(o) && o.cost[h] !== undefined && !kase.algs.some(a => a.alg === o.alg))
+      .map(o => ({ alg: o.alg, pre: Math.max(0, U.indexOf(o.pre)), post: U.includes(o.post) ? U.indexOf(o.post) : o.post, cs: o.cs[h], score: o.cost[h], src: 'own' }));
     // (the files list the best first)
-    return byHands(kase.algs).slice().sort((a, b) => (b.alg === main) - (a.alg === main));
+    const listed = byHands(kase.algs);
+    if (!main.length) return listed;
+    return [...added, ...listed.filter(isMain)].sort((a, b) => a.score - b.score).concat(listed.filter(a => !isMain(a)));
   }
   function lastSlotAllowed(setId, kase) {
     const on = PREFS.lastSlot || {};
@@ -106,14 +109,17 @@ const LastLayer = (() => {
     for (const setId of order) {
       const f = found.find(x => x.setId === setId);
       if (!f) continue;
-      const id = caseId(setId, f.case);
+      const id = caseId(setId, f.case), mains = mainsOf(id), rows = [];
       for (const a of orderedAlgs(setId, f.case)) {
         const w = AlgSets.algFor(a, f.hit, setId);
-        out.push({
+        rows.push({
           setId, label: caseLabel(setId, data, f.case), caseName: f.case.name, caseId: id, toks: [...first, ...w.text.split(' ').filter(Boolean)],
-          score: a.score, seconds: (f.case.rec || 0) + (a.cs || 0) / 100, src: a.src, alg: a, main: PREFS.main[id] === a.alg,
+          score: a.score, seconds: (f.case.rec || 0) + (a.cs || 0) / 100, src: a.src, alg: a, main: mains.includes(a.alg),
         });
       }
+      const own = rows.filter(r => r.main);
+      if (own.length > 1) own.map(r => [(r.score || 0) / 100 + entry(r.toks), r]).sort((x, y) => x[0] - y[0]).forEach((x, i) => { rows[i] = x[1]; });
+      out.push(...rows);
     }
     return out;
   }
@@ -183,7 +189,7 @@ const LastLayer = (() => {
           const key = toks.join(' ');
           if (seen.has(key)) continue;
           seen.add(key);
-          out.push({ setId, name: AlgSets.caseTitle(d.data.name, kase.name), toks, mirrored, caseId: id, alg: a, main: PREFS.main[id] === a.alg, tags: kase.tags || [] });
+          out.push({ setId, name: AlgSets.caseTitle(d.data.name, kase.name), toks, mirrored, caseId: id, alg: a, main: mainsOf(id).includes(a.alg), tags: kase.tags || [] });
         }
       }
     }
@@ -222,8 +228,8 @@ const LastLayer = (() => {
         const algs = orderedAlgs(f.setId, f.case);
         const rank = algs.findIndex(a => a.alg === body);
         const best = algs[0], mine = costOf(body, algs, f.setId);
-        const main = PREFS.main[caseId(f.setId, f.case)];
-        if (main && main === body) items.push({ key: 'critique.ll.main', vars: { label }, at });
+        const mains = mainsOf(caseId(f.setId, f.case)), main = mains[0];
+        if (mains.includes(body)) items.push({ key: 'critique.ll.main', vars: { label }, at });
         else if (main) {
           const w = AlgSets.algFor(f.case.algs.find(a => a.alg === main) || best, f.hit, f.setId);
           items.push({ key: 'critique.ll.notMain', vars: { label }, alt: { key: 'critique.ll.yourAlt', vars: { alg: w.text } }, at });

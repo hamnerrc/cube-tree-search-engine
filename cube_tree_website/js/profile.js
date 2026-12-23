@@ -81,7 +81,9 @@ function createProfileStore(storage = defaultProfileStorage()) {
   }
   function save(state) { safeSet(PROFILE_STORE_KEY, JSON.stringify(state)); }
 
-  const algsOf = (p) => { const a = (p && p.algs) || {}; return { main: { ...a.main }, known: { ...a.known }, learning: { ...a.learning }, own: { ...a.own } }; };
+  // (main: [alg, ...] per case; a profile from before had one alg, as text)
+  const mainsOf = m => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : [v]).filter(x => typeof x === 'string' && x)]).filter(x => x[1].length));
+  const algsOf = (p) => { const a = (p && p.algs) || {}; return { main: mainsOf(a.main), known: { ...a.known }, learning: { ...a.learning }, own: { ...a.own } }; };
   function editAlgs(id, f) {
     const s = load(), p = s.profiles[id];
     if (!p) return null;
@@ -148,11 +150,14 @@ function createProfileStore(storage = defaultProfileStorage()) {
       save(s);
       return true;
     },
-    // main: the solver's alg of a case; known / learning: their marks; own: algs they added
+    // main: the solver's algs of a case (one, or more for another angle or while undecided); known / learning: their marks; own: algs they added
     algs(id) { return algsOf(load().profiles[id]); },
-    setMainAlg(id, caseId, alg) {
+    // on: the alg becomes one of theirs; off: it no longer is
+    setMainAlg(id, caseId, alg, on = true) {
       return editAlgs(id, (a) => {
-        if (alg) { a.main[caseId] = alg; if (!a.learning[caseId]) a.known[caseId] = true; } else delete a.main[caseId];
+        const l = (a.main[caseId] || []).filter(x => x !== alg);
+        if (on) { l.push(alg); if (!a.learning[caseId]) a.known[caseId] = true; }
+        if (l.length) a.main[caseId] = l; else delete a.main[caseId];
       });
     },
     // mark: 'known', 'learning' or '' (neither)

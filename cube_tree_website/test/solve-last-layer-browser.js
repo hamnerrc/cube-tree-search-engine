@@ -32,7 +32,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     const ready = "document.readyState === 'complete' && document.querySelectorAll('#suggestions .pick').length > 0";
     await until(ready); // the page's own first scramble is searched
     await ev(`(()=>{const t=document.getElementById('scramble-input');t.value=${JSON.stringify(SCRAMBLE)};document.getElementById('apply-scrambles').click();return 1})()`);
-    await until(`document.getElementById('scramble-display').textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(SCRAMBLE)}`);
+    await until(`(document.getElementById('scramble-display') || { textContent: '' }).textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(SCRAMBLE)}`);
     await sleep(500);
     await until(ready);
     const picks = "[...document.querySelectorAll('#suggestions .pick')].map(b=>[b.querySelector('.alg').firstChild.textContent,b.innerText.replace(/\\s+/g,' ')])";
@@ -49,6 +49,11 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     };
     const oll = await check(F2L, ['oriented', 'epll', 'auf', 'done'], '2H OLL'); await shot('solve-oll');
     await check([...F2L, `${oll[0]} // OLL`], ['done', 'auf'], '2H PLL'); await shot('solve-pll');
+    // two algs of the solver's own: both are offered, and only those
+    const pllId = await ev("document.querySelector('#suggestions a[href^=\"algs.html#\"]').getAttribute('href').split('#')[1]"), listed = await ev(`AlgData.names('pll').then(async n=>{const i=n.flat().findIndex(c=>c[0]===${JSON.stringify(pllId)});return (await AlgData.whole('pll','2h'))[i].raw.slice(0,6).map(a=>a[0])})`);
+    await ev(`(()=>{const p=cubeProfiles.active();cubeProfiles.setMainAlg(p.id,${JSON.stringify(pllId)},${JSON.stringify(listed[2])});cubeProfiles.setMainAlg(p.id,${JSON.stringify(pllId)},${JSON.stringify(listed[4])});return 1})()`);
+    await send('Page.reload'); await sleep(500); await until(ready);
+    const two = await check([...F2L, `${oll[0]} // OLL`], ['done', 'auf'], '2H PLL, two of their own'); assert.strictEqual(two.length, 2); for (const a of [listed[2], listed[4]]) assert.ok(two.some(t => t.includes(a)), a); await shot('solve-two-own');
     await ev("document.querySelector('[data-hand=oh]').click()"); await sleep(1200);
     await check(F2L, ['oriented', 'epll', 'auf', 'done'], 'OH OLL'); await check([...F2L, `${oll[0]} // OLL`], ['done', 'auf'], 'OH PLL'); await shot('solve-oh');
     assert.deepStrictEqual(errors, []);

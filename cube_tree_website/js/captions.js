@@ -97,8 +97,10 @@ const CAPTIONS = {
   'suggest.ll.auf': 'AUF left.',
   'suggest.ll.more': 'All algs for this case',
   'suggest.ll.yours': 'Your alg for this case.',
+  'suggest.ll.yours.more': 'Your algs for this case.',
   'suggest.ll.others': 'Other algs for {label}.',
   'suggest.ll.makeMain': 'Use it and make it your main alg for this case',
+  'suggest.ll.addMain': 'Use it and add it to your algs for this case',
   'suggest.ll.neither': 'More algs',
   'suggest.ll.change': 'Other algs',
 
@@ -190,6 +192,7 @@ const CAPTIONS = {
   'algs.export.done': 'Downloaded. In Google Sheets: File, Import.',
   'algs.main': 'Yours',
   'algs.main.set': 'Make this my alg for the case',
+  'algs.main.add': 'I use this one too',
   'algs.main.clear': 'Not my alg any more',
   'algs.card.more': '+{n} more algs',
   'algs.time.title': 'Recognition and execution',

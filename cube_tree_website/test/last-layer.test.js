@@ -187,6 +187,18 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
     L.setPrefs({ main: {} });
     for (const c of d.cases) assert.deepStrictEqual(L.orderedAlgs('oll', c).map(a => a.alg), c.algs.map(a => a.alg), c.name);
   });
+  test('two algs of one\'s own: both come first, the quicker one from where the cube arrives', () => {
+    const kase = d.cases.find(c => c.name === 'OLL 27'), id = L.caseId('oll', kase), other = kase.algs.find(a => a.pre !== kase.algs[0].pre), two = [other.alg, kase.algs[0].alg];
+    L.setPrefs({ main: { [id]: two } });
+    const firsts = new Set();
+    for (const u of ['', 'U', 'U2', "U'"]) {
+      const sug = L.suggestions(applyAlgorithm(sune, u || 'U U\''), data, 'oll');
+      assert.deepStrictEqual(sug.slice(0, 2).map(s => s.alg.alg).sort(), two.slice().sort()); assert.ok(sug[0].main && sug[1].main && !sug[2].main);
+      firsts.add(sug[0].alg.alg);
+    }
+    assert.strictEqual(firsts.size, 2); // (as fast as each other, a U turn apart: each is first from its own angle)
+    L.setPrefs({ main: {} });
+  });
 }
 
 // an alg the solver added and made theirs: suggested first, with the U turns that make it solve the cube

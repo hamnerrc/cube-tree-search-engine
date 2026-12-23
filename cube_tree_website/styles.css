@@ -582,6 +582,7 @@ details summary { cursor: pointer; color: var(--link); }
 .alg-move.sub { counter-increment: none; }
 .alg-move.sub .alg { padding-left: 14px; }
 .alg-move .grips { margin-left: 0; font-size: 11px; }
+.alg-move.main .grips { margin-left: 8px; }
 .alg-move::before { content: counter(alg); grid-column: 1; grid-row: 1 / 3; text-align: center; font-size: 11px; color: var(--faint); }
 .alg-move .alg { font-family: var(--notation); grid-column: 2; grid-row: 1; font-size: 14px; }
 .alg-move .src { grid-column: 2; grid-row: 2; font-size: 10px; color: var(--dim); }

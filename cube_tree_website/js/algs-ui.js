@@ -92,11 +92,11 @@
   // cost of an alg in 1/100 s, as ranked
   const costOf = a => a.cost;
   const SORTS = { rank: ['Our ranking', null], time: ['Time', (a, b) => a.cs - b.cs], moves: ['Moves', (a, b) => a.stm - b.stm], az: ['A to Z', (a, b) => (a.alg < b.alg ? -1 : 1)] };
-  // the solver's alg first, then as sorted
+  const mainsOf = id => marks.main[id] || [];
+  // the solver's algs first, then as sorted
   function ordered(id, c, sort = 'rank') {
-    const main = marks.main[id], all = Moves.order(algsOf(id, c), costOf), by = (SORTS[sort] || SORTS.rank)[1], list = by ? all.slice().sort(by) : all;
-    const k = main ? list.findIndex(a => a.alg === main) : -1;
-    return k > 0 ? [list[k], ...list.slice(0, k), ...list.slice(k + 1)] : list;
+    const main = mainsOf(id), all = Moves.order(algsOf(id, c), costOf), by = (SORTS[sort] || SORTS.rank)[1], list = by ? all.slice().sort(by) : all;
+    return main.length ? [...list.filter(a => main.includes(a.alg)), ...list.filter(a => !main.includes(a.alg))] : list;
   }
   function sourceText(a) {
     if (a.own) return caption('algs.own.tag');
@@ -238,7 +238,7 @@
     const { set, k, i } = place(anchor), cs = AlgData.loaded(set, k, hand());
     if (!cs || !cs[i].algs.length) { card.hidden = true; return; }
     const [id, name] = NAMES[set][k][i], all = ordered(id, cs[i]), a = all[0], n = all.length - 1;
-    card.innerHTML = `<div class="card-head"><span>${esc(caseTitle(set, name))}</span>${marks.main[id] === a.alg ? `<span class="card-tag">${esc(caption('algs.main'))}</span>` : ''}</div>`
+    card.innerHTML = `<div class="card-head"><span>${esc(caseTitle(set, name))}</span>${mainsOf(id).includes(a.alg) ? `<span class="card-tag">${esc(caption('algs.main'))}</span>` : ''}</div>`
       + `<div class="alg">${algHtml(a)}</div><div class="card-meta"><span>${esc(sourceText(a))}</span><span>${secs(set, a)} · ${a.stm} STM</span></div>`
       + (n ? `<div class="card-more">${esc(caption('algs.card.more', { n }))}</div>` : '');
     card.hidden = false;
@@ -402,7 +402,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29966695');
+      worker = new Worker('js/alg-search-worker.js?v=29966706');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -518,7 +518,7 @@
     const two = Hand.get() === '2h';
     $('fingertricks-row').hidden = !two;
     $('grip-key').hidden = !two || !pref('fingertricks', false);
-    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29966695').then(() => { if (shown) renderAlgs(); }, () => {});
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29966706').then(() => { if (shown) renderAlgs(); }, () => {});
   }
   function bindTools() {
     document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); renderSet(); }));
@@ -599,15 +599,15 @@
     return { n: groups.findIndex(g => g.some(a => a.alg === alg)) + 1, total: groups.length };
   }
   function renderAlgs() {
-    const { set, id, c } = shown, list = $('alg-list'), main = marks.main[id];
+    const { set, id, c } = shown, list = $('alg-list'), main = mainsOf(id);
     list.innerHTML = '';
     $('case-mark').replaceChildren(markButtons(() => markOf(set, id), m => setMark(set, [id], m)));
-    const rows = byTurns(ordered(id, c, $('alg-sort').value)).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
+    const rows = byTurns(ordered(id, c, $('alg-sort').value)).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg || main.includes(a.alg)); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
     for (const [a, more, open] of rows) {
-      const li = el('li', `alg-move${a.alg === main ? ' main' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
+      const li = el('li', `alg-move${main.includes(a.alg) ? ' main' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
       li.dataset.alg = a.alg;
       li.tabIndex = 0;
-      li.innerHTML = `<span class="alg">${algHtml(a, 0, true)}</span><span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(a.alg === main ? caption('algs.main') : sourceText(a))}</span>`
+      li.innerHTML = `<span class="alg">${algHtml(a, 0, true)}</span><span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(main.includes(a.alg) ? caption('algs.main') : sourceText(a))}</span>`
         + `<span class="time" title="${caption('algs.time.title')}"><small>${split(set, a)}</small>${secs(set, a)}</span><span class="stm">${a.stm}</span>`;
       if (more > 0) {
         const b = el('button', 'link-btn grips', caption(open ? 'algs.grips.hide' : more > 1 ? 'algs.grips' : 'algs.grips.one', { n: more }));
@@ -618,14 +618,14 @@
       const tools = el('span', 'alg-tools');
       const star = el('button', 'btn quiet star', '★');
       star.type = 'button';
-      star.title = caption(a.alg === main ? 'algs.main.clear' : 'algs.main.set');
+      star.title = caption(main.includes(a.alg) ? 'algs.main.clear' : main.length ? 'algs.main.add' : 'algs.main.set');
       star.setAttribute('aria-label', star.title);
-      star.setAttribute('aria-pressed', String(a.alg === main));
+      star.setAttribute('aria-pressed', String(main.includes(a.alg)));
       star.addEventListener('click', (e) => {
         e.stopPropagation();
         const p = profile();
         if (!p) return;
-        cubeProfiles.setMainAlg(p.id, id, a.alg === main ? null : a.alg);
+        cubeProfiles.setMainAlg(p.id, id, a.alg, !main.includes(a.alg));
         readMarks();
         renderAlgs();
         showAlg(a);
@@ -711,7 +711,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29966695');
+    await script('js/time-model.js?v=29966706');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), alg = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -782,7 +782,7 @@
   function removeOwn(alg) {
     const p = profile();
     if (!p) return;
-    if (marks.main[shown.id] === alg) cubeProfiles.setMainAlg(p.id, shown.id, null);
+    if (mainsOf(shown.id).includes(alg)) cubeProfiles.setMainAlg(p.id, shown.id, alg, false);
     cubeProfiles.setOwnAlgs(p.id, shown.id, marks.own[shown.id].filter(o => o.alg !== alg));
     readMarks();
     $('own-note').textContent = '';
@@ -818,7 +818,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29966695');
+        await script('js/sheet.js?v=29966706');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -840,7 +840,7 @@
         const [id, name] = NAMES[set][k][i], group = [S.subs.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ');
         for (const a of ordered(id, c).slice(0, most)) {
           const ex = r2(a.cs / 100 * f), alg = [a.pre && `(${a.pre})`, a.alg, a.post && `(${a.post})`].filter(Boolean).join(' ');
-          rows.push([name, group, alg, r2(rec + ex), rec, ex, a.stm, a.alg === marks.main[id] ? 'mine' : markOf(set, id)]);
+          rows.push([name, group, alg, r2(rec + ex), rec, ex, a.stm, mainsOf(id).includes(a.alg) ? 'mine' : markOf(set, id)]);
         }
       });
       if (k % 8 === 7) await new Promise(r => setTimeout(r));

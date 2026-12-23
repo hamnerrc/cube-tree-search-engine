@@ -1147,26 +1147,30 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return llRead.stage === 'done';
   }
 
-  function lastSlotPick(session, picks) {
+  function lastSlotPicks(session, picks) {
     const rows = lastSlotRows();
-    if (!rows.length) return null;
+    if (!rows.length) return [];
     const leaves = (r) => {
       try {
         const f = replayFacelets(session.scramble, session.rotation, session.scoredPath, r.coreAlg);
         return LastLayer.stageOf(f);
       } catch (e) { return null; }
     };
-    const ofSet = setId => rows.find(r => r.lastSlot.setId === setId && r.lastSlot.main) || rows.find(r => r.lastSlot.setId === setId);
+    // the solver's algs of the case, else the best row
+    const ofSet = (setId) => {
+      const l = rows.filter(r => r.lastSlot.setId === setId), own = l.find(r => r.lastSlot.main);
+      return own ? l.filter(r => r.lastSlot.main && r.lastSlot.caseId === own.lastSlot.caseId) : l.slice(0, 1);
+    };
     const ols = ofSet('ols');
     const pickStages = picks.map(p => leaves(p.r));
-    if (ols && !pickStages.some(st => st === 'oriented' || st === 'auf' || st === 'done')) {
-      return { r: ols };
+    if (ols.length && !pickStages.some(st => st === 'oriented' || st === 'auf' || st === 'done')) {
+      return ols.map(r => ({ r }));
     }
     const zbls = ofSet('zbls');
-    if (zbls && view.llMethod === 'zbll' && !pickStages.some(st => st && st !== 'f2l')) {
-      return { r: zbls };
+    if (zbls.length && view.llMethod === 'zbll' && !pickStages.some(st => st && st !== 'f2l')) {
+      return zbls.map(r => ({ r }));
     }
-    return null;
+    return [];
   }
 
   function tokenPrefixMatches(items, typed, partial) {
@@ -1598,8 +1602,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (reading && reading.tail.tokens.length) {
       picks = picks.filter(p => prefixMatches([p.r], reading.tail.tokens, reading.tail.partial, session.isAtRoot).length);
     }
-    const ls = lastSlotPick(session, picks);
-    if (ls && (!reading || !reading.tail.tokens.length || prefixMatches([ls.r], reading.tail.tokens, reading.tail.partial, false).length)) picks.push(ls);
+    picks.push(...lastSlotPicks(session, picks).filter(l => !reading || !reading.tail.tokens.length || prefixMatches([l.r], reading.tail.tokens, reading.tail.partial, false).length));
     say.textContent = !picks.length ? caption('suggest.keepGoing') : picks.length === 1 ? caption('suggest.greetingOne') : '';
     picks.forEach((p) => {
       const b = document.createElement('button');
@@ -1654,9 +1657,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (llMore.caseId !== cid) llMore = { caseId: cid, page: 0 };
     const picks = [];
     const add = (m) => { if (m && picks.length < 4 && !picks.some(p => p.m.alg === m.alg && p.m.setId === m.setId)) picks.push({ m }); };
-    const main = own.find(m => m.main);
+    const mains = own.filter(m => m.main), main = mains[0];
     const first = [];
-    if (main) first.push(main);
+    if (main) first.push(...mains);
     else {
       first.push(own[0]);
       const fav = own.find(m => m.alg.fav);
@@ -1667,7 +1670,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const pages = 1 + Math.ceil(others.length / LL_PAGE);
     if (llMore.page >= pages) llMore.page = 0;
     if (main && !llMore.page) {
-      add(main);
+      mains.forEach(m => picks.push({ m }));
     } else if (llMore.page) {
       others.slice((llMore.page - 1) * LL_PAGE, llMore.page * LL_PAGE).forEach(add);
     } else {
@@ -1680,7 +1683,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       for (const m of own) { if (picks.length >= 2) break; add(m); }
     }
     title.textContent = caseName(fits[0].label);
-    say.textContent = main && !llMore.page ? caption('suggest.ll.yours') : llMore.page ? caption('suggest.ll.others', { label: caseName(fits[0].label) }) : '';
+    say.textContent = main && !llMore.page ? caption(mains.length > 1 ? 'suggest.ll.yours.more' : 'suggest.ll.yours') : llMore.page ? caption('suggest.ll.others', { label: caseName(fits[0].label) }) : '';
     picks.forEach((p) => {
       const row = document.createElement('div');
       row.className = 'pick-row';
@@ -1695,8 +1698,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         star.type = 'button';
         star.className = 'btn quiet star';
         star.textContent = '★';
-        star.title = caption('suggest.ll.makeMain');
-        star.setAttribute('aria-label', caption('suggest.ll.makeMain'));
+        star.title = caption(main ? 'suggest.ll.addMain' : 'suggest.ll.makeMain');
+        star.setAttribute('aria-label', star.title);
         star.addEventListener('click', () => { setMainAlg(p.m.caseId, p.m.alg.alg); commitLastLayer({ toks: p.m.toks, label: p.m.label }); });
         row.appendChild(star);
       }

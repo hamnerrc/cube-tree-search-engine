@@ -42,6 +42,9 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   assert.ok((await text('#own-note')).endsWith(`of ${await ev("document.querySelectorAll('.alg-move:not(.sub)').length")}.`));
   assert.strictEqual((await algs()).length, n + 1); await shot('algs-own');
   await ev(`[...document.querySelectorAll('.alg-move')].find(l=>l.dataset.alg===${JSON.stringify(slow)}).querySelector('.star').click()`); assert.strictEqual((await algs())[0], slow);
+  // a second one of their own, then not
+  const also = (await ev("[...document.querySelectorAll('.alg-move:not(.sub)')].map(l=>l.dataset.alg)"))[2], star = a => ev(`[...document.querySelectorAll('.alg-move')].find(l=>l.dataset.alg===${JSON.stringify(a)}).querySelector('.star').click()`), mine = () => ev("[...document.querySelectorAll('.alg-move.main')].map(l=>l.dataset.alg)");
+  await star(also); assert.deepStrictEqual((await mine()).sort(), [also, slow].sort()); assert.deepStrictEqual((await algs()).slice(0, 2).sort(), [also, slow].sort()); await shot('algs-two-own'); await star(also); assert.deepStrictEqual(await mine(), [slow]); console.log('two algs of their own for a case');
   await click('[data-hand=oh]'); await until(`document.querySelector('.alg-move').dataset.alg===${JSON.stringify(slow)}`);
   await go('algs.html'); await until("document.querySelectorAll('.case-tile').length > 41"); await open('oll', 'oll-27'); assert.strictEqual((await algs())[0], slow);
   await click(".alg-move .alg-tools [title='Remove this alg']"); assert.ok(!(await algs()).includes(slow)); console.log('kept, shown for OH, removed');

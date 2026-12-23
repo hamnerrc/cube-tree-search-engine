@@ -134,11 +134,19 @@ test('profiles saved before the rename keep their tree-searcher', () => {
   assert.strictEqual(s.active().searcher, 4);
 });
 
+test('a profile saved with one alg per case as text is read as a list', () => {
+  const storage = memoryStorage();
+  storage.setItem(PROFILE_STORE_KEY, JSON.stringify({ version: 1, activeId: 'a', profiles: { a: { id: 'a', name: 'old', answers: {}, prefs: {}, algs: { main: { 'oll/1': 'R U R', 'oll/2': '' } } } } }));
+  assert.deepStrictEqual(createProfileStore(storage).algs('a').main, { 'oll/1': ['R U R'] });
+});
+
 test('marks: known, learning, neither; own algs; all of it in the profile code', () => {
   const store = createProfileStore(memoryStorage()), p = store.create({ name: 'a' });
   store.setKnown(p.id, ['oll/1', 'oll/2'], true); store.setMark(p.id, 'oll/2', 'learning'); store.setMark(p.id, ['oll/3'], 'learning'); store.setMark(p.id, ['oll/3'], '');
   assert.deepStrictEqual(store.algs(p.id), { main: {}, known: { 'oll/1': true }, learning: { 'oll/2': true }, own: {} });
   store.setMainAlg(p.id, 'oll/2', 'R U R'); store.setMainAlg(p.id, 'oll/9', 'R U R'); store.setOwnAlgs(p.id, 'oll/2', [{ alg: 'R U R' }]);
+  store.setMainAlg(p.id, 'oll/9', "R' U R"); store.setMainAlg(p.id, 'oll/8', 'x'); store.setMainAlg(p.id, 'oll/8', 'x', false);
+  assert.deepStrictEqual(store.algs(p.id).main, { 'oll/2': ['R U R'], 'oll/9': ['R U R', "R' U R"] });
   const a = store.algs(p.id); assert.ok(a.learning['oll/2'] && !a.known['oll/2'] && a.known['oll/9']);
   assert.deepStrictEqual(createProfileStore(memoryStorage()).importCode(store.exportCode(p.id)).algs, a);
   store.setOwnAlgs(p.id, 'oll/2', []); assert.deepStrictEqual(store.algs(p.id).own, {});
