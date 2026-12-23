@@ -244,9 +244,8 @@ function alignPseudoAlg(scramble, rotation, priorPath, coreAlg) {
 }
 
 const WIDE_TOKEN = /(^| )[rludfbMES]/;
-const WIDE_B_TOKEN = /(^| )b/;
 function hasWideB(alg) {
-  return WIDE_B_TOKEN.test(alg);
+  return alg.startsWith('b') || alg.includes(' b');
 }
 function isWideAlg(alg) {
   return WIDE_TOKEN.test(alg);
@@ -1027,13 +1026,24 @@ function completeSeedLimits(candidates, topN, limits) {
 
 // Complete search: solutions per post-processing job (see processCall).
 const COMPLETE_CHUNK = 12000;
+// (solutions that end alike share work, so they go into the same job: by their last two moves, not sorted, as this holds up the page)
 function completeChunks(cores, workers) {
-  const keyed = cores.filter(Boolean).map(c => [c.split(' ').reverse().join(' '), c]);
-  keyed.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  const count = Math.max(1, Math.min(workers || Infinity, Math.ceil(keyed.length / COMPLETE_CHUNK)));
-  const size = Math.ceil(keyed.length / count);
+  const ends = new Map();
+  let total = 0;
+  for (const c of cores) {
+    if (!c) continue;
+    const i = c.lastIndexOf(' '), end = c.slice(i > 0 ? c.lastIndexOf(' ', i - 1) + 1 : 0), l = ends.get(end);
+    if (l) l.push(c); else ends.set(end, [c]);
+    total++;
+  }
+  const order = [...ends.keys()].map(e => [e.split(' ').reverse().join(' '), e]).sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+  const count = Math.max(1, Math.min(workers || Infinity, Math.ceil(total / COMPLETE_CHUNK))), size = Math.ceil(total / count);
   const out = [];
-  for (let k = 0; k < keyed.length; k += size) out.push(keyed.slice(k, k + size).map(x => x[1]));
+  let chunk = [];
+  for (const [, end] of order) {
+    for (const c of ends.get(end)) { if (chunk.length === size) { out.push(chunk); chunk = []; } chunk.push(c); }
+  }
+  if (chunk.length) out.push(chunk);
   return out;
 }
 

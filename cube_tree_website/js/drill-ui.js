@@ -52,13 +52,17 @@ const DrillPage = (() => {
   // ---- on the solver's cube
   const canCube = () => Drill.chains(sets).filter(c => c.every(s => cases.some(x => x.set === s)));
   const onCube = () => log.pref('how') === 'cube' && canCube().length > 0;
-  function dealCube() {
+  let dealing = 0;
+  async function dealCube() {
+    const mine = ++dealing;
+    if (now) now.phase = 'wait';
     // (a set that needs its edges oriented comes as often as that happens)
     const l = canCube(), w = l.map(c => (Drill.share(c[0], sets) < 1 ? 1 / 8 : 1));
     let r = Math.random() * w.reduce((a, b) => a + b, 0), chain = l[0];
     for (let i = 0; i < l.length; i++) { r -= w[i]; if (r < 0) { chain = l[i]; break; } }
     const parts = chain.map((set) => { const of = cases.filter(x => x.set === set), id = Drill.next(of, log.stats(Hand.key()), { now: Date.now(), count: log.count, recent: recent.filter(q => of.some(x => x.id === q)) }); recent = [...recent, id].slice(-12); return of.find(x => x.id === id); });
-    const s = Drill.solve(chain[chain.length - 1], parts.map(x => x.alg.alg)), scramble = AlgTools.inverse(AlgTools.clean(RandomStateScramble.solve(RandomStateScramble.faceletsToCubie(s.face)))).join(' ');
+    const s = Drill.solve(chain[chain.length - 1], parts.map(x => x.alg.alg)), scramble = await Scrambles.to(s.face);
+    if (mine !== dealing) return;
     now = { parts, ...s, scramble, face: applyAlgorithm(SOLVED, scramble), phase: 'scramble', bad: -1 };
     paint();
   }
@@ -200,6 +204,7 @@ const DrillPage = (() => {
   // ---- a repetition --------------------------------------------------------------------------------------------------------------------
   function deal() {
     clearInterval(clock);
+    dealing++;
     if (!cases.length) { now = null; paint(); return; }
     if (onCube()) { dealCube(); return; }
     if (how() === 'look') { dealLook(); return; }

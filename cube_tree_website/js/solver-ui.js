@@ -2083,10 +2083,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const btn = $('new-scramble-btn');
     if (!btn) return;
     btn.addEventListener('click', () => {
-      const scr = typeof generateRandomStateScramble === 'function' ? generateRandomStateScramble() : generateScramble();
-      addScramble(scr);
-      scrambleController.activeIndex = scrambleController.sequenceList.length - 1;
-      scrambleController.render();
+      Scrambles.next().then((scr) => {
+        addScramble(scr);
+        scrambleController.activeIndex = scrambleController.sequenceList.length - 1;
+        scrambleController.render();
+      });
     });
     bindHistory();
   }

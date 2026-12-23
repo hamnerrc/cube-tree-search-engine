@@ -318,7 +318,7 @@
     const keep = same ? (prev.advanced || []).filter(x => !settings.advanced.includes(x) && !dropped.includes(x)) : [];
     const scrambles = prev && prev.scrambles && prev.scrambles.length
       ? prev.scrambles
-      : [typeof generateRandomStateScramble === 'function' ? generateRandomStateScramble() : generateScramble()];
+      : [typeof Scrambles !== 'undefined' ? Scrambles.now() : generateScramble()];
     try {
       localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({
         colors: settings.colors,

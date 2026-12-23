@@ -42,12 +42,11 @@ function populateScrambles() {
     const countInput = document.getElementById('scramble-count');
     const count = Math.max(1, parseInt(countInput?.value, 10) || 1);
 
-    // Random-state (WCA-style) scrambles when random-state-scramble.js is
+    // Random-state (WCA-style) scrambles when scrambles.js is
     // loaded; the random-move generator above is only a fallback.
-    const nextScramble = typeof generateRandomStateScramble === 'function'
-        ? () => generateRandomStateScramble()
-        : () => generateScramble();
-    textareaNode.value = Array.from({ length: count }, nextScramble).join('\n');
+    const nextScramble = () => (typeof Scrambles !== 'undefined' ? Scrambles.next() : Promise.resolve(generateScramble()));
+    const mine = populateScrambles.latest = {};
+    Promise.all(Array.from({ length: count }, nextScramble)).then((l) => { if (populateScrambles.latest === mine) textareaNode.value = l.join('\n'); });
 }
 
 function restoreTextareaState() {
@@ -77,7 +76,7 @@ function persistAndNavigate() {
 
     const scrambles = rawContent
         ? rawContent.split('\n').map(line => line.trim()).filter(Boolean)
-        : [typeof generateRandomStateScramble === 'function' ? generateRandomStateScramble() : generateScramble()];
+        : [typeof Scrambles !== 'undefined' ? Scrambles.now() : generateScramble()];
 
     const getCheckedValues = (selector) =>
         Array.from(document.querySelectorAll(selector), cb => cb.value);
@@ -135,7 +134,7 @@ function criteriaFromProfile(saved) {
     const p = typeof cubeProfiles !== 'undefined' && cubeProfiles ? cubeProfiles.active() : null;
     if (!p || typeof settingsFromAnswers !== 'function') return null;
     const settings = settingsFromAnswers(p.answers);
-    const scramble = typeof generateRandomStateScramble === 'function' ? generateRandomStateScramble() : generateScramble();
+    const scramble = typeof Scrambles !== 'undefined' ? Scrambles.now() : generateScramble();
     const criteria = normalizeCriteria({
         colors: (saved && saved.colors && saved.colors.length) ? saved.colors : settings.colors,
         advanced: (saved && saved.advanced) || settings.advanced,

@@ -10,7 +10,7 @@ require('./browser-page')(async ({ ev, until, go, shot, sleep }) => {
   await go('solver.html'); await until(picks, 60000);
   await ev(`(()=>{const t=document.getElementById('scramble-input');t.value=${JSON.stringify(SCRAMBLE)};document.getElementById('apply-scrambles').click();return 1})()`); await sleep(800);
   await ev("(()=>{window.calls=[];const o=StepClient.prototype.solve;StepClient.prototype.solve=function(a,u){calls.push([a.step,a.hand]);return o.call(this,a,u)};document.querySelector('[data-hand=oh]').click();return 1})()");
-  const t0 = Date.now(); await until("/\\/\\/ cross/.test(document.getElementById('suggestions').innerText)", 60000); console.log(`the cross one-handed after ${Date.now() - t0} ms`);
+  const t0 = Date.now(); await until("/\\/\\/ x?x?cross/.test(document.getElementById('suggestions').innerText)", 60000); console.log(`the cross one-handed after ${Date.now() - t0} ms`);
   await until("calls.length > 1", 60000);
   for (let k = 0, before = ''; k < 12; k++) {
     await until(`${picks} || document.getElementById('solve-time').classList.contains('done')`, 60000);

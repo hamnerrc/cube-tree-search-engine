@@ -23,6 +23,8 @@ const Train = (() => {
   const dayOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const scramble = rand => RandomStateScramble.generate(rand).scramble;
   const daily = (step, day = dayOf()) => scramble(seeded(`cubetree ${step} ${day}`));
+  // the same, made in the worker
+  const dailyLater = (step, day = dayOf()) => Scrambles.to(RandomStateScramble.cubieToFacelets(RandomStateScramble.randomCubie(seeded(`cubetree ${step} ${day}`))));
   // of a few random scrambles, by the seconds of their best solution: the quickest, the middle one, the slowest
   const DRAWS = { any: 1, easy: 3, medium: 3, hard: 3 };
   function pick(level, list) {
@@ -42,23 +44,26 @@ const Train = (() => {
     return { at, o, odd, free };
   }
   const swap = (a, i, j) => { [a[i], a[j]] = [a[j], a[i]]; };
-  function position(before, step, hold = '', rand = Math.random) {
+  const position = (...a) => { const { face, hold } = place(...a); return { scramble: RandomStateScramble.scrambleTo(face), hold }; };
+  const positionLater = (...a) => { const { face, hold } = place(...a); return Scrambles.to(face).then(scramble => ({ scramble, hold })); };
+  // { face, hold }: the position as a scramble leads to it, and the turn of the cube after it
+  function place(before, step, hold = '', rand = Math.random) {
     for (;;) {
       const goal = before[Math.floor(rand() * before.length)], mod = goal.mods[Math.floor(rand() * goal.mods.length)];
       const e = shuffled(EDGES, goal.solve, 2, rand), c = shuffled(CORNERS, goal.solve, 3, rand);
       if (e.odd !== c.odd) { if (e.free.length > 1) swap(e.at, e.free[0], e.free[1]); else if (c.free.length > 1) swap(c.at, c.free[0], c.free[1]); else continue; }
       const f = applyAlgorithm(RandomStateScramble.cubieToFacelets({ cp: c.at, co: c.o, ep: e.at, eo: e.o }), inverse(mod));
       if (!StepGoals.met(goal, f, true).length || step.some(g => StepGoals.met(g, f, true).length)) continue;
-      return scrambleTo(f, hold);
+      return faceOf(f, hold);
     }
   }
-  // the scramble (white on top, green in front) and the turn of the whole cube after it that lead to a position; hold: how the solver has it
-  function scrambleTo(f, hold) {
+  // a position with white on top and green in front, and the turn of the whole cube after it; hold: how the solver has it
+  function faceOf(f, hold) {
     const colours = applyAlgorithm(SOLVED_FACELETS, hold), face = [...f].map((x) => { let k = 0; while (SOLVED_FACELETS[9 * k + 4] !== x) k++; return colours[9 * k + 4]; }).join('');
     for (const r of StepGoals.ROTATIONS) {
       const g = applyAlgorithm(face, r);
       if ([0, 1, 2, 3, 4, 5].some(k => g[9 * k + 4] !== SOLVED_FACELETS[9 * k + 4])) continue;
-      return { scramble: inverse(RandomStateScramble.solve(RandomStateScramble.faceletsToCubie(g))), hold: StepGoals.rotation(inverse(r)) };
+      return { face: g, hold: StepGoals.rotation(inverse(r)) };
     }
     return null;
   }
@@ -93,6 +98,6 @@ const Train = (() => {
     const l = steps.filter(r => r.step === step && r.hand === hand && r.own !== null).slice(-n);
     return l.length ? { n: l.length, lost: l.reduce((s, r) => s + Math.max(0, r.own - r.best), 0) / l.length } : null;
   }
-  return { bottomOf, holdsFor, seeded, dayOf, scramble, daily, position, distinct, DRAWS, pick, parse, store, lately };
+  return { bottomOf, holdsFor, seeded, dayOf, scramble, daily, position, positionLater, dailyLater, distinct, DRAWS, pick, parse, store, lately };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Train };

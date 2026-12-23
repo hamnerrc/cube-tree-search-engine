@@ -42,9 +42,9 @@ const TrainPage = (() => {
   const laterOf = m => { const f = DATA.flows.find(x => x.id === m.id); return f ? [...new Set([...f.steps, ...(f.paths || []).flat()].slice(1).filter(n => !n.set).map(n => n.step))] : []; };
   function position(id, rand = Math.random) {
     const { path, k, first } = laterStep(id), holds = Train.holdsFor(first.holds, answers().colours);
-    return Train.position(path[k - 1].goals, path[k].goals, holds[Math.floor(rand() * holds.length)], rand);
+    return Train.positionLater(path[k - 1].goals, path[k].goals, holds[Math.floor(rand() * holds.length)], rand);
   }
-  const problem = step => (STEPS.some(s => s.id === step) ? { scramble: Train.scramble() } : position(step));
+  const problem = step => (STEPS.some(s => s.id === step) ? Scrambles.next().then(scramble => ({ scramble })) : position(step));
   const startOf = p => [p.scramble, p.hold].filter(Boolean).join(' '), faceOf = p => applyAlgorithm(SOLVED_FACELETS, startOf(p));
   // the best solutions of a problem
   function answer(step, p, opts, onUpdate) {
@@ -98,7 +98,7 @@ const TrainPage = (() => {
   async function makeStep(step, lv) {
     const n = Train.DRAWS[lv] || 1, list = [];
     if (n === 1) return problem(step);
-    for (let i = 0; i < n; i++) { const p = problem(step), best = (await answer(step, p, { topN: 1, margin: 0 }))[0]; if (best) list.push({ ...p, seconds: best.seconds }); }
+    for (let i = 0; i < n; i++) { const p = await problem(step), best = (await answer(step, p, { topN: 1, margin: 0 }))[0]; if (best) list.push({ ...p, seconds: best.seconds }); }
     return Train.pick(lv, list);
   }
 
@@ -144,7 +144,7 @@ const TrainPage = (() => {
     const step = drill.id, key = keyOf();
     $('train-own').value = '';
     let p;
-    if (day) p = STEPS.some(s => s.id === step) ? { scramble: Train.daily(step, day), day } : { ...position(step, Train.seeded(`cubetree ${step} ${day}`)), day };
+    if (day) p = STEPS.some(s => s.id === step) ? { scramble: await Train.dailyLater(step, day), day } : { ...await position(step, Train.seeded(`cubetree ${step} ${day}`)), day };
     else {
       if (!ahead || ahead.key !== key) ahead = { key, job: makeStep(step, level()) };
       if (level() !== 'any') $('train-problem').textContent = caption('train.making');

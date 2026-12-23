@@ -23,7 +23,7 @@ const server = http.createServer((q, r) => { if (offline) { q.socket.destroy(); 
     shotNow = shot;
     await send('Page.enable'); await send('Runtime.enable');
     await send('Page.navigate', { url: `${BASE}index.html` }); await sleep(700);
-    const ready = "document.readyState === 'complete' && /OLL 43\\s+[\\d.]+ s/.test(document.body.innerText)";
+    const ready = "document.readyState === 'complete' && [...document.querySelectorAll('.case-tile')].filter(t => /28/.test(t.innerText) && /\\d\\.\\d/.test(t.innerText)).length > 0";
     const keys = () => ev("caches.open('cubetree-1').then(c=>c.keys()).then(k=>k.map(r=>r.url.replace(location.origin+'/','')))");
     await ev("localStorage.setItem('cubetree.offline','1')");
     await ev("cubeProfiles.create({name:'test',onboarded:true})&&1");

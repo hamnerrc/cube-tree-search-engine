@@ -278,6 +278,10 @@ const RandomStateScramble = (() => {
 
     const invertMoveName = name => name.endsWith('2') ? name : name.endsWith("'") ? name[0] : name + "'";
 
+    const undo = sol => sol.slice().reverse().map(m => invertMoveName(MOVE_NAMES[m])).join(' ');
+    // the scramble that leads to a position
+    const scrambleTo = face => undo(solve(faceletsToCubie(face)) || []);
+
     // Returns { scramble, state } where `state` is the cubie state the
     // scramble produces from solved (white top, green front).
     function generate(rand = Math.random) {
@@ -287,13 +291,13 @@ const RandomStateScramble = (() => {
             // WCA regulation 4b3: a scramble must not be solvable in fewer
             // than 2 moves; also covers the (astronomically unlikely) solved state.
             if (!sol || sol.length < 2) continue;
-            const scramble = sol.slice().reverse().map(m => invertMoveName(MOVE_NAMES[m])).join(' ');
-            return { scramble, state };
+            return { scramble: undo(sol), state };
         }
     }
 
     return {
         generate,
+        scrambleTo,
         solve: (cube, maxLength) => (solve(cube, maxLength) || []).map(m => MOVE_NAMES[m]).join(' '),
         randomCubie,
         faceletsToCubie,

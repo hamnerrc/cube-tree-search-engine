@@ -56,6 +56,15 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json')
       }
     }
   }
+  // Roux: EO is done when a top or bottom colour is on top of all six last edges with the centres right, whichever side the blocks are at
+  { const step = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json'), 'utf8')).later.find(s => s.id === 'eo'), goals = step.goals.map(g => StepGoals.compile(g.spec)), pick = l => l[Math.floor(Math.random() * l.length)], ud = c => c === SOLVED_FACELETS[4] || c === SOLVED_FACELETS[31];
+    let yes = 0;
+    for (let i = 0; i < 6000; i++) {
+      const f = applyAlgorithm(SOLVED_FACELETS, Array.from({ length: 14 }, (_, j) => (j % 2 ? pick(['M', "M'", 'M2']) : pick(['U', "U'", 'U2']))).join(' '));
+      const good = ud(f[4]) && [5, 7, 3, 1, 28, 34].every(k => ud(f[k])), turn = pick(['', 'y', 'y2', "y'"]);
+      assert.strictEqual(goals.some(g => StepGoals.met(g, turn ? applyAlgorithm(f, turn) : f, true).length > 0), good, `EO seen after ${turn}`); yes += good;
+    }
+    assert.ok(yes > 50, `${yes}`); }
   assert.ok(others <= 10, `${others} of ${tried} by another base`);
   console.log(`method-guide: ${seen.size} alg steps, ${tried} cases (${others} by another base), ${rows} algs; slowest ${slowest} ms (${where})`);
 })().catch((e) => { console.error(e); process.exit(1); });
