@@ -296,6 +296,7 @@ const TrainPage = (() => {
     now = null;
     if (algs) { $('train-history').hidden = true; DrillPage.start(set ? [id] : mine); return; }
     DrillPage.stop();
+    $('drill-how').hidden = true;
     renderHistory();
     next();
   }

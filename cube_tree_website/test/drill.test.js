@@ -29,6 +29,24 @@ assert.ok(n('c9') > 1.5 * Math.max(...often), `slow ${n('c9')}`);
 { const z = run(400, Array.from({ length: 493 }, (_, i) => `z${i}`), id => ({ ok: id !== 'z7', time: 1 })), at = z.map((x, i) => (x === 'z7' ? i : -1)).filter(i => i >= 0); if (at.length > 1) assert.ok(at[1] - at[0] <= 5, 'also in a big set'); }
 run(30, ['a', 'b'], () => ({ ok: true, time: 1 })); run(5, ['a'], () => ({ ok: false, time: 1 }));
 
+// on the cube: which steps go together, and for every case of them a position that shows it, that its alg (then the next) solves
+global.StepGoals = require(J('method-guide.js')).StepGoals;
+assert.deepStrictEqual(Drill.chains(['oll', 'pll']), [['oll', 'pll']]); assert.deepStrictEqual(Drill.chains(['oll']), [['oll']]); assert.deepStrictEqual(Drill.chains(['oll', 'pll', 'coll', 'epll']).map(c => c.join()).sort(), ['coll,epll', 'oll,pll']); assert.deepStrictEqual(Drill.chains(['ocll', 'pll']), [['ocll', 'pll']]); assert.deepStrictEqual(Drill.chains(['zbls']), []);
+{
+  const rand = Train.seeded('cube'), whole = f => [0, 9, 18, 27, 36, 45].every(k => [...f.slice(k, k + 9)].every(c => c === f[k])), lists = {}, of = (s) => lists[s] = lists[s] || R(`${s}/all.2h.json`).c.map((x, i) => ({ id: R(`${s}/names.json`).flat()[i], state: x[1], alg: x[2] && x[2][0] && x[2][0][0] })).filter(x => x.alg);
+  const views = s => ['', 'U', 'U2', "U'"].flatMap(u => [0, 1, 2, 3].map(b => [...AlgTools.recolour(u ? applyAlgorithm(s, u) : s, b)].join(''))), letters = f => [...f].map(c => 'URFDLB'['WRGYOB'.indexOf(c)]).join(''), shown = (g, s, f = letters(g)) => views(s).some(v => [...v].every((c, i) => c === '.' || c === f[i]));
+  let made = 0;
+  for (const chain of [['oll', 'pll'], ['coll', 'epll'], ['eoll', 'ocll', 'cpll', 'epll'], ['oll'], ['coll'], ['ollcp'], ['cll', 'ell'], ['cll'], ['cmll'], ['2gll'], ['pll'], ['eoll'], ['ocll'], ['cpll'], ['zbll']]) {
+    const l = chain.map(of), n = Math.min(120, Math.max(...l.map(x => x.length)));
+    for (let i = 0; i < n; i++) {
+      const parts = l.map((x, k) => x[(i * (k ? 5 : 1)) % x.length]), s = Drill.solve(chain[chain.length - 1], parts.map(p => p.alg), rand); assert.ok(s, 'a position'); let f = s.face;
+      parts.forEach((p, k) => { const seen = StepGoals.ROTATIONS.map(r => applyAlgorithm(f, r)); assert.ok(seen.some(x => shown(x, p.state)), `${chain} step ${k + 1}: shows ${p.id[0]}`); f = applyAlgorithm(f, `${s.pre[k]} ${p.alg} ${s.up[k]}`); });
+      assert.ok(whole(applyAlgorithm(f, `${s.end} ${s.rest}`)), `${chain}: solved`); made++;
+    }
+  }
+  console.log(`on the cube: ${made} positions show their cases and are solved by their algs`);
+}
+
 // the time to reach the button is taken off, the same for every case
 assert.strictEqual(Drill.reach([0.4]), 0.3); assert.ok(Math.abs(Drill.reach(Array.from({ length: 40 }, (_, i) => 0.3 + i / 100)) - 0.34) < 0.011); assert.strictEqual(Drill.reach(Array(20).fill(-0.2)), 0); assert.strictEqual(Drill.reach(Array(20).fill(5)), 0.7);
 // kept, per hand

@@ -727,7 +727,10 @@ details summary { cursor: pointer; color: var(--link); }
     padding: 12px; background: var(--field); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
 .drill-cube { grid-row: 1; grid-column: 1; width: min(420px, 100%); height: min(380px, 48vh); }
-.drill-field[data-phase="do"] .drill-cube, .drill-field[data-phase="start"] .drill-cube { visibility: hidden; }
+.drill-field:is([data-phase="do"], [data-phase="start"], [data-phase="scramble"]) .drill-cube { visibility: hidden; }
+.drill-scramble { display: none; grid-row: 1; grid-column: 1; max-width: 620px; padding: 0 12px; font-family: var(--notation); font-size: 28px; line-height: 1.5; text-align: center; }
+.drill-field[data-phase="scramble"] .drill-scramble { display: block; }
+.drill-steps { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 2px 12px; }
 .drill-clock { display: none; grid-row: 1; grid-column: 1; font-size: 84px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .drill-field[data-phase="do"] .drill-clock { display: block; }
 .drill-hint { grid-row: 2; grid-column: 1; font-size: 16px; color: var(--dim); text-align: center; min-height: 1.5em; }

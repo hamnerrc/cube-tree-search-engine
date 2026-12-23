@@ -29,8 +29,20 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   // the cube followed through every alg, against a replay of all of them
   assert.ok(await ev("(()=>{let s=SOLVED_FACELETS;const F=x=>StepGoals.ROTATIONS.map(r=>applyAlgorithm(x,r)).find(y=>[0,1,2,3,4,5].every(k=>y[9*k+4]===S[9*k+4]));const S=CaseDiagram.toColours([...'URFDLB'].map(f=>f.repeat(9)).join(''));const m=F(DrillPage.state.mine);return m&&[...Array(9).keys()].every(i=>m[27+i]==='W')})()"));
 
+  // on the solver's own cube: a scramble from solved, the OLL and the PLL after it, one time for both
+  await click('[data-how=cube]'); assert.match(await text('#drill-hint'), /solved/); await key(' '); let shot1 = 0, tm = 0;
+  for (let i = 0; i < 6; i++) {
+    await until("document.getElementById('drill-field').dataset.phase==='scramble'"); const t0 = Date.now(); const scr = await text('#drill-scramble'); assert.ok(scr.split(' ').length > 8 && scr.split(' ').every(m => /^[URFDLB][2']?$/.test(m)), scr); if (!shot1++) await shot('drill-scramble');
+    assert.ok(await ev("(()=>{const n=DrillPage.state.now,s=applyAlgorithm(applyAlgorithm(SOLVED_FACELETS,n.scramble),DrillPage.state.turns);return n.parts.map(x=>x.set).join()==='oll,pll'&&[0,9,18,27,36,45].every(k=>[...s.slice(k,k+9)].every(c=>c===s[k]))})()"), 'the scramble, the OLL and the PLL end solved');
+    await key(' '); assert.strictEqual(await phase(), 'do'); await sleep(200); await key(' '); assert.strictEqual(await phase(), 'done'); await sleep(170);
+    if (i === 1) { await shot('drill-cube-done'); await click('[data-bad="0"]'); } if (i === 2) await click('[data-bad="1"]'); if (i === 3) await click('[data-bad="none"]'); await sleep(170);
+    const a = await ev("performance.now()"); await key(' '); tm = Math.max(tm, await ev('performance.now()') - a);
+  }
+  { const r = (await S('log.data.reps')).slice(24); assert.strictEqual(r.length, 9, 'both steps, one after a missed OLL, none when not counted'); assert.ok(r.every(x => x[3] === 'cube')); assert.deepStrictEqual(r.map(x => x[6]).filter(x => !x).length, 3); console.log(`on the cube: 6 solves, a new scramble within ${tm.toFixed(0)} ms`); }
+  await click('[data-how=screen]'); await key(' '); assert.strictEqual(await phase(), 'see'); await sleep(60);
+
   // the reload keeps it; one set, a subset, learning, nothing to drill
-  await go('train.html?2#set/zbll'); await until("DrillPage.state.cases.length === 493", 60000); assert.strictEqual((await S('log.data.reps')).length, 24);
+  await go('train.html?2#set/zbll'); await until("DrillPage.state.cases.length === 493", 60000); assert.strictEqual((await S('log.data.reps')).length, 33); assert.ok(!await ev("document.getElementById('drill-how').hidden"));
   const choose = v => ev(`(()=>{const s=document.getElementById('drill-scope');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'));return s.value})()`);
   const sub = await ev("[...document.querySelectorAll('#drill-scope optgroup option')][0].value"); await choose(sub); await until("DrillPage.state.cases.length > 20 && DrillPage.state.cases.length < 100"); console.log(`ZBLL subset: ${await S('cases.length')} cases`);
   await choose('learning'); await until("/marked as learning/.test(document.getElementById('drill-hint').textContent)"); await key(' '); assert.strictEqual(await phase(), 'start');

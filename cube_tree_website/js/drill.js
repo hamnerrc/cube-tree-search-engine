@@ -31,6 +31,36 @@ const Drill = (() => {
     return sets.includes('oll') && ['coll', 'zbll', 'epll', '2gll'].includes(set) ? 1 / 8 : 1;
   }
 
+  // ---- on the solver's cube: steps that follow each other in one solve, from a scramble
+  const CHAINS = ['eoll ocll cpll epll', 'eoll ocll pll', 'eoll coll epll', 'eoll zbll', 'oll pll', 'coll epll', 'ollcp epll', 'cll ell', '2gll', '1lll', 'cmll'].flatMap((c) => { const l = c.split(' '); return l.map((_, i) => l.slice(i)).flatMap(x => x.map((_, n) => x.slice(0, n + 1))); });
+  // the chains of these sets, none that is part of another
+  function chains(sets) {
+    const l = [...new Set(CHAINS.filter(c => c.every(s => sets.includes(s))).map(c => c.join(' ')))];
+    return l.filter(c => !l.some(d => d !== c && ` ${d} `.includes(` ${c} `))).map(c => c.split(' '));
+  }
+  const T = "R U R' U' R' F R2 U' R' U' R U R' F'", J = "R U R' F' R U R' U' R' F R2 U' R'", UB = "R2 U R U R' U' R' U' R' U R'", SUNE = "R U R' U R U2 R'", FLIP = "R U R' U' M' U R U' r'";
+  // what is left after the last step of a chain, any of its positions: turns that keep everything else
+  const REST = { oll: [T, J], ocll: [T, J], eoll: [T, J, SUNE], cpll: [UB], coll: [UB], ollcp: [UB], cll: [UB, FLIP], cmll: ['M', "M'", 'M2'] };
+  const AUF = ['', 'U', 'U2', "U'"];
+  const line = l => l.filter(Boolean).join(' ');
+  // the turn of the whole cube that puts the last layer back on top after an alg that ends with it elsewhere (seen by a bottom corner: M turns move the centres)
+  const upright = alg => ['', 'x', "x'", 'x2', 'z', "z'"].find(r => applyAlgorithm(SOLVED_FACELETS, line([alg, r]))[29] === SOLVED_FACELETS[29]);
+  // One solve through these algs, in order: { pre: the U turn before each, up: the turn back after each, end: the one after the last, rest, face: the position it starts from
+  // (white on top, green in front), all of it from a solved cube }
+  function solve(set, algs, rand = Math.random) {
+    const any = l => l[Math.floor(rand() * l.length)], pre = algs.map(() => any(AUF)), up = algs.map(upright), left = REST[set], end = left ? '' : any(AUF);
+    const rest = left ? line([...Array(12)].flatMap(() => [any(AUF), any(left)])) : '';
+    // (M turns take the centres along: the one that starts with the centres in line with the blocks)
+    for (const mid of set === 'cmll' ? ['', 'M', 'M2', "M'"] : ['']) {
+      const whole = AlgTools.inverse(AlgTools.clean(line([...algs.flatMap((a, i) => [pre[i], a, up[i]]), end, mid, rest]))).join(' ');
+      for (const r of StepGoals.ROTATIONS) {
+        const f = applyAlgorithm(applyAlgorithm(SOLVED_FACELETS, r), whole);
+        if ([0, 1, 2, 3, 4, 5].every(k => f[9 * k + 4] === SOLVED_FACELETS[9 * k + 4]) && f[29] === f[31] && f[15] === f[13]) return { pre, up, end, rest: line([mid, rest]), face: f };
+      }
+    }
+    return null;
+  }
+
   const middle = l => { const s = l.slice().sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
   // seconds a case costs over what it should take (should: recognition + turning at the solver's pace)
   function loss(stat, should) {
@@ -82,19 +112,23 @@ const Drill = (() => {
       pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save(); return v; },
       stats: hand => d.stats[hand.slice(0, 2)],
       // of the tap after recognition and the one after turning
-      reach(hand) { const l = d.reps.filter(r => r[2] === hand.slice(0, 2) && r[6]).slice(-60); return { rec: reach(l.map(r => r[8])), turn: reach(l.map(r => r[9])) }; },
-      // r: { now, id, hand, how, rec, turn, ok, alg, shouldRec, shouldTurn }
+      reach(hand, how = 'screen') {
+        const l = d.reps.filter(r => r[2] === hand.slice(0, 2) && r[3] === how && r[6]).slice(-60);
+        // (on the cube the steps of a solve share its two taps)
+        if (how === 'cube') { const sum = {}; for (const r of l) sum[r[0]] = (sum[r[0]] || 0) + r[8] + r[9]; return { rec: 0, turn: reach(Object.values(sum)) }; }
+        return { rec: reach(l.map(r => r[8])), turn: reach(l.map(r => r[9])) }; },
+      // r: { now, id, hand, how, rec, turn, ok, alg, shouldRec, shouldTurn, time: with the taps taken off, if the page did that }
       add(r) {
         const hand = r.hand.slice(0, 2), off = this.reach(hand);
         d.reps.push([r.now, r.id, hand, r.how, +r.rec.toFixed(2), +r.turn.toFixed(2), r.ok ? 1 : 0, r.alg, +(r.rec - r.shouldRec).toFixed(2), +(r.turn - r.shouldTurn).toFixed(2)]);
         if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX);
         d.prefs.count = (d.prefs.count || 0) + 1;
-        d.stats[hand][r.id] = after(d.stats[hand][r.id], { ok: r.ok, time: Math.max(0, r.rec - off.rec) + Math.max(0, r.turn - off.turn), should: r.shouldRec + r.shouldTurn, now: r.now, count: d.prefs.count });
+        d.stats[hand][r.id] = after(d.stats[hand][r.id], { ok: r.ok, time: r.time !== undefined ? r.time : Math.max(0, r.rec - off.rec) + Math.max(0, r.turn - off.turn), should: r.shouldRec + r.shouldTurn, now: r.now, count: d.prefs.count });
         save();
       },
       get count() { return d.prefs.count || 0; },
     };
   }
-  return { chance, share, loss, after, next, reach, store, middle, GAPS, BACK, NEAR };
+  return { chance, share, chains, solve, loss, after, next, reach, store, middle, GAPS, BACK, NEAR };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Drill };
