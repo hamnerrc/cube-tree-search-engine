@@ -8,21 +8,30 @@ const Hand = (() => {
   const KEY = 'cubetree.hand';
   const HANDS = [['2h', '2H', 'Two-handed'], ['oh', 'OH', 'One-handed']];
   const listeners = [];
-  const key = () => (typeof profileKey === 'function' ? profileKey(KEY) : KEY);
+  const storeKey = () => (typeof profileKey === 'function' ? profileKey(KEY) : KEY);
   let hand = null;
   // a profile that does only one of them has no switch
   const only = () => { const p = typeof cubeProfiles !== 'undefined' && cubeProfiles && cubeProfiles.active(), h = p && p.answers && p.answers.hands; return h === '2h' || h === 'oh' ? h : null; };
   function get() {
     if (only()) return only();
     if (hand) return hand;
-    try { hand = localStorage.getItem(key()); } catch (e) { /* blocked */ }
+    try { hand = localStorage.getItem(storeKey()); } catch (e) { /* blocked */ }
     if (hand !== 'oh') hand = '2h';
     return hand;
   }
+  // the hand that turns is not the one the lists and the searches are made for: the right one in OH, the left one in 2H
+  function mirrored(h = get()) {
+    const p = typeof cubeProfiles !== 'undefined' && cubeProfiles && cubeProfiles.active(), a = (p && p.answers) || {};
+    return h === 'oh' ? a.ohHand === 'right' : !!a.leftHanded;
+  }
+  // the lists' name for the hand: '2h', 'oh', and '2hm', 'ohm' mirrored
+  const key = () => get() + (mirrored() ? 'm' : '');
+  // the profile's hands changed
+  function refresh() { render(); listeners.forEach(f => f(get())); }
   function set(h) {
     if (h === get()) return;
     hand = h;
-    try { localStorage.setItem(key(), h); } catch (e) { /* blocked */ }
+    try { localStorage.setItem(storeKey(), h); } catch (e) { /* blocked */ }
     render();
     listeners.forEach(f => f(h));
   }
@@ -47,14 +56,14 @@ const Hand = (() => {
     });
   }
   window.addEventListener('storage', (e) => {
-    if (e.key !== key() || !e.newValue || e.newValue === hand) return;
+    if (e.key !== storeKey() || !e.newValue || e.newValue === hand) return;
     hand = e.newValue;
     render();
     listeners.forEach(f => f(hand));
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
-  return { get, set, onChange: f => listeners.push(f) };
+  return { get, set, mirrored, key, refresh, onChange: f => listeners.push(f) };
 })();
 
 // sw.js keeps what was opened. Not on a local copy, where files change without a new version

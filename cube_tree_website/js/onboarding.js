@@ -39,6 +39,7 @@
         speed: a.speed || '',
         speedOh: a.speedOh || '',
         hands: a.hands || 'both',
+        ohHand: a.ohHand || 'left',
         method: { '2h': 'CFOP', oh: 'CFOP', ...(a.method || {}) },
         inspection: inspectionOption(a.inspection).id,
         goals: (a.goals || []).slice(),
@@ -158,9 +159,13 @@
       hands.value = draft.answers.hands;
       hands.addEventListener('change', () => { draft.answers.hands = hands.value; rerender('speed'); rerender('method'); });
       const h = draft.answers.hands;
+      const turning = el('select', { class: 'select', 'aria-label': 'one-handed with the' });
+      for (const [v, name] of [['left', 'Left hand'], ['right', 'Right hand']]) turning.add(new Option(name, v));
+      turning.value = draft.answers.ohHand === 'right' ? 'right' : 'left';
+      turning.addEventListener('change', () => { draft.answers.ohHand = turning.value; });
       body.append(...heading('speed'), el('div', { class: 'speed-row' }, hands,
         h !== 'oh' ? el('label', { class: 'pair' }, '2H', pick('average', 'speed')) : null,
-        h !== '2h' ? el('label', { class: 'pair' }, 'OH', pick('one-handed average', 'speedOh')) : null));
+        h !== '2h' ? el('label', { class: 'pair' }, 'OH', pick('one-handed average', 'speedOh'), turning) : null));
     },
     method(body) {
       const h = draft.answers.hands;

@@ -72,15 +72,16 @@ const LastLayer = (() => {
   const stmOf = alg => String(alg).split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
   function orderedAlgs(setId, kase) {
     const main = PREFS.main[caseId(setId, kase)];
+    const byHands = l => (typeof Moves === 'undefined' ? l : Moves.order(l, a => a.score));
     // the solver's alg is one they added themselves
     const mine = main && !kase.algs.some(a => a.alg === main) && (PREFS.own[caseId(setId, kase)] || []).find(o => o.alg === main);
     if (mine) {
       const U = AlgSets.AUF, h = hand;
       const added = { alg: mine.alg, pre: Math.max(0, U.indexOf(mine.pre)), post: U.includes(mine.post) ? U.indexOf(mine.post) : mine.post, cs: mine.cs[h], score: mine.cost[h], src: 'own' };
-      return [added, ...kase.algs];
+      return [added, ...byHands(kase.algs)];
     }
     // (the files list the best first)
-    return kase.algs.slice().sort((a, b) => (b.alg === main) - (a.alg === main));
+    return byHands(kase.algs).slice().sort((a, b) => (b.alg === main) - (a.alg === main));
   }
   function lastSlotAllowed(setId, kase) {
     const on = PREFS.lastSlot || {};
@@ -283,7 +284,9 @@ const LastLayer = (() => {
   }
   const pause = () => new Promise(r => setTimeout(r));
   let hand = '2h';
-  const listsOf = async (ids, h) => Object.fromEntries(await Promise.all(ids.map(async (id) => { const cases = await AlgData.whole(id, h), rec = AlgData.set(id).rec[h]; return [id, cases.map(c => ({ ...c, rec }))]; })));
+  // (the last-slot sets stay a right-hander's: lastSlotAlgs offers both sides, and each is timed for the hand in use)
+  const SLOT_SETS = ['zbls', 'ols', 'vls', 'hls', 'wv', 'sv'];
+  const listsOf = async (ids, h) => Object.fromEntries(await Promise.all(ids.map(async (id) => { const cases = await AlgData.whole(id, SLOT_SETS.includes(id) ? h.slice(0, 2) : h), rec = AlgData.rec(id, h); return [id, cases.map(c => ({ ...c, rec }))]; })));
   function load(setId) {
     if (LOADED[setId]) return Promise.resolve(LOADED[setId]);
     if (!PENDING[setId]) {

@@ -41,6 +41,15 @@ function solvedPairsOf(facelets) {
 }
 
 function userStepRow(session, tokens) {
+  // the other hand: read on the mirrored cube, so that it is scored as the searches score
+  if (session.mirrored) {
+    if (!tokens.length || tokens.some(t => !isMoveToken(t))) return null;
+    const own = tokens.map(normTok), r = userStepRow(MirrorSearch.shadow(session), own.map(t => MirrorSearch.alg(t)));
+    if (!r) return null;
+    let n = 0;
+    if (session.isAtRoot) while (n < own.length && SE_ROTATION.test(own[n])) n++;
+    return { ...MirrorSearch.row(session, r), rotation: session.isAtRoot ? own.slice(0, n).join(' ') : session.rotation, coreAlg: own.slice(n).join(' ') };
+  }
   const isRoot = session.isAtRoot;
   let k = 0;
   if (isRoot) while (k < tokens.length && SE_ROTATION.test(tokens[k])) k++;
@@ -199,5 +208,5 @@ function prefixMatches(results, typed, partial, isRoot) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { editorLines, readSolution, userStepRow, stepLabel, prefixMatches, rowTokens, committableRow, normTok };
+  module.exports = { solvedPairsOf, editorLines, readSolution, userStepRow, stepLabel, prefixMatches, rowTokens, committableRow, normTok };
 }

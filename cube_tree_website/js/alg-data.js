@@ -2,6 +2,7 @@
  * The alg lists (data/algs): a manifest of the sets, their case names, and one
  * file per set (per subset for the big ones) and hand, fetched when first needed.
  * Works in the page and in a worker.
+ * A hand is '2h' or 'oh'; '2hm' and 'ohm' are the same lists for the other turning hand (alg-tools.js, mirror.json).
  */
 'use strict';
 
@@ -37,11 +38,40 @@ const AlgData = (() => {
     get algs() { if (!this.full) this.full = this.raw.map(expandAlg); return this.full; }
     get top() { return this.full ? this.full[0] : this.raw.length ? { alg: this.raw[0][0], cs: this.raw[0][3] } : null; }
   }
+  // the same case for the other hand, from its mirror image: u quarter turns of U before, b after (export-mirror.js)
+  const turnBy = (post, b) => { const f = post[0], n = ((post.endsWith('2') ? 2 : post.endsWith("'") ? 3 : 1) + b) % 4; return n ? f + ['', '', '2', "'"][n] : 0; };
+  // (a post in words is one turn of the face the last layer is on, or U and D turns: Mehta's)
+  const after = (post, b) => {
+    if (!b) return post;
+    if (!/D/.test(post)) return turnBy(post, b);
+    const d = post.split(' ').find(t => t[0] === 'D'), u = post.split(' ').find(t => t[0] === 'U');
+    return [turnBy(u || 'U', u ? b : b - 1), d].filter(Boolean).join(' ');
+  };
+  class MirrorCase extends Case {
+    constructor(own, from, u = 0, b = 0) { super([own.sub, own.state, null]); this.from = from; this.u = u; this.b = b; }
+    get raw() {
+      if (!this.turned) {
+        this.turned = this.from.raw.map(([alg, pre, post, ...rest]) => [AlgTools.mirrorAlg(alg), (4 - pre + this.u) % 4, typeof post === 'string' ? after(AlgTools.mirrorAlg(post), this.b) : this.last ? (4 - post + this.b) % 4 : 0, ...rest]);
+      }
+      return this.turned;
+    }
+    set raw(x) { /* made when read */ }
+  }
+  const base2 = hand => hand.slice(0, 2), other = hand => hand.endsWith('m');
+  const pairsOf = async (set) => (await getJSON(`mirror.json?v=${man.mirror || byId[set].v.names}`))[set] || null;
+  async function mirrored(set, k, hand) {
+    const h = base2(hand), own = await subset(set, k, h), pairs = await pairsOf(set);
+    const last = byId[set].last, alone = c => Object.assign(new MirrorCase({ sub: c.sub, state: AlgTools.mirrorState(c.state) }, c), { last });
+    if (!pairs) return own.map(alone);
+    const need = [...new Set(pairs[k].filter(Boolean).map(p => p[0]))], from = Object.fromEntries(await Promise.all(need.map(async j => [j, await subset(set, j, h)])));
+    return own.map((c, i) => { if (!pairs[k][i]) return alone(c); const [j, x, u, b] = pairs[k][i]; return Object.assign(new MirrorCase(c, from[j][x], u, b), { last }); });
+  }
   // the cases of subset k of a set, in the order of names(set)[k]
   async function subset(set, k, hand) {
     await manifest();
     const key = chunkKey(set, k, hand);
     if (chunks.has(key)) return chunks.get(key);
+    if (other(hand)) { const cs = await mirrored(set, k, hand); if (!chunks.has(key)) chunks.set(key, cs); return chunks.get(key); }
     const S = byId[set], d = await getJSON(`${S.whole ? `${set}/all.${hand}` : key}.json?v=${S.v[hand]}`);
     const from = S.whole ? S.subs.slice(0, k).reduce((n, s) => n + s[2], 0) : 0;
     if (!chunks.has(key)) chunks.set(key, d.c.slice(from, from + S.subs[k][2]).map(c => new Case(c)));
@@ -55,7 +85,8 @@ const AlgData = (() => {
   }
   const loaded = (set, k, hand) => chunks.get(chunkKey(set, k, hand)) || null;
   // recognition + execution, in seconds
-  const seconds = (set, a, hand) => byId[set].rec[hand] + a.cs / 100;
+  const rec = (set, hand) => byId[set].rec[base2(hand)];
+  const seconds = (set, a, hand) => rec(set, hand) + a.cs / 100;
 
-  return { manifest, names, subset, whole, loaded, seconds, set: id => byId[id], stm, sources: a => a.src.map(i => man.sources[i]), AUF, getJSON };
+  return { manifest, names, subset, whole, loaded, seconds, rec, set: id => byId[id], stm, sources: a => a.src.map(i => man.sources[i]), AUF, getJSON };
 })();

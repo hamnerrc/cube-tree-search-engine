@@ -18,7 +18,7 @@ const Pace = (() => {
     const t = Number(oh ? a.speedOh : a.speed);
     return t > 0 ? Math.max(1, t / FASTEST[oh ? 'oh' : '2h']) : 1;
   }
-  const factor = hand => factorOf(chosen(), (profile() || {}).answers, hand || '2h');
+  const factor = hand => factorOf(chosen(), (profile() || {}).answers, (hand || '2h').slice(0, 2)); // ('2hm': the same pace)
   function set(v) {
     const p = profile();
     if (p) cubeProfiles.update(p.id, { prefs: { pace: v } });

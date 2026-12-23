@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29966678">
-    <script src="js/profile.js?v=29966678"></script>
+    <link rel="stylesheet" href="styles.css?v=29966688">
+    <script src="js/profile.js?v=29966688"></script>
     <script>
         (function () {
             var p = cubeProfiles && cubeProfiles.active();
@@ -120,6 +120,7 @@
         <div class="popup-tabs" role="tablist" aria-label="options">
             <button type="button" role="tab" data-tab="display" aria-selected="true">Display</button>
             <button type="button" role="tab" data-tab="steps" aria-selected="false">Steps</button>
+            <button type="button" role="tab" data-tab="hands" aria-selected="false">Hands</button>
             <button type="button" role="tab" data-tab="ll" aria-selected="false">Last layer</button>
             <button type="button" role="tab" data-tab="advanced" aria-selected="false">Advanced</button>
         </div>
@@ -177,6 +178,25 @@
                 </label>
             </div>
 
+            <div class="tab-page" data-page="hands" hidden>
+                <label class="check opt" id="left-handed-row"><input type="checkbox" id="left-handed"><span class="name">Left-handed</span><span class="desc">Two-handed steps and algs are mirrored.</span></label>
+                <label class="field" id="oh-hand-row"><span class="name">One-handed with the</span>
+                    <select class="select" data-seg id="oh-hand" aria-label="one-handed with the">
+                        <option value="left">Left hand</option>
+                        <option value="right">Right hand</option>
+                    </select>
+                </label>
+                <div class="field"><span class="name">Moves I never do</span>
+                    <div class="row" id="never-moves" role="group" aria-label="moves I never do"></div>
+                </div>
+                <label class="field"><span class="name">M moves</span>
+                    <select class="select" data-seg id="avoid-m" aria-label="M moves">
+                        <option value="rank">As fast as ranked</option>
+                        <option value="avoid">Avoid</option>
+                    </select>
+                </label>
+            </div>
+
             <div class="tab-page" data-page="ll" hidden>
                 <label class="field"><span class="name">Method</span>
                     <select class="select" data-seg id="ll-method" aria-label="last layer method">
@@ -207,30 +227,33 @@
         </div>
     </dialog>
 
-    <script src="js/captions.js?v=29966678"></script>
-    <script src="js/segmented.js?v=29966678"></script>
-    <script src="js/skill-levels.js?v=29966678"></script>
-    <script src="js/pro-steps.js?v=29966678"></script>
-    <script src="js/script.js?v=29966678"></script>
-    <script src="js/facelet-cube.js?v=29966678"></script>
-    <script src="js/random-state-scramble.js?v=29966678"></script>
-    <script src="js/facelet-flags.js?v=29966678"></script>
-    <script src="js/cross-optimization.js?v=29966678"></script>
-    <script src="js/spelling-search.js?v=29966678"></script>
-    <script src="crossSolver/solver-helper.js?v=29966678"></script>
-    <script src="pseudoCrossSolver/solver-helper.js?v=29966678"></script>
-    <script src="js/search-scheduler.js?v=29966678"></script>
-    <script src="js/solver-bridge.js?v=29966678"></script>
-    <script src="js/hand.js?v=29966678"></script>
-    <script src="js/pace.js?v=29966678"></script>
-    <script src="js/time-model.js?v=29966678"></script>
-    <script src="js/alg-data.js?v=29966678"></script>
-    <script src="js/alg-sets.js?v=29966678"></script>
-    <script src="js/last-layer.js?v=29966678"></script>
-    <script src="js/pixel-cube.js?v=29966678"></script>
-    <script src="js/solve-editor.js?v=29966678"></script>
-    <script src="js/suggest.js?v=29966678"></script>
-    <script src="js/solver-ui.js?v=29966678"></script>
+    <script src="js/captions.js?v=29966688"></script>
+    <script src="js/segmented.js?v=29966688"></script>
+    <script src="js/skill-levels.js?v=29966688"></script>
+    <script src="js/pro-steps.js?v=29966688"></script>
+    <script src="js/script.js?v=29966688"></script>
+    <script src="js/facelet-cube.js?v=29966688"></script>
+    <script src="js/random-state-scramble.js?v=29966688"></script>
+    <script src="js/facelet-flags.js?v=29966688"></script>
+    <script src="js/cross-optimization.js?v=29966688"></script>
+    <script src="js/spelling-search.js?v=29966688"></script>
+    <script src="crossSolver/solver-helper.js?v=29966688"></script>
+    <script src="pseudoCrossSolver/solver-helper.js?v=29966688"></script>
+    <script src="js/search-scheduler.js?v=29966688"></script>
+    <script src="js/solver-bridge.js?v=29966688"></script>
+    <script src="js/hand.js?v=29966688"></script>
+    <script src="js/pace.js?v=29966688"></script>
+    <script src="js/time-model.js?v=29966688"></script>
+    <script src="js/moves.js?v=29966688"></script>
+    <script src="js/alg-tools.js?v=29966688"></script>
+    <script src="js/mirror-search.js?v=29966688"></script>
+    <script src="js/alg-data.js?v=29966688"></script>
+    <script src="js/alg-sets.js?v=29966688"></script>
+    <script src="js/last-layer.js?v=29966688"></script>
+    <script src="js/pixel-cube.js?v=29966688"></script>
+    <script src="js/solve-editor.js?v=29966688"></script>
+    <script src="js/suggest.js?v=29966688"></script>
+    <script src="js/solver-ui.js?v=29966688"></script>
 </body>
 
 </html>

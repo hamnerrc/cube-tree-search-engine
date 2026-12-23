@@ -576,6 +576,7 @@ details summary { cursor: pointer; color: var(--link); }
     border-bottom: 1px solid var(--line-2);
 }
 .alg-move:last-child { border-bottom: none; }
+.alg-move.never .alg { opacity: 0.45; }
 .alg-move.sub { counter-increment: none; }
 .alg-move.sub .alg { padding-left: 14px; }
 .alg-move .grips { margin-left: 0; font-size: 11px; }

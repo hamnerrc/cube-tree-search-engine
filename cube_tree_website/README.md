@@ -98,6 +98,13 @@ for the primary action and solved stages, blue for links, green for the
   seconds, recognition plus execution.
 - **2H / OH**: one switch in the header for the whole site, kept per
   profile (`js/hand.js`). It changes the algs, their order and their times.
+- **Hands** (Options > Hands): left-handed for 2H, the turning hand for OH. The
+  lists and searches are a right-hander's in 2H and a left hand's in OH; for the
+  other hand everything is mirrored: the lists by `data/algs/mirror.json`
+  (`test/mirror.test.js`), the searches by `js/mirror-search.js`
+  (`test/mirror-search-e2e.js`, real engines, about 20 s).
+- **Moves I never do, M moves avoided** (`js/moves.js`): not suggested on Solve;
+  last in the alg lists. Browser test: `test/hands-browser.js`.
 - **The cube** is smooth by default (pixel art is an option) with dark
   plastic outlines in both themes.
 

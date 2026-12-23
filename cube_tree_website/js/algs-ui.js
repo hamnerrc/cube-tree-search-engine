@@ -56,10 +56,10 @@
     readMarks();
   }
 
-  const hand = () => Hand.get();
+  const hand = () => Hand.key();
   const secs = (set, a) => Pace.text(AlgData.seconds(set, a, hand()), hand());
   // recognition + execution
-  const split = (set, a) => { const rec = AlgData.set(set).rec[hand()], f = Pace.factor(hand()); return `${(rec * f).toFixed(2)} + ${(a.cs / 100 * f).toFixed(2)}`; };
+  const split = (set, a) => { const rec = AlgData.rec(set, hand()), f = Pace.factor(hand()); return `${(rec * f).toFixed(2)} + ${(a.cs / 100 * f).toFixed(2)}`; };
   const joined = (toks, from, typed) => toks.map((t, k) => (from + k < typed ? `<b>${esc(t)}</b>` : esc(t))).join(' ');
   function algHtml(a, typed = 0) {
     const toks = a.alg.split(' ');
@@ -81,10 +81,12 @@
     }
     return out;
   }
+  // cost of an alg in 1/100 s, as ranked
+  const costOf = a => a.cost;
   const SORTS = { rank: ['Our ranking', null], time: ['Time', (a, b) => a.cs - b.cs], moves: ['Moves', (a, b) => a.stm - b.stm], az: ['A to Z', (a, b) => (a.alg < b.alg ? -1 : 1)] };
   // the solver's alg first, then as sorted
   function ordered(id, c, sort = 'rank') {
-    const main = marks.main[id], all = algsOf(id, c), by = (SORTS[sort] || SORTS.rank)[1], list = by ? all.slice().sort(by) : all;
+    const main = marks.main[id], all = Moves.order(algsOf(id, c), costOf), by = (SORTS[sort] || SORTS.rank)[1], list = by ? all.slice().sort(by) : all;
     const k = main ? list.findIndex(a => a.alg === main) : -1;
     return k > 0 ? [list[k], ...list.slice(0, k), ...list.slice(k + 1)] : list;
   }
@@ -100,7 +102,7 @@
   // set menu
   // the sets of the profile's method, for the hand in use
   function mySets() {
-    const p = profile(), m = p && p.answers && p.answers.method && methodById(p.answers.method[hand()]);
+    const p = profile(), m = p && p.answers && p.answers.method && methodById(p.answers.method[Hand.get()]);
     return m ? m.sets : [];
   }
   function renderMenu() {
@@ -189,7 +191,7 @@
     label.textContent = withSet ? caseTitle(set, name) : name;
     if (NICKNAMES[id]) label.after(el('span', 'case-nick', NICKNAMES[id]));
     b.setAttribute('aria-label', `${label.textContent}${mark ? `, ${mark}` : ''}`);
-    const fill = (x) => { const a = marks.main[id] ? ordered(id, x)[0] : x.top; time.textContent = a ? secs(set, a) : ''; picture(canvas, set, x.state); };
+    const fill = (x) => { const a = marks.main[id] || Moves.any() ? ordered(id, x)[0] : x.top; time.textContent = a ? secs(set, a) : ''; picture(canvas, set, x.state); };
     if (c) fill(c); else AlgData.subset(set, k, hand()).then(cs => fill(cs[i]), () => null);
     return b;
   }
@@ -309,7 +311,8 @@
     const items = [];
     let sum = 0, n = 0;
     ks.forEach((k, x) => lists[x].forEach((c, i) => {
-      if (c.top) { sum += AlgData.seconds(S.id, c.top, h); n++; }
+      const best = Moves.any() ? ordered(NAMES[S.id][k][i][0], c)[0] : c.top;
+      if (best) { sum += AlgData.seconds(S.id, best, h); n++; }
       const mark = markOf(S.id, NAMES[S.id][k][i][0]);
       if (view.show === 'all' || mark === (view.show === 'learn' ? '' : view.show)) items.push({ k, i, c, head: [ks.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ') });
     }));
@@ -391,7 +394,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29966678');
+      worker = new Worker('js/alg-search-worker.js?v=29966688');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -582,7 +585,7 @@
     $('case-mark').replaceChildren(markButtons(() => markOf(set, id), m => setMark(set, [id], m)));
     const rows = byTurns(ordered(id, c, $('alg-sort').value)).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
     for (const [a, more, open] of rows) {
-      const li = el('li', `alg-move${a.alg === main ? ' main' : ''}${more < 0 ? ' sub' : ''}${a.alg === shown.alg ? ' active' : ''}`);
+      const li = el('li', `alg-move${a.alg === main ? ' main' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
       li.dataset.alg = a.alg;
       li.tabIndex = 0;
       li.innerHTML = `<span class="alg">${algHtml(a)}</span><span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(a.alg === main ? caption('algs.main') : sourceText(a))}</span>`
@@ -686,13 +689,14 @@
   // a solver's own alg: checked on the case, then timed and ranked like the others
   const scripts = {};
   const script = src => scripts[src] || (scripts[src] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete scripts[src]; no(new Error(src)); }; document.head.appendChild(s); }));
-  const modelId = () => `${MAN.models['2h']} ${MAN.models.oh}`;
+  // (2: also timed for the other hand)
+  const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29966678');
+    await script('js/time-model.js?v=29966688');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
-    for (const h of ['2h', 'oh']) {
-      const M = TimeModel.model(h), S = M.forSet(set.toUpperCase());
-      const t = Math.round(100 * M.M_ALL * S.time(o.alg)), c = Math.round(100 * M.M_ALL * S.score(o.alg));
+    for (const h of ['2h', 'oh', '2hm', 'ohm']) {
+      const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), alg = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
+      const t = Math.round(100 * M.M_ALL * S.time(alg)), c = Math.round(100 * M.M_ALL * S.score(alg));
       if (Number.isFinite(t) && Number.isFinite(c)) { out.cs[h] = t; out.cost[h] = c; }
     }
     return out;
@@ -704,7 +708,13 @@
     try { cubeProfiles.setOwnAlgs(p.id, id, await Promise.all(own.map(o => scored(set, o)))); readMarks(); } catch (e) { /* the old times */ }
   }
   const finished = {};
+  // (for the other hand: the mirrored alg on the mirrored case)
   async function fits(set, state, toks) {
+    if (!Hand.mirrored()) return fitsRight(set, state, toks);
+    const f = await fitsRight(set, AlgTools.mirrorState(state), AlgTools.mirrorAlg(toks.join(' ')).split(' '));
+    return f && { pre: AlgTools.mirrorAlg(f.pre), post: AlgTools.mirrorAlg(f.post) };
+  }
+  async function fitsRight(set, state, toks) {
     const S = AlgData.set(set);
     if (set !== 'eolr' && S.menu !== 'Mehta') return AlgTools.fit(S.roles, state, toks);
     if (!finished[set]) {
@@ -789,12 +799,12 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29966678');
+        await script('js/sheet.js?v=29966688');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
         a.href = URL.createObjectURL(await Sheet.xlsx(tabs));
-        a.download = `cubetree ${sets.length < 4 ? sets.map(s => AlgData.set(s).name).join(' ') : `${sets.length} sets`} ${hand().toUpperCase()}.xlsx`;
+        a.download = `cubetree ${sets.length < 4 ? sets.map(s => AlgData.set(s).name).join(' ') : `${sets.length} sets`} ${Hand.get().toUpperCase()}.xlsx`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         note.textContent = caption('algs.export.done');
@@ -803,7 +813,7 @@
     });
   }
   async function exportTab(set, most) {
-    const S = AlgData.set(set), h = hand(), f = Pace.factor(h), r2 = x => Math.round(100 * x) / 100, rec = r2(S.rec[h] * f);
+    const S = AlgData.set(set), h = hand(), f = Pace.factor(h), r2 = x => Math.round(100 * x) / 100, rec = r2(AlgData.rec(set, h) * f);
     const rows = [['Case', 'Group', 'Alg', 'Time', 'Recognition', 'Execution', 'Moves', 'Mark']];
     await loadNames(set);
     for (let k = 0; k < S.subs.length; k++) {
@@ -873,6 +883,7 @@
       if ($('case-dialog').open && shown) openCase(shown.set, shown.k, shown.i, shown.alg);
     };
     Hand.onChange(again);
+    Moves.onChange(again);
     Pace.onChange(again);
     document.addEventListener('keydown', (e) => {
       if (e.key === '/' && document.activeElement !== $('alg-search') && !$('case-dialog').open) { e.preventDefault(); $('alg-search').focus(); }

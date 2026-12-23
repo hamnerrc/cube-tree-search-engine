@@ -280,6 +280,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const session = new SolveSession(scramble, prunedTree, getCheckedColors(), (criteria && criteria.advanced) || []);
       const post = postProcessor();
       if (post) session.postProcessor = post;
+      session.mirrored = Hand.mirrored();
       session._status = 'pending'; // pending|searching|done|error
       sessions.set(index, session);
     }
@@ -325,11 +326,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const stepTimes = new Map();
   // seconds a step takes to turn, for the solver Options names
   function stepTime(alg, isAlg = false) {
-    const key = `${hand()}|${isAlg ? 1 : 0}|${alg}`;
+    const other = Hand.mirrored(), key = `${hand()}${other ? 'm' : ''}|${isAlg ? 1 : 0}|${alg}`;
     if (!stepTimes.has(key)) {
       if (stepTimes.size > 3000) stepTimes.clear();
       let s = null;
-      try { s = TimeModel.seconds(alg, hand(), isAlg); } catch (e) { s = null; }
+      try { s = TimeModel.seconds(other ? MirrorSearch.alg(alg) : alg, hand(), isAlg); } catch (e) { s = null; }
       stepTimes.set(key, s);
     }
     const s = stepTimes.get(key);
@@ -632,13 +633,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function resultFilter() {
     const simple = pseudoOn() && view.simplePseudo;
     const single = !view.multislot;
+    const never = Moves.letters() + (Moves.avoidM() ? 'M' : '');
     // with a last-slot set on, the last pair goes in on its own
     const lastTwo = !single && lastSlotOn();
-    if (!simple && !single && !lastTwo) return { fn: null, key: '' };
+    if (!simple && !single && !lastTwo && !never) return { fn: null, key: '' };
     return {
-      fn: r => !(simple && r.fullPseudoOnly) && !(single && r.multislot)
+      fn: r => Moves.allowed(r.coreAlg, never) && !(simple && r.fullPseudoOnly) && !(single && r.multislot)
         && !(lastTwo && r.multislot && (r.corners || []).length > 1 && finishesF2l(r)),
-      key: [simple ? 'simple' : '', single ? 'single' : '', lastTwo ? 'lastslot' : ''].join(''),
+      key: [simple ? 'simple' : '', single ? 'single' : '', lastTwo ? 'lastslot' : '', never && `never${never}`].join(''),
     };
   }
 
@@ -658,7 +660,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   function resultsFor(session, h, ph, priority) {
     const opts = searchOptions(priority);
-    const key = [session.currentNodeId, session.scoredPath, opts.depth, opts.filterKey, opts.planning ? '' : 'noplan'].join('|');
+    const key = [session.currentNodeId, session.scoredPath, opts.depth, opts.filterKey, opts.planning ? '' : 'noplan', session.mirrored ? 'mirrored' : ''].join('|');
     if (!session.resultsCache || session.resultsCache.key !== key) {
       if (session.resultsCache && session.resultsCache.job) scheduler.setStale(session.resultsCache.job);
       session._status = 'searching';
@@ -698,13 +700,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return session.resultsCache.promise;
   }
 
+  const treeFor = colors => window.treeFor({ ...criteria, colors });
+  const searchFor = session => (session.mirrored ? MirrorSearch.search : searchWithLookahead);
   function submitLookahead(session, cache, h, ph, opts, priority, { onUpdate, onStatus, isCancelled, isShown }, stepResults = null) {
     let job = null;
     const grow = () => isShown() && !isCancelled() && !document.hidden && !!job && !scheduler.busyBesides(job)
       && !continuationPending();
     job = scheduler.submit((wrap) => {
       if (session.postProcessor && session.postProcessor.forJob) session.postProcessor = session.postProcessor.forJob(job);
-      return searchWithLookahead(session, wrap(h), onStatus, wrap(ph), { ...opts, onUpdate, isCancelled, grow, bests: cache.bests, stepResults });
+      return searchFor(session)(session, wrap(h), onStatus, wrap(ph), { ...opts, treeFor, onUpdate, isCancelled, grow, bests: cache.bests, stepResults });
     }, priority);
     trackJob(session, job, priority);
     return job;
@@ -1178,9 +1182,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   const lastSlotMemo = new Map();
   if (typeof Hand !== 'undefined' && llAvailable()) {
-    LastLayer.setHand(Hand.get());
-    Hand.onChange((h) => {
-      if (!LastLayer.setHand(h)) return;
+    LastLayer.setHand(Hand.key());
+    Hand.onChange(() => {
+      if (!LastLayer.setHand(Hand.key())) return;
       const had = !!llLoading;
       llLoading = null;
       lastSlotMemo.clear();
@@ -1289,8 +1293,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       fork = session.fork();
       fork.stepAlgs = [...session.stepAlgs, typed.join(' ')];
     }
-    const job = scheduler.submit(wrap => searchWithLookahead(fork, wrap(h), () => {}, wrap(ph), {
-      ...searchOptions(ACTIVE), depth: 1, isCancelled: () => continuation !== mine,
+    const job = scheduler.submit(wrap => searchFor(fork)(fork, wrap(h), () => {}, wrap(ph), {
+      ...searchOptions(ACTIVE), treeFor, depth: 1, isCancelled: () => continuation !== mine,
     }), ACTIVE);
     mine.job = job;
     let results = [];
@@ -1809,7 +1813,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const ghost = $('ghost-text');
     if (ghost) ghost.addEventListener('change', () => { setPref({ ghost: ghost.checked }); again(); });
     Pace.onChange(again);
-    if (typeof Hand !== 'undefined') Hand.onChange(again);
+    Hand.onChange(() => { again(); searchForHands(); });
+    Moves.onChange(() => { lastSlotMemo.clear(); again(); searchForHands(); });
+    bindHands();
     window.addEventListener('themechange', cubeTheme);
     const signOut = $('sign-out');
     if (signOut) signOut.addEventListener('click', () => { cubeProfiles.signOut(); location.href = 'index.html'; });
@@ -1817,6 +1823,38 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* file: */ }
       setTimeout(() => { syncLookControls(); if (!dialog.open) dialog.showModal(); }, 0);
     }
+  }
+
+  // the turning hand or the allowed moves changed: the steps on screen are searched again
+  function searchForHands() {
+    for (const s of sessions.values()) s.mirrored = Hand.mirrored();
+    if (prunedTree) runSearch({ keepRows: true });
+  }
+  function bindHands() {
+    const saveAnswers = (patch) => { const p = profile(); if (p) cubeProfiles.update(p.id, { answers: patch }); Hand.refresh(); };
+    const left = $('left-handed'), oh = $('oh-hand'), avoid = $('avoid-m'), box = $('never-moves');
+    left.addEventListener('change', () => saveAnswers({ leftHanded: left.checked }));
+    oh.addEventListener('change', () => saveAnswers({ ohHand: oh.value }));
+    avoid.addEventListener('change', () => Moves.set({ avoidM: avoid.value === 'avoid' }));
+    for (const [id, , name] of Moves.TYPES) {
+      const l = box.appendChild(document.createElement('label')), i = l.appendChild(document.createElement('input'));
+      l.className = 'check';
+      i.type = 'checkbox';
+      i.value = id;
+      l.append(` ${name}`);
+    }
+    box.addEventListener('change', () => { Moves.set({ never: [...box.querySelectorAll('input:checked')].map(i => i.value) }); syncHands(); });
+    syncHands();
+  }
+  function syncHands() {
+    const a = answers(), never = Moves.never();
+    $('left-handed').checked = !!a.leftHanded;
+    $('oh-hand').value = a.ohHand === 'right' ? 'right' : 'left';
+    $('left-handed-row').hidden = a.hands === 'oh';
+    $('oh-hand-row').hidden = a.hands === '2h';
+    $('avoid-m').value = Moves.avoidM() ? 'avoid' : 'rank';
+    $('avoid-m').disabled = never.includes('M');
+    $('never-moves').querySelectorAll('input').forEach((i) => { i.checked = never.includes(i.value); });
   }
 
   function syncLookControls() {

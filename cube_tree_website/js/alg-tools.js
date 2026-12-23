@@ -32,6 +32,19 @@ const AlgTools = (() => {
     return out;
   }
 
+  // left and right swapped
+  const mirrorTok = (t) => {
+    const l = t[0], f = { R: 'L', L: 'R', r: 'l', l: 'r' }[l] || l;
+    return 'Mx'.includes(l) || t[1] === '2' ? f + t.slice(1, 2) : f + (t.endsWith("'") ? '' : "'");
+  };
+  const mirrorAlg = alg => String(alg).trim().split(/\s+/).filter(Boolean).map(mirrorTok).join(' ');
+  let MIRROR = null;
+  // the picture of the mirrored cube, the colours of the right and left faces swapped
+  function mirrorState(state) {
+    if (!MIRROR) MIRROR = Array.from({ length: 54 }, (_, i) => 9 * [0, 4, 2, 3, 1, 5][Math.floor(i / 9)] + 3 * Math.floor((i % 9) / 3) + 2 - (i % 3));
+    return MIRROR.map(i => ({ R: 'L', L: 'R' }[state[i]] || state[i])).join('');
+  }
+
   const CORNERS = [[8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11], [29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51]];
   const EDGES = [[5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25], [30, 43], [34, 52], [23, 12], [21, 41], [50, 39], [48, 14]];
   // what a set sees of a solved cube: roles P and S whole, O its first sticker, F nothing.
@@ -51,6 +64,12 @@ const AlgTools = (() => {
   // the hold an alg ends in: undoing the alg from there brings the centres home
   const endHold = back => HOLDS.find(h => centresHome(act(act(solvedView('P'.repeat(20)), h), back)));
 
+  // the picture with the last layer's pieces b quarter turns further: the case that needs another U turn after it
+  function recolour(state, b) {
+    const out = [...state];
+    CORNERS.concat(EDGES).forEach((f) => { if (f.some(x => state[x] === 'U')) f.forEach((x) => { const i = 'FLBR'.indexOf(state[x]); if (i >= 0) out[x] = 'FLBR'[(i + b) % 4]; }); });
+    return out;
+  }
   // Sets that leave the M slice open (CMLL): it may end up turned.
   const SLICE_OPEN = roles => [8 + 1, 8 + 3, 8 + 5, 8 + 7].every(p => roles[p] === 'F');
   // the ways the cube may look before the alg's last U turn, by the hold and the slice it leaves: [slice, hold]
@@ -161,6 +180,6 @@ const AlgTools = (() => {
     for (let i = toks.length; i > 0; i = best[i][2][0]) out.unshift([toks.slice(best[i][2][0], i), best[i][2][2]]);
     return out;
   }
-  return { act, inverse, clean, merged, solvedView, endHold, ends, fit, finishedStates, fitFinished, faceTurns, sameTurnsKey, triggers, U_OF, NAME };
+  return { mirrorAlg, mirrorState, recolour, act, inverse, clean, merged, solvedView, endHold, ends, fit, finishedStates, fitFinished, faceTurns, sameTurnsKey, triggers, U_OF, NAME };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { AlgTools };
