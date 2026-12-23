@@ -16,7 +16,7 @@ function installInfoDialog() {
     dialog.innerHTML = `<div class="popup-head"><h2>Help</h2><button type="button" class="close-x close-btn" aria-label="close">&times;</button></div><div class="info-body"></div>`;
     const body = dialog.querySelector('.info-body');
     // this page's shortcuts first
-    const page = /algs\.html/.test(location.pathname) ? 'algs' : /train\.html/.test(location.pathname) ? 'train' : /solver\.html/.test(location.pathname) ? 'solve' : '';
+    const page = /algs\.html/.test(location.pathname) ? 'algs' : /train\.html/.test(location.pathname) ? 'train' : /solver\.html/.test(location.pathname) ? 'solve' : /methods\.html/.test(location.pathname) ? 'methods' : '';
     if (page && matchMedia('(hover: hover)').matches) {
         const h = document.createElement('h3'), dl = document.createElement('dl');
         h.textContent = caption('keys.title');

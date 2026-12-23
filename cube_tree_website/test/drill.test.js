@@ -57,4 +57,12 @@ st.add({ ...rep, hand: '2h', ok: true }); st.add({ ...rep, hand: 'ohm', ok: fals
 // met with the alg in view: asked after a few others, neither right nor missed; another alg for the case is new again
 again.meet({ now: T, id: 'coll/a', hand: '2hm', alg: 'A' }); { const x = again.stats('2h')['coll/a']; assert.deepStrictEqual([x.n, x.oks.length, x.back], [0, 0, 7]); assert.deepStrictEqual([again.met('coll/a', '2h', 'A'), again.met('coll/a', '2h', 'B'), again.met('coll/a', 'oh', 'A'), again.met('oll/oll-1', '2h', 'R U')], [true, false, false, true]); }
 again.add({ ...rep, id: 'coll/a', hand: '2h', alg: 'A', ok: true }); assert.deepStrictEqual(again.stats('2h')['coll/a'].oks, [1]); assert.strictEqual(again.stats('2h')['coll/a'].back, 0);
+// the last turn: every sticker named tells the turn that finishes the cube, for every case of the sets that end it; an alg that leaves more has none
+{
+  const { CaseDiagram } = require(J('case-diagram.js')), U = ['', 'U', 'U2', "U'"]; let n = 0;
+  for (const set of ['pll', 'epll', 'zbll', 'ell']) R(`${set}/all.oh.json`).c.forEach((c, i) => { const a = c[2][0]; if (!a) return; const q = i % 4, s = i % 3, f = applyAlgorithm([...CaseDiagram.toColours(c[1])].map(x => ('GOBR'.includes(x) ? 'GOBR'[('GOBR'.indexOf(x) + s) % 4] : x)).join(''), U[q]), t = [U[(a[1] + 4 - q) % 4], a[0]].filter(Boolean).join(' '), r = Drill.lastTurn(f, t); assert.ok(r && r.cues.length, `${set} ${i}`); for (const k of r.cues) assert.strictEqual(U[(k.home - k.to + 4) % 4], r.turn); n++; });
+  assert.strictEqual(Drill.lastTurn(CaseDiagram.toColours(R('oll/all.2h.json').c[0][1]), "R U R'"), null); console.log(`last turn: ${n} cases`);
+  const L = Drill.store({ getItem: () => null, setItem() {} }, 'x'), r = { id: 'pll/t@0', hand: '2h', alg: 'A', rec: 1, should: 2, ok: true, said: 'U' }; assert.ok(L.ring(r.id, 'A')); L.auf({ ...r, now: T, cued: true }); assert.ok(!L.ring(r.id, 'A') && L.ring(r.id, 'B')); assert.strictEqual(L.data.reps.length, 0); L.auf({ ...r, now: T, ok: false }); assert.ok(L.ring(r.id, 'A')); assert.strictEqual(L.data.reps.length, 1);
+}
+
 console.log(`drill passes: PLL and OLL odds right; in 300 repetitions the missed case came ${n('c5')} times, the slow one ${n('c9')}, others ${Math.min(...often)} to ${Math.max(...often)}`);

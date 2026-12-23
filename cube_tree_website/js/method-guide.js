@@ -81,23 +81,38 @@ const StepGoals = (() => {
 class MethodGuide {
   /**
    * data: steps.json; algs: AlgData; search(step, args, onUpdate): StepClient's solve, for the hand in use; holds(step): the ways to
-   * hold the cube for the first step; after: the id of a step that is done elsewhere (the guide starts after it); leaps: see below; onUpdate(): there is more to show
+   * hold the cube for the first step; after: the id of a step that is done elsewhere (the guide starts after it); leaps: steps that may be done as one: [{ steps, as: the one step
+   * for all of them, name }]; also: other methods that go on differently (their paths count as well); never: letters of the moves left out; extras(cube, turns):
+   * algs for the last pair, with the cube turned so; onUpdate(): there is more to show
    */
-  constructor(method, { data, algs, search, holds, hand, prefs = {}, after = null, leaps = [], onUpdate = () => {} }) {
-    const flow = data.flows.find(f => f.id === method);
-    if (!flow) throw new Error(`no steps for ${method}`);
+  constructor(method, { data, algs, search, holds, hand, prefs = {}, after = null, leaps = [], also = [], never = '', extras = null, onUpdate = () => {} }) {
+    const flows = [method, ...also].map(id => data.flows.find(f => f.id === id)), flow = flows[0];
+    if (flows.some(f => !f)) throw new Error(`no steps for ${[method, ...also].join(', ')}`);
     const steps = new Map([...data.steps, ...data.later].map(s => [s.id, s]));
-    Object.assign(this, { method, algs, search, holds, hand, prefs, onUpdate, flow: (data.flow || {})[(hand || '2h').slice(0, 2)] || {} });
-    const node = n => ({ ...n, ...MethodGuide.goals(steps.get(n.step)) });
-    const from = after ? flow.steps.findIndex(n => n.step === after) + 1 : 0, common = flow.steps.slice(from).map(node);
-    this.paths = (flow.paths || [[]]).map(p => [...common, ...p.map(node)]);
-    // leaps: steps that may be done as one: [the steps, ..., the one step for all of them]
-    for (const p of this.paths.slice()) for (const l of leaps) { const n = l.length - 1; if (l.slice(0, n).every((s, i) => p[i] && p[i].step === s)) this.paths.push([{ ...node({ step: l[n] }), leap: true }, ...p.slice(n)]); }
+    Object.assign(this, { method, algs, search, holds, hand, prefs, never, extras, onUpdate, ranks: data.hands, flow: (data.flow || {})[(hand || '2h').slice(0, 2)] || {} });
+    const node = n => ({ ...n, ...MethodGuide.goals(steps.get(n.step)), ...(MethodGuide.named(n.step) || {}) }), same = new Set();
+    const from = after ? flow.steps.findIndex(n => n.step === after) + 1 : 0;
+    this.paths = [];
+    for (const f of flows) for (const p of f.paths || [[]]) {
+      const l = [...f.steps.slice(from), ...p], key = l.map(n => n.step).join();
+      if (!same.has(key)) { same.add(key); this.paths.push(l.map(node)); }
+    }
+    for (const p of this.paths.slice()) for (const l of leaps) {
+      const n = l.steps.length, at = p.findIndex((_, i) => l.steps.every((s, k) => p[i + k] && p[i + k].step === s));
+      if (at >= 0) this.paths.push([...p.slice(0, at), { ...node({ step: l.as }), ...(l.name ? { name: l.name } : {}), leap: true, covers: l.steps }, ...p.slice(at + n)]);
+    }
     this.whole = !from;
     this.sets = [...new Set(this.paths.flat().map(n => n.set).filter(Boolean))];
     this.lists = {};          // set -> its cases, once loaded
     this.found = new Map();   // step and cube -> { rows, done }
+    this.met = new Map();     // step and cube -> is it done
     this.loading = null;
+  }
+  // the solver's own words for the cross and the pairs
+  static named(step) {
+    if (typeof StepNames === 'undefined') return null;
+    const m = step.match(/^(x*)cross$|^pair(\d)$/);
+    return m && { name: m[2] ? StepNames.pair(+m[2]) : StepNames.first(m[1].length) };
   }
   static goals(step) {
     if (!MethodGuide.made) MethodGuide.made = new Map();
@@ -119,7 +134,12 @@ class MethodGuide {
   }
 
   // ---- where the solve is: per path, the last step the cube has reached
-  reached(node, f) { return node.goals.some(g => StepGoals.met(g, f, true).length); }
+  reached(node, f) {
+    const key = `${node.step}|${f}`;
+    let x = this.met.get(key);
+    if (x === undefined) { x = node.goals.some(g => StepGoals.met(g, f, true).length); if (this.met.size > 4000) this.met.clear(); this.met.set(key, x); }
+    return x;
+  }
   stageOf(f) {
     if (StepGoals.solved(f)) return { at: this.paths.map(p => p.length - 1), state: 'done' };
     const at = this.paths.map((p) => { let k = p.length - 1; while (k >= 0 && !this.reached(p[k], f)) k--; return k; });
@@ -130,7 +150,9 @@ class MethodGuide {
   between(a, b) {
     let best = 0;
     b.at.forEach((k, i) => { if (k - a.at[i] > b.at[best] - a.at[best]) best = i; });
-    return this.paths[best].slice(a.at[best] + 1, b.at[best] + 1);
+    const part = i => this.paths[i].slice(a.at[i] + 1, b.at[i] + 1), l = part(best), covered = p => p.flatMap(n => n.covers || [n.step]).join(), all = covered(l);
+    // (done as one step, and there is a name for that)
+    return l.length > 1 ? this.paths.map((_, i) => part(i)).find(p => p.length === 1 && p[0].leap && covered(p) === all) || l : l;
   }
   labelOf(before, a, b) {
     const steps = this.between(a, b);
@@ -209,7 +231,8 @@ class MethodGuide {
     const key = `algs|${node.step}|${f}`;
     if (this.found.has(key)) return this.found.get(key);
     const last = k + 1 === path.length - 1, mains = [].concat((this.prefs.main || {})[c.id] || []), rows = [], label = MethodGuide.caseLabel(this.algs, c);
-    for (const [alg, , , cs, cost] of c.raw) {
+    const own = ((this.prefs.own || {})[c.id] || []).filter(o => o.cost[this.hand] !== undefined && !c.raw.some(a => a[0] === o.alg)).map(o => [o.alg, 0, 0, o.cs[this.hand], o.cost[this.hand]]);
+    for (const [alg, , , cs, cost] of [...c.raw, ...own]) {
       for (const pre of MethodGuide.PRES(node)) {
         const g = StepGoals.turned(StepGoals.turned(f, StepGoals.perm(`${c.view} ${pre}`.trim())), MethodGuide.perms(alg));
         if (!this.reached(node, g)) continue;
@@ -242,18 +265,62 @@ class MethodGuide {
     // (the best by the step and what follows may be further down by the step alone: more are asked for than are shown)
     const next = path[k + 2], flows = !!next && !!this.flow[`${node.step}>${next.step}`], costs = new Map();
     const flowOf = (x) => { const a = `${x.hold} ${x.moves}`.trim(); if (!costs.has(a)) costs.set(a, flows ? this.flowCost(node, next, applyAlgorithm(f, a)) : 0); return costs.get(a); };
-    const rows = list => list.map(x => ({ step: node.step, label: node.name, hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, flow: flowOf(x), score: x.cost, searched: true }))
-      .sort((a, b) => a.seconds + a.flow - b.seconds - b.flow).slice(0, 20);
-    const start = () => this.search({ step: node.step, scramble: moves, topN: flows ? 200 : 20, margin: 1, ...(node.leap ? { nodeCap: 4e6 } : {}), ...(first ? { holds: this.holds(node.step) } : MethodGuide.after(views)) }, (l) => { entry.rows = rows(l); this.onUpdate(); }).then((r) => {
+    const rows = list => list.map(x => ({ step: node.step, label: node.name, hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, flow: flowOf(x), score: x.score + flowOf(x), searched: true }))
+      .sort((a, b) => a.score - b.score).slice(0, 20);
+    this.ask(f, key, entry, { step: node.step, scramble: moves, topN: flows ? 200 : 20, ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : {}), ...(first ? { holds: this.holds(this.paths[0][0].step) } : MethodGuide.after(views)) }, rows);
+    return entry;
+  }
+  // one search at a time: the steps that may come next on this cube one after the other; another cube drops them
+  ask(cube, key, entry, args, rows) {
+    const start = () => this.search(args, (l) => { entry.rows = rows(l); this.onUpdate(); }).then((r) => {
       if (!r) { this.found.delete(key); return; }      // (the search of another cube took its place)
       entry.rows = rows(r.list); entry.done = true;
       this.onUpdate();
     }, () => { entry.done = true; entry.failed = true; this.onUpdate(); });
-    // one search at a time: the steps that may come next on this cube one after the other; another cube drops them
-    if (this.cube !== f) { for (const w of this.queue || []) this.found.delete(w.key); this.queue = []; this.cube = f; this.running = null; }
+    if (this.cube !== cube) { for (const w of this.queue || []) this.found.delete(w.key); this.queue = []; this.cube = cube; this.running = null; }
     const run = (w) => { const token = this.running = {}; w.start().then(() => { if (this.running !== token) return; this.running = null; if (this.queue.length) run(this.queue.shift()); }); };
     if (this.running) this.queue.push({ key, start }); else run({ start });
-    return entry;
+  }
+  /** what leaving the cube so after a step costs the average next step: a function of the cube; null: not known for this step */
+  ending(step) {
+    for (const p of this.paths) { const k = p.findIndex(n => n.step === step), next = k >= 0 && p[k + 1]; if (next && this.flow[`${step}>${next.step}`]) return cube => this.flowCost(p[k], next, cube); }
+    return null;
+  }
+  /**
+   * The step's first moves are typed and no suggestion begins with them: the best ways to finish it from there, each the whole step and
+   * ranked as one: { rows, busy }. search: false: only what is known already. null: not for this method (after slice moves only the
+   * cross methods tell by the centres how the cube is held).
+   */
+  typedRows(f, moves, typed, { stage = this.stageOf(f), search = true } = {}) {
+    if (!/cross/.test(this.paths[0][0].step)) return null;
+    const text = typed.join(' '), at = applyAlgorithm(f, text), centres = (x, v) => { const c = v ? applyAlgorithm(x, v) : x; return [4, 13, 22, 31, 40, 49].map(i => c[i]).join(''); };
+    let n = 0; while (/^[xyz]/.test(typed[n] || '')) n++;
+    const hand = this.hand || '2h', two = hand.slice(0, 2), seen = new Set(), all = [];
+    let busy = false;
+    this.paths.forEach((path, i) => {
+      const k = stage.at[i], node = path[k + 1], next = path[k + 2];
+      if (!node || node.set || seen.has(node.step)) return;
+      seen.add(node.step);
+      const key = `typed|${node.step}|${f}|${text}`, have = this.found.get(key);
+      if (have) { all.push(...have.rows); busy = busy || !have.done; return; }
+      if (!search) return;
+      // how the step before has it, with the cube as the typed moves leave it; at the start: the colour at the bottom
+      const before = this.views(path, k, f), sides = before ? before.map(([v, m]) => [centres(f, v), m]) : [...new Set((n ? [typed.slice(0, n).join(' ')] : this.holds(this.paths[0][0].step)).map(h => centres(f, h)[3]))].map(c => [c, '']);
+      const views = sides.map(([c, m]) => [StepGoals.ROTATIONS.find(v => (before ? centres(at, v) === c : centres(at, v)[3] === c)), m]).filter(v => v[0] !== undefined);
+      const entry = { rows: [], done: false }, costs = new Map(), last = typed[typed.length - 1][0].toLowerCase();
+      const rowOf = (x) => {
+        const rest = `${x.hold} ${x.moves}`.split(' ').filter(Boolean);
+        if (!rest.length || (rest[0][0].toLowerCase() === last && !/[xyz]/.test(last))) return null;
+        const toks = [...typed, ...rest], own = toks.slice(before ? 0 : n).join(' '), a = rest.join(' ');
+        if (!costs.has(a)) costs.set(a, { ...StepSearch.rate(hand.length > 2 ? AlgTools.mirrorAlg(own) : own, two, this.ranks[two].rank), flow: this.flowCost(node, next, applyAlgorithm(at, a)) });
+        const c = costs.get(a);
+        return Number.isFinite(c.seconds) ? { step: node.step, label: node.name, hold: '', moves: own, toks, seconds: c.seconds, flow: c.flow, score: c.score + c.flow, searched: true } : null;
+      };
+      this.remember(key, entry); busy = true;
+      this.ask(at, key, entry, { step: node.step, scramble: `${moves} ${text}`, topN: 200, ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : {}), ...MethodGuide.after(views) },
+        l => l.map(rowOf).filter(Boolean).sort((a, b) => a.score - b.score).slice(0, 20));
+    });
+    return { rows: all.sort((a, b) => a.score - b.score), busy };
   }
   /**
    * The suggestions for the cube after `moves` (scramble and solution so far), quickest to the end first:
@@ -262,24 +329,38 @@ class MethodGuide {
   suggestions(f, moves, stage = this.stageOf(f)) {
     if (stage.state === 'done') return { rows: [], busy: false };
     if (stage.state === 'auf') { const t = MethodGuide.finish(f); if (t) return { rows: [{ setId: 'auf', label: 'auf', toks: t.split(' '), score: 0 }], busy: false }; }
-    const groups = new Map();
+    const groups = new Map(), mean = n => (n.set ? (this.lists[n.set] ? this.lists[n.set].mean : 0) : MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)][n.step] || 0);
+    const restOf = (path, k) => path.slice(k).reduce((t, n) => t + mean(n), 0);
     let busy = false, failed = false;
     this.paths.forEach((path, i) => {
       const k = stage.at[i], node = path[k + 1];
       if (!node) return;
-      let rest = 0;
-      for (const n of path.slice(k + 2)) rest += n.set ? (this.lists[n.set] ? this.lists[n.set].mean : 0) : MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)][n.step] || 0;
-      const old = groups.get(node.step);
+      const rest = restOf(path, k + 2), old = groups.get(node.step);
       if (old) { old.rest = Math.min(old.rest, rest); return; }
       let rows;
       if (node.set) { if (!this.lists[node.set]) { busy = true; this.load(); } rows = this.algRows(node, path, k, f); } else {
         const s = this.searchRows(node, path, k, f, moves);
         rows = s.rows; busy = busy || !s.done; failed = failed || !!s.failed;
+        if (this.extras && node.step === 'pair4' && !node.leap) this.extraRows(path, k, f).forEach((x) => { const at = this.stageOf(applyAlgorithm(f, x.toks.join(' '))).at; groups.set(`extra ${x.toks.join(' ')}`, { rows: [x], rest: Math.min(...this.paths.map((p, q) => restOf(p, at[q] + 1))) }); });
       }
       if (rows.length) groups.set(node.step, { rows, rest });
     });
-    const order = [...groups.values()].sort((a, b) => a.rows[0].seconds + (a.rows[0].flow || 0) + a.rest - b.rows[0].seconds - (b.rows[0].flow || 0) - b.rest);
-    return { rows: order.flatMap(g => g.rows), busy, failed };
+    // the searched steps in one list, by what the step and all that follows takes; an alg set's algs stay together
+    const all = [...groups.values()], first = g => g.rows[0].seconds + (g.rows[0].flow || 0) + g.rest;
+    const free = all.filter(g => g.rows[0].searched).flatMap(g => g.rows.map(x => ({ x, total: x.score + g.rest }))).sort((a, b) => a.total - b.total).map(y => y.x);
+    const blocks = all.filter(g => !g.rows[0].searched).map(g => ({ rows: g.rows, at: first(g) }));
+    if (free.length) blocks.push({ rows: free, at: Math.min(...all.filter(g => g.rows[0].searched).map(first)) });
+    return { rows: blocks.sort((a, b) => a.at - b.at).flatMap(b => b.rows), busy, failed };
+  }
+  // algs that do more than the last pair: the cube first turned to where the cross is at the bottom
+  extraRows(path, k, f) {
+    const key = `extra|${f}`;
+    if (this.found.has(key)) return this.found.get(key);
+    const views = this.views(path, k, f) || [], back = views.length ? views.map(v => v[0]).sort((a, b) => a.length - b.length)[0] : '', rows = this.extras(back ? applyAlgorithm(f, back) : f);
+    if (!rows) return [];      // (not loaded yet)
+    const out = rows.map((x) => { const turn = back && /^[xyz]/.test(x.toks[0]) ? StepGoals.rotation(`${back} ${x.toks[0]}`) : null; return { ...x, toks: turn === null ? [...back.split(' ').filter(Boolean), ...x.toks] : [...turn.split(' ').filter(Boolean), ...x.toks.slice(1)], searched: true }; });
+    this.remember(key, out);
+    return out;
   }
 }
 

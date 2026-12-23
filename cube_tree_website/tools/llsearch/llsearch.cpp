@@ -1,5 +1,5 @@
 // llsearch -- the best algorithms of a last-layer / last-slot case, found by
-// a search that ranks while it searches (docs/score_search_plan.md).
+// a search that ranks while it searches.
 //
 // One search over every token (face, wide and slice turns, x/y/z
 // rotations), cut by the score itself: a lower bound on the llScore of

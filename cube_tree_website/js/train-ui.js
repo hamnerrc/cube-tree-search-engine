@@ -13,16 +13,22 @@ const TrainPage = (() => {
   const LEVELS = [['any', 'Any'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
   const INSPECT = 15;
   let STEPS = [], DATA = null, MAN = null, client = null, log = null, cube = null, player = null;
-  let drill = null;       // { kind: 'step' | 'set', id }
+  let drill = null;       // { kind: 'step' | 'set' | 'algs' | 'ahead', id }
   let now = null;         // the problem on screen
   let ahead = null;       // { key, job }: the next one, being made
   let chain = Promise.resolve(), clock = 0, turn = 0, era = 0;
 
   // ---- the engine: one search at a time -----------------------------------------------------------------------------------------------
   const mirrored = () => Hand.mirrored(), M = a => (mirrored() ? AlgTools.mirrorAlg(a) : a);
-  function solve(step, scramble, opts, onUpdate) {
-    const s = STEPS.find(x => x.id === step), holds = Train.holdsFor(s.holds, answers().colours).map(M), back = l => Train.distinct(l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) })));
-    const mine = era, job = chain.then(() => mine === era && client.solve({ step, hand: Hand.get(), scramble: M(scramble), holds, ...opts }, onUpdate && (l => onUpdate(back(l)))));
+  // the engine's solutions as the solver turns them, ranked with what the way they leave the cube costs the average next step
+  function ranked(step, p, n) {
+    const guide = lookingGuide(step), end = guide && guide.ending(step), f = end && faceOf(p);
+    const withEnd = x => (end ? { ...x, score: x.score + end(applyAlgorithm(f, full(x))) } : x);
+    return { topN: end ? 200 : n, withEnd, list: l => Train.distinct(l.map(x => withEnd({ ...x, hold: M(x.hold), moves: M(x.moves) })).sort((a, b) => a.score - b.score)).slice(0, n) };
+  }
+  function solve(step, scramble, { topN = 10, ...opts }, onUpdate) {
+    const s = STEPS.find(x => x.id === step), holds = Train.holdsFor(s.holds, answers().colours).map(M), R = ranked(step, { scramble }, topN), back = R.list;
+    const mine = era, job = chain.then(() => mine === era && client.solve({ step, hand: Hand.get(), scramble: M(scramble), holds, topN: R.topN, ...opts }, onUpdate && (l => onUpdate(back(l)))));
     chain = job.catch(() => null);
     return job.then(r => (r ? back(r.list) : []));
   }
@@ -47,49 +53,22 @@ const TrainPage = (() => {
   const problem = step => (STEPS.some(s => s.id === step) ? Scrambles.next().then(scramble => ({ scramble })) : position(step));
   const startOf = p => [p.scramble, p.hold].filter(Boolean).join(' '), faceOf = p => applyAlgorithm(SOLVED_FACELETS, startOf(p));
   // the best solutions of a problem
-  function answer(step, p, opts, onUpdate) {
-    if (STEPS.some(s => s.id === step)) return solve(step, p.scramble, opts, onUpdate);
-    const { guide, path, k } = laterStep(step), { holds, views } = MethodGuide.after(guide.views(path, k - 1, faceOf(p))), back = l => Train.distinct(l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) })));
-    const mine = era, job = chain.then(() => mine === era && client.solve({ step, hand: Hand.get(), scramble: M(startOf(p)), holds, views: views.map(v => v.map(M)), nodeCap: 3e6, ...opts }, onUpdate && (l => onUpdate(back(l)))));
+  function answer(step, p, { topN = 10, ...opts }, onUpdate) {
+    if (STEPS.some(s => s.id === step)) return solve(step, p.scramble, { topN, ...opts }, onUpdate);
+    const R = ranked(step, p, topN);
+    const { guide, path, k } = laterStep(step), { holds, views } = MethodGuide.after(guide.views(path, k - 1, faceOf(p))), back = R.list;
+    const mine = era, job = chain.then(() => mine === era && client.solve({ step, hand: Hand.get(), scramble: M(startOf(p)), holds, views: views.map(v => v.map(M)), nodeCap: 3e6, topN: R.topN, ...opts }, onUpdate && (l => onUpdate(back(l)))));
     chain = job.catch(() => null);
     return job.then(r => (r ? back(r.list) : []));
   }
-  // the quickest next step after a solution: { name, seconds } (nothing: the cube is solved, or the step is not known)
+  // the solver's method from a step on, for what the step's ending costs
   const looking = new Map();
   function lookingGuide(step) {
     const starts = f => f.steps[0].step === step, flow = (STEPS.some(s => s.id === step)
       ? DATA.flows.find(f => f.id === method().id && STEPS.some(s => s.id === step && s.methods.includes(f.id))) || DATA.flows.find(starts)
       : DATA.flows.find(f => f.id === laterStep(step).guide.method)), key = flow && `${flow.id} ${Hand.key()}`;
-    if (flow && !looking.has(key)) looking.set(key, new MethodGuide(flow.id, { data: DATA, algs: AlgData, hand: Hand.key() }));
+    if (flow && !looking.has(key)) looking.set(key, new MethodGuide(flow.id, { data: DATA, algs: AlgData, hand: Hand.key(), leaps: [{ steps: ['cross', 'pair1'], as: 'xcross' }, { steps: ['cross', 'pair1', 'pair2'], as: 'xxcross' }] }));
     return flow ? looking.get(key) : null;
-  }
-  async function nextStep(it, x) {
-    const guide = lookingGuide(it.step), f = applyAlgorithm(faceOf(it), full(x));
-    if (!guide) return null;
-    const { at, state } = guide.stageOf(f), i = at.indexOf(Math.max(...at)), k = at[i], path = guide.paths[i], node = path[k + 1];
-    if (state === 'done' || k < 0 || !node) return null;
-    if (node.set) {
-      await guide.load();
-      const r = guide.algRows(node, path, k, f)[0];
-      return r ? { name: r.label, seconds: r.seconds } : null;
-    }
-    const { holds, views } = MethodGuide.after(guide.views(path, k, f)), mine = era;
-    const job = chain.then(() => mine === era && now === it && client.solve({ step: node.step, hand: it.hand, scramble: M(`${startOf(it)} ${full(x)}`), holds, views: views.map(v => v.map(M)), nodeCap: 3e6, topN: 1, margin: 0 }));
-    chain = job.catch(() => null);
-    const r = await job;
-    return r && r.list[0] ? { name: node.name, seconds: r.list[0].seconds } : null;
-  }
-  async function look(it) {
-    it.look = 'busy';
-    renderBest(it);
-    for (const x of [...(it.own ? [it.own] : []), ...it.list.slice(0, 10)]) {
-      const n = await nextStep(it, x).catch(() => null);
-      if (now !== it) return;
-      x.next = n;
-      renderBest(it);
-    }
-    it.look = 'done';
-    renderBest(it);
   }
   // another drill: what the last one still had to search is dropped (the running search stops at its next part)
   function drop() { era++; chain = Promise.resolve(); ahead = null; }
@@ -98,7 +77,7 @@ const TrainPage = (() => {
   async function makeStep(step, lv) {
     const n = Train.DRAWS[lv] || 1, list = [];
     if (n === 1) return problem(step);
-    for (let i = 0; i < n; i++) { const p = await problem(step), best = (await answer(step, p, { topN: 1, margin: 0 }))[0]; if (best) list.push({ ...p, seconds: best.seconds }); }
+    for (let i = 0; i < n; i++) { const p = await problem(step), best = (await answer(step, p, { topN: 1 }))[0]; if (best) list.push({ ...p, seconds: best.seconds }); }
     return Train.pick(lv, list);
   }
 
@@ -134,11 +113,23 @@ const TrainPage = (() => {
     if (!$('train-clock').hidden) { tick(); clock = setInterval(tick, 200); }
   }
   function stopClock() { clearInterval(clock); if (now && !now.took) now.took = (performance.now() - now.t0) / 1000; }
+  // planned: the solver turns it on their cube
+  function startTurn() {
+    stopClock();
+    now.t1 = performance.now();
+    const tick = () => { $('train-clock').textContent = ((performance.now() - now.t1) / 1000).toFixed(1); };
+    $('train-clock').className = 'train-clock';
+    $('train-clock').hidden = false;
+    tick(); clock = setInterval(tick, 100);
+    buttons();
+  }
 
   // ---- a problem ---------------------------------------------------------------------------------------------------------------------------
   async function next({ day = '' } = {}) {
     const mine = ++turn;
     clearInterval(clock);
+    keep(now);
+    $('train-clock').hidden = true;
     $('train-answer').replaceChildren();
     $('train-note').textContent = '';
     const step = drill.id, key = keyOf();
@@ -161,7 +152,7 @@ const TrainPage = (() => {
     startClock();
     // the answer is searched while the solver plans, then the next problem is made
     const it = now;
-    it.job = answer(step, p, { topN: 16, margin: 1 }, (l) => { it.list = l; if (it.shown) renderBest(it); });
+    it.job = answer(step, p, { topN: 16 }, (l) => { it.list = l; if (it.shown) renderBest(it); });
     it.job.then((l) => { it.list = l; it.done = true; if (it.shown) finish(it); }, () => { it.failed = true; if (it.shown) $('train-note').textContent = caption('train.failed'); });
     it.job.then(() => { if (now === it && !ahead) ahead = { key: keyOf(), job: makeStep(step, level()) }; }, () => null);
   }
@@ -169,16 +160,14 @@ const TrainPage = (() => {
     if (!now || now.shown) return;
     const it = now;
     it.shown = true;
-    stopClock();
+    if (it.t1) { it.turned = (performance.now() - it.t1) / 1000; clearInterval(clock); $('train-clock').textContent = it.turned.toFixed(2); } else stopClock();
     buttons();
-    $('train-own').blur();
     if (it.list) renderBest(it); else $('train-answer').replaceChildren(el('p', 'train-wait', caption('train.searching')));
     if (it.done) finish(it);
   }
   const secs = s => Pace.text(s, Hand.get()), full = x => [x.hold, x.moves].filter(Boolean).join(' '), count = m => m.split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
-  // the solver's own solution, graded once
-  async function gradeOwn(it) {
-    const text = it.text === undefined ? (it.text = $('train-own').value.trim()) : it.text;
+  // a solution the solver types
+  async function gradeOwn(it, text) {
     if (!text) return null;
     const p = Train.parse(text);
     if (p.bad) return { note: caption('train.notMove', { t: p.bad }) };
@@ -194,55 +183,71 @@ const TrainPage = (() => {
     }
     return { note: caption('train.unsolved', { step: stepName(it.step) }) };
   }
-  async function finish(it) {
+  function finish(it) {
     if (it.finished) return;
     it.finished = true;
-    const own = await gradeOwn(it).catch(() => ({ note: caption('train.failed') }));
-    it.own = own && own.solved ? own : null;
-    if (now === it) { renderBest(it); if (own && own.note) $('train-note').textContent = own.note; }
-    if (it.list && it.list.length) log.addStep({ t: Date.now(), step: it.step, hand: it.hand, scramble: it.hold ? `${it.scramble} (${it.hold})` : it.scramble, own: it.own ? it.own.seconds : null, moves: it.own ? full(it.own) : '', best: it.list[0].seconds, plan: Math.round(it.took * 10) / 10, day: it.day || undefined });
-    if (now === it) renderHistory();
+    if (now === it) renderBest(it);
   }
-  function row(x, n, mine) {
-    const li = el('li', `train-row${mine ? ' own' : ''}`), b = el('button', `train-play${x.next ? ' looked' : ''}`);
-    b.type = 'button';
-    b.append(el('span', 'n', n), el('span', 'alg', `${x.hold ? `(${x.hold}) ` : ''}${x.moves}`), ...(x.next ? [el('span', 'after', x.next.name)] : []), el('span', 'time', x.next ? `${secs(x.seconds).replace(/ s$/, '')} + ${secs(x.next.seconds)}` : secs(x.seconds)), el('span', 'stm', String(count(x.moves))));
+  // the solution the solver did: one of the list, or typed
+  function took(it, x) {
+    it.own = x;
+    renderBest(it);
+    keep(it);
+    renderHistory();
+  }
+  async function typed(it) {
+    const text = $('train-own').value.trim(), own = await gradeOwn(it, text).catch(() => ({ note: caption('train.failed') }));
+    if (now !== it || !own) return;
+    $('train-note').textContent = own.note || '';
+    if (own.solved) { $('train-own').blur(); took(it, ranked(it.step, it, 1).withEnd(own)); }
+  }
+  // one record for each problem that was turned or answered
+  function keep(it) {
+    if (!it || !it.list || !it.list.length || !(it.turned || it.own)) return;
+    const r = { own: it.own ? it.own.seconds : null, moves: it.own ? full(it.own) : '', best: it.list[0].seconds };
+    if (it.record) { Object.assign(it.record, r); log.save(); return; }
+    it.record = { t: Date.now(), step: it.step, hand: it.hand, scramble: it.hold ? `${it.scramble} (${it.hold})` : it.scramble, ...r, plan: Math.round(it.took * 10) / 10, turn: it.turned ? Math.round(it.turned * 100) / 100 : undefined, day: it.day || undefined };
+    log.addStep(it.record);
+  }
+  const same = (a, b) => !!a && !!b && full(a) === full(b);
+  function row(it, x, n) {
+    const mine = same(x, it.own), li = el('li', `train-row${mine ? ' own' : ''}`), b = el('button', 'train-play'), m = el('button', `chip train-mine`, caption('train.mine'));
+    b.type = m.type = 'button';
+    b.append(el('span', 'n', n), el('span', 'alg', `${x.hold ? `(${x.hold}) ` : ''}${x.moves}`), el('span', 'time', secs(x.seconds)), el('span', 'stm', String(count(x.moves))));
     b.title = caption('train.play');
     b.addEventListener('click', () => show(faceOf(now), full(x), true));
-    li.append(b);
+    m.title = caption('train.mine.title');
+    m.setAttribute('aria-pressed', String(mine));
+    m.addEventListener('click', () => took(it, x));
+    li.append(b, m);
     return li;
   }
   function renderBest(it) {
-    const box = $('train-answer'), l = it.list || [];
+    const box = $('train-answer'), l = it.list || [], f = Pace.factor(it.hand);
     box.replaceChildren();
-    if (it.own) {
-      const lost = (it.own.seconds - (l[0] ? l[0].seconds : it.own.seconds)) * Pace.factor(it.hand), at = l.findIndex(x => x.seconds >= it.own.seconds - 1e-6);
-      box.append(el('h3', '', caption(lost < 0.005 ? 'train.own.best' : 'train.own.lost', { t: lost.toFixed(2) })));
-      const ol = box.appendChild(el('ol', 'train-list'));
-      ol.append(row(it.own, at < 0 ? '–' : String(at + 1), true));
-    }
+    if (it.own && l.length) {
+      const lost = (it.own.seconds - l[0].seconds) * f, at = l.findIndex(x => x.score >= it.own.score - 1e-6);
+      box.append(el('h3', '', caption(at === 0 ? 'train.own.best' : lost < 0.005 ? 'train.own.awkward' : 'train.own.lost', { t: lost.toFixed(2) })));
+      if (!l.slice(0, 10).some(x => same(x, it.own))) box.appendChild(el('ol', 'train-list')).append(row(it, it.own, at < 0 ? '–' : String(at + 1)));
+    } else if (it.turned && l.length) box.append(el('h3', '', caption('train.which')));
+    const best = l[0], own = it.own || best;
+    if (it.turned && best) box.append(el('p', 'train-took', caption(it.own ? 'train.turned.own' : 'train.turned', { p: it.took.toFixed(1), t: it.turned.toFixed(2), b: (own.seconds * f).toFixed(2) })));
     if (!l.length) { box.append(el('p', 'train-wait', caption(it.done ? 'train.none' : 'train.searching'))); return; }
-    const ten = l.slice(0, 10), known = it.look === 'done' && ten.some(x => x.next), both = x => x.seconds + (x.next ? x.next.seconds : Infinity);
-    if (known) ten.sort((a, b) => both(a) - both(b));
-    box.append(el('h3', '', caption(known ? 'train.best.next' : it.done ? 'train.best' : 'train.best.sofar')));
+    if (!it.turned || !it.done) box.append(el('h3', '', caption(it.done ? 'train.best' : 'train.best.sofar')));
     const ol = box.appendChild(el('ol', 'train-list'));
-    ten.forEach((x, i) => ol.append(row(x, String(i + 1), false)));
-    if (it.look === 'done' && !known) box.append(el('p', 'train-took', caption('train.look.none')));
-    else if (it.done && it.look !== 'done') {
-      const b = box.appendChild(el('button', 'train-look', caption(it.look ? 'train.look.busy' : 'train.look')));
-      b.type = 'button'; b.disabled = !!it.look;
-      b.addEventListener('click', () => look(it));
-    }
-    if (clockOn() || it.own) box.append(el('p', 'train-took', caption('train.took', { t: it.took.toFixed(1) })));
+    l.slice(0, 10).forEach((x, i) => ol.append(row(it, x, String(i + 1))));
   }
 
   // ---- the page --------------------------------------------------------------------------------------------------------------------------
   function buttons() {
-    const shown = !!(now && now.shown);
-    $('train-go').textContent = caption(shown || !now ? 'train.next' : 'train.show');
-    $('train-own').disabled = shown;
+    const shown = !!(now && now.shown), turning = !!(now && now.t1 && !shown);
+    $('train-go').textContent = caption(shown || !now ? 'train.next' : turning ? 'train.done' : 'train.start');
+    $('train-show').hidden = !now || shown || turning;
+    $('train-other').hidden = !shown;
+    $('train-other').open = false;
   }
-  function go() { if (now && !now.shown) reveal(); else next(); }
+  // plan, turn, look
+  function go() { if (!now || now.shown) next(); else if (now.t1) reveal(); else startTurn(); }
   function renderHistory() {
     const box = $('train-history'), body = $('train-history-body');
     body.replaceChildren();
@@ -252,7 +257,7 @@ const TrainPage = (() => {
     const ol = body.appendChild(el('ol', 'train-list'));
     for (const r of l.slice(-200).reverse()) {
       const li = el('li', 'train-past');
-      li.append(el('span', 'day', Train.dayOf(new Date(r.t))), el('span', 'scr', r.scramble), el('span', 'alg', r.own === null ? '–' : r.moves), el('span', 'time', r.own === null ? secs(r.best) : caption('train.history.of', { own: secs(r.own), best: secs(r.best) })));
+      li.append(el('span', 'day', Train.dayOf(new Date(r.t))), el('span', 'scr', r.scramble), el('span', 'alg', r.own === null ? '–' : r.moves), el('span', 'time', [r.turn ? caption('train.history.turned', { t: r.turn.toFixed(2) }) : '', r.own === null ? caption('train.history.best', { best: secs(r.best) }) : caption('train.history.of', { own: secs(r.own), best: secs(r.best) })].filter(Boolean).join(', ')));
       ol.append(li);
     }
   }
@@ -277,23 +282,30 @@ const TrainPage = (() => {
     };
     const step = s => ['step', s.id, s.name], set = s => ['set', s.id, s.name, String(s.n)], own = STEPS.filter(s => s.methods.includes(m.id)), sets = m.sets.map(id => AlgData.set(id)).filter(Boolean);
     group(caption('train.menu.sets'), [['algs', '', caption('drill.menu.all')], ...sets.map(set)], true);
-    group(caption('train.menu.steps'), [...own.map(step), ...laterOf(m).map(id => ['step', id, stepName(id)])], true);
+    const later = laterOf(m);
+    group(caption('train.menu.steps'), [...own.map(step), ...later.map(id => ['step', id, stepName(id)]), ...(later.some(id => /^pair/.test(id)) ? [['ahead', '', caption('ahead.title')]] : [])], true);
     group(caption('train.menu.otherSteps'), STEPS.filter(s => !own.includes(s)).map(step));
-    group(caption('train.menu.otherSets'), MAN.sets.filter(s => !sets.includes(s)).map(set));
+    const others = MAN.sets.filter(s => !sets.includes(s));
+    for (const menu of new Set(others.map(s => s.menu))) group(menu, others.filter(s => s.menu === menu).map(set));
   }
   function open() {
     const [kind, id] = location.hash.slice(1).split('/');
     const mine = method().sets.filter(x => AlgData.set(x)), set = kind === 'set' && AlgData.set(id);
-    drill = kind === 'step' && (STEPS.some(s => s.id === id) || laterStep(id)) ? { kind, id } : set ? { kind, id } : { kind: 'algs', id: '' };
-    const algs = drill.kind !== 'step';
-    $('train-title').textContent = set ? set.name : algs ? caption('drill.title') : stepName(drill.id);
+    drill = kind === 'step' && (STEPS.some(s => s.id === id) || laterStep(id)) ? { kind, id } : set ? { kind, id } : { kind: kind === 'ahead' ? kind : 'algs', id: '' };
+    const algs = drill.kind === 'algs' || drill.kind === 'set', follow = drill.kind === 'ahead';
+    document.querySelector('.tab[href^="algs.html"]').href = set ? `algs.html#${id}` : 'algs.html';
+    $('train-title').textContent = set ? set.name : follow ? caption('ahead.title') : algs ? caption('drill.title') : stepName(drill.id);
     $('drill').hidden = $('drill-scope-box').hidden = !algs;
-    $('train-body').hidden = $('train-level-box').hidden = $('train-clock-box').hidden = $('train-day').hidden = algs;
+    $('ahead').hidden = !follow;
+    $('train-body').hidden = $('train-level-box').hidden = $('train-clock-box').hidden = $('train-day').hidden = algs || follow;
     drop();
     renderMenu();
     clearInterval(clock);
+    if (now) keep(now);
     turn++;
     now = null;
+    AheadPage.stop();
+    if (follow) { DrillPage.stop(); $('drill-how').hidden = $('train-history').hidden = true; AheadPage.start(log); return; }
     if (algs) { $('train-history').hidden = true; DrillPage.start(set ? [id] : mine); return; }
     DrillPage.stop();
     $('drill-how').hidden = true;
@@ -308,19 +320,26 @@ const TrainPage = (() => {
       DATA = d;
     } catch (e) { $('train-note').textContent = caption('train.loadFailed'); return; }
     client = new StepClient();
+    document.querySelectorAll('[data-caption]').forEach((x) => { x.textContent = caption(x.dataset.caption); });
     const p = profile(), name = $('profile-name');
     if (p && name) { name.textContent = p.name; document.querySelector('.profile-chip .initial').textContent = p.name[0].toUpperCase(); }
     for (const [v, t] of LEVELS) $('train-level').add(new Option(t, v));
     $('train-level').value = level();
     $('train-inspect').checked = clockOn();
     $('train-level').addEventListener('change', (e) => { log.pref('level', e.target.value); drop(); next(); });
-    $('train-inspect').addEventListener('change', (e) => { log.pref('clock', e.target.checked); $('train-clock').hidden = !e.target.checked; if (now && !now.shown) startClock(); });
+    $('train-inspect').addEventListener('change', (e) => { log.pref('clock', e.target.checked); $('train-clock').hidden = !e.target.checked; if (now && !now.shown && !now.t1) startClock(); });
     $('train-go').addEventListener('click', go);
     $('train-day').addEventListener('click', () => next({ day: Train.dayOf() }));
-    $('train-form').addEventListener('submit', (e) => { e.preventDefault(); if (now && !now.shown) reveal(); });
+    $('train-show').addEventListener('click', reveal);
+    $('train-cube').addEventListener('click', () => { if (now && !now.shown) go(); });
+    $('train-form').addEventListener('submit', (e) => { e.preventDefault(); if (now && now.shown && now.list) typed(now); });
+    addEventListener('pagehide', () => keep(now));
     document.addEventListener('keydown', (e) => {
       if (drill.kind !== 'step' || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA|BUTTON|A|SUMMARY)$/.test(e.target.tagName) && !(e.target.id === 'train-go') && !(e.target.type === 'checkbox' && e.key !== ' ') && !e.target.classList.contains('train-play')) return;
       if (e.key === ' ') { e.preventDefault(); go(); }
+      // (1 to 9: that one was mine)
+      const x = /^[1-9]$/.test(e.key) && now && now.shown && now.list && now.list[+e.key - 1];
+      if (x) took(now, x);
     });
     // (a button keeps the space bar for itself on release)
     document.addEventListener('keyup', (e) => { if (e.key === ' ' && (e.target.id === 'train-go' || e.target.classList.contains('train-play'))) e.preventDefault(); });

@@ -5,7 +5,7 @@ Object.assign(global, J('facelet-cube.js'), J('alg-tools.js'));
 const { MethodGuide, StepGoals } = J('method-guide.js'), data = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/train/steps.json'), 'utf8'));
 const hold = Object.fromEntries(StepGoals.ROTATIONS.map(r => [r, r.startsWith('x') || r.startsWith('z') ? 0.2 : 0]));
 // R2 U2 finishes the cross at the bottom, and only that one; an x after it leaves it at the side
-const scramble = "R U R' U' L' U2 L U B' U B U2 R2", list = [{ hold: '', moves: 'R2 U2 x', cost: 1, seconds: 0.30 }, { hold: '', moves: 'R2 U2', cost: 2, seconds: 0.35 }, { hold: '', moves: 'R2 U2 y', cost: 3, seconds: 0.45 }];
+const scramble = "R U R' U' L' U2 L U B' U B U2 R2", list = [{ hold: '', moves: 'R2 U2 x', cost: 1, score: 0.30, seconds: 0.30 }, { hold: '', moves: 'R2 U2', cost: 2, score: 0.35, seconds: 0.35 }, { hold: '', moves: 'R2 U2 y', cost: 3, score: 0.45, seconds: 0.45 }];
 const run = async (flow, hand) => {
   let asked = null;
   const g = new MethodGuide('CFOP', { data: { ...data, flow }, hand, holds: () => [''], search: async (a) => { asked = a; return { list }; } });
@@ -22,7 +22,7 @@ const run = async (flow, hand) => {
   assert.deepStrictEqual(flow.rows.map(x => x.seconds), [0.35, 0.45, 0.30]);
   assert.ok(flow.asked.topN > plain.asked.topN);
   // a faster one stays first when it is faster with its ending counted
-  list[0].seconds = 0.10;
+  list[0].score = list[0].seconds = 0.10;
   assert.strictEqual((await run(table, '2h')).rows[0].moves, 'R2 U2 x');
   console.log('flow passes');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

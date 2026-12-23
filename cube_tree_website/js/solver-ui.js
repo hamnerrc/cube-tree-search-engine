@@ -288,8 +288,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   // ---- the method of a solve ----
-  // CFOP's cross and pairs are solved by the searches below, its last layer by LastLayer. The other methods, and the CFOP
-  // variants with other last-layer sets, go by a MethodGuide: the whole solve, or what comes after the pairs.
+  // Every solve goes by a MethodGuide. Only with pseudo pairs on are CFOP's cross and pairs still solved by the searches below, and
+  // its last layer by LastLayer.
   const OWN_LAST_LAYER = ['CFOP', 'CFOP-COLL', 'CFOP-ZBLL', 'CFOP-1LLL', 'ZB', 'CFOP-WV'];
   const plainMethod = id => (!methodById(id) || OWN_LAST_LAYER.includes(id) ? 'CFOP' : id);
   const methodOf = session => plainMethod(session._method || (answers().method || {})[Hand.get()] || 'CFOP');
@@ -298,11 +298,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; null: none needed; { waiting } until its data is here
   function guideOf(session) {
-    // (the searches below rank by two hands: one-handed, CFOP goes by a guide from the cross on, with the variant's own last layer)
-    const oh = hand() === 'oh', plain = methodOf(session);
-    if (plain === 'CFOP' && !oh) return null;
-    const id = plain === 'CFOP' ? [session._method, (answers().method || {}).oh].find(m => OWN_LAST_LAYER.includes(m)) || 'CFOP' : plain;
-    const key = `${id}|${Hand.key()}`, cfop = !oh && methodById(id).name === 'CFOP';
+    const oh = hand() === 'oh', plain = methodOf(session), old = !oh && pseudoOn();
+    if (plain === 'CFOP' && old) return null;
+    const id = plain === 'CFOP' && oh ? [session._method, (answers().method || {}).oh].find(m => OWN_LAST_LAYER.includes(m)) || 'CFOP' : plain;
+    const isCfop = methodById(id).name === 'CFOP', cfop = old && isCfop, opts = guideOptions(plain === 'CFOP' && !oh, isCfop);
+    const key = [id, Hand.key(), cfop, JSON.stringify(opts), getCheckedColors().join(), Moves.key()].join('|');
     if (session._guide && session._guide.key === key) return session._guide;
     if (!stepData || !stepData.data) {
       if (!stepData) loadStepData().then(() => syncEditor(), () => setStatus(caption('solve.loadFailed'), 'error'));
@@ -310,14 +310,35 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     let shown = 0;
     session._guide = new MethodGuide(id, {
-      data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, after: cfop ? 'pair4' : null, search: stepSearch,
-      leaps: [['cross', 'pair1', 'xcross'], ['cross', 'pair1', 'pair2', 'xxcross']],
+      data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, after: cfop ? 'pair4' : null, search: stepSearch, ...opts,
+      never: Moves.letters() + (Moves.avoidM() ? 'M' : ''), extras: plain === 'CFOP' && !oh ? lastSlotRowsOf : null,
       holds: step => Train.holdsFor(stepData.data.steps.find(s => s.id === step).holds, getCheckedColors()),
       onUpdate: () => { if (shown || sessions.get(activeIndex) !== session) return; shown = requestAnimationFrame(() => { shown = 0; readAgain(); }); },
     });
     session._guide.key = key;
     session._guide.load();
     return session._guide;
+  }
+  // what Options says about the steps: longer first steps, two pairs at once, and the sets that may end the solve
+  function guideOptions(sets, isCfop) {
+    const on = x => ((criteria && criteria.advanced) || []).includes(x), first = (n, as) => ({ steps: ['cross', 'pair1', 'pair2', 'pair3'].slice(0, n + 1), as, name: StepNames.first(n) });
+    const two = n => ({ steps: [`pair${n}`, `pair${n + 1}`], as: `pair${n + 1}`, name: StepNames.pair(n, n + 1) });
+    return {
+      leaps: !isCfop ? [] : [...(on('xcross') ? [first(1, 'xcross')] : []), ...(on('xxcross') ? [first(2, 'xxcross')] : []), ...(on('xxxcross') ? [first(3, 'pair3')] : []),
+        ...(view.multislot ? [1, 2, 3].filter(n => n < 3 || !sets || !lastSlotOn()).map(two) : [])],
+      also: sets ? LL_SETS.filter(k => view.llSets.includes(k)).map(k => ({ coll: 'CFOP-COLL', zbll: 'CFOP-ZBLL', '1lll': 'CFOP-1LLL' }[k])) : [],
+    };
+  }
+  // the last-slot sets' algs on a cube with one pair left; null while they load
+  function lastSlotRowsOf(cube) {
+    if (!lastSlotOn() || !llAvailable()) return [];
+    if (!['zbls', 'ols'].every(id => LastLayer.LOADED[id])) { ensureLastLayerData(); return null; }
+    const M = TimeModel.model(hand()), n = id => (AlgData.set(id) || {}).n || 0, rows = LastLayer.lastSlotAlgs(cube, LastLayer.LOADED, LS_PER_SET).map((a) => {
+      const text = a.toks.join(' '), t = TimeModel.seconds(Hand.mirrored() ? MirrorSearch.alg(text) : text, hand(), true);
+      return t === null ? null : { setId: a.setId, label: a.name.toLowerCase(), caseId: a.caseId, toks: a.toks, moves: text, hold: '', seconds: t + M.recognition(n(a.setId)), score: t + M.recognition(n(a.setId)), alg: a.alg, main: a.main, lastSlot: true };
+    }).filter(Boolean);
+    // (per set the solver's own algs of the case, else the best)
+    return ['ols', 'zbls'].flatMap((id) => { const l = rows.filter(x => x.setId === id).sort((x, y) => x.score - y.score), own = l.filter(x => x.main); return own.length ? own : l.slice(0, 1); });
   }
   function stepSearch({ scramble, holds, views, ...args }, onUpdate) {
     const other = Hand.mirrored(), M = a => (other ? AlgTools.mirrorAlg(a) : a), back = l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) }));
@@ -350,6 +371,20 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const session = sessions.get(activeIndex), reader = readerOf(session);
     if (!reader) return { rows: [], busy: true };
     return reader.next(cube, [session.scramble, ...solutionTokens(session), ...llRead.steps.flatMap(st => st.toks)].join(' '));
+  }
+  // the typed start of a step that no suggestion has: ways to finish it, searched once the typing rests
+  let typedTimer = 0, typedKey = '', typedReady = '';
+  function typedNext(next, tokens, partial) {
+    const session = sessions.get(activeIndex), g = session && guideOf(session), full = (partial ? tokens.slice(0, -1) : tokens).map(normTok), none = { rows: [], busy: false };
+    if (!g || g.waiting || next.busy || !llRead || llRead.finished || !full.length || full.some(t => !isMoveToken(t)) || (next.rows.length && !next.rows[0].searched) || tokenPrefixMatches(next.rows, full, '').length) return none;
+    const key = `${g.key}|${llRead.cube}|${full.join(' ')}`, moves = [session.scramble, ...solutionTokens(session), ...llRead.steps.flatMap(st => st.toks)].join(' ');
+    const found = g.typedRows(llRead.cube, moves, full, { search: typedReady === key });
+    if (!found) return none;
+    if (typedReady !== key && !found.rows.length) {
+      if (typedKey !== key) { typedKey = key; clearTimeout(typedTimer); typedTimer = setTimeout(() => { if (typedKey === key) { typedReady = key; readAgain(); } }, CONTINUATION_DELAY); }
+      return { rows: [], busy: true };
+    }
+    return found;
   }
   function readAgain() {
     const session = sessions.get(activeIndex);
@@ -650,6 +685,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const set = (id, prop, value) => { const el = $(id); if (el) el[prop] = value; };
     const wrap = $('simple-pseudo-wrap');
     if (wrap) wrap.hidden = !pseudoOn();
+    const plan = $('pair-planning');
+    if (plan) plan.closest('label').hidden = !pseudoOn();
     set('multislot', 'checked', view.multislot);
     set('simple-pseudo', 'checked', view.simplePseudo);
     set('pair-planning', 'checked', view.planning);
@@ -1211,8 +1248,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         const f = llRead.finished;
         suggestions.push({ kind: 'comment', text: `${f.auf.length ? `${f.auf.join(' ')} ` : ''}// ${f.label}`, final: isStage(f.stage, 'done') });
       } else {
-        const pool = nextRows().rows;
-        for (const m of tokenPrefixMatches(pool, tokens, partial)) {
+        const next = nextRows(), fits = tokenPrefixMatches(next.rows, tokens, partial);
+        for (const m of fits.length ? fits : tokenPrefixMatches(typedNext(next, tokens, partial).rows, tokens, partial)) {
           if (suggestions.length >= 5) break;
           if (suggestions.some(x => x.toks && x.toks.join(' ') === m.toks.join(' '))) continue;
           suggestions.push({ kind: 'll', toks: m.toks, label: m.label, s: m });
@@ -1702,7 +1739,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     if (!pickList || !pickList.length) { say.textContent = caption(list ? 'solve.noResults' : 'suggest.thinking'); return; }
     const stepKey = activeStepKey();
-    if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: PICKS };
+    if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: rowsShown() };
     showHint(session.isAtRoot ? 'cross' : 'pair');
     const every = searcherPicks(pickList, pickContext(session), morePicks.n + 1);
     let picks = every.slice(0, morePicks.n);
@@ -1746,6 +1783,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
   }
 
+  // as many as the list keeps room for
+  const rowsShown = () => (matchMedia('(min-width: 901px)').matches ? 4 : PICKS);
   let morePicks = { key: null, n: PICKS };
   const MORE_PICKS = 5;
   let llMore = { caseId: null, page: 0 };
@@ -1753,13 +1792,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // a searched step of another method: like the pairs', without the options that are theirs
   function renderSearchedPicks({ rows, busy, failed }, say, picksEl, title, actions) {
     setThinking(busy);
-    if (rows.length) { title.textContent = caseName(rows[0].label); showHint(rows[0].step.replace(/^eo-pair/, 'pair').replace(/(corner|edge|pair)\d$/, '$1')); }
+    if (rows.length) { title.textContent = caseName(rows[0].label); showHint((rows[0].step || 'pair4').replace(/^eo-pair/, 'pair').replace(/(corner|edge|pair)\d$/, '$1')); }
     if (llRead.finished) { say.textContent = caption('suggest.stepDone', { label: caseName(llRead.finished.label) }); return; }
     if (!rows.length) { say.textContent = caption(failed ? 'solve.searchFailed' : busy ? 'suggest.thinking' : 'suggest.none'); return; }
-    const { tokens, partial } = typedTail(), fits = tokenPrefixMatches(rows, tokens, partial), stepKey = `${activeIndex}|${llRead.cube}`;
-    if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: PICKS };
-    const every = searcherPicks(fits.map(m => ({ m, tpp: m.score, coreAlg: m.moves, rotation: m.hold, targetNodeId: m.step })), { answers: answers() }, morePicks.n + 1);
-    say.textContent = every.length ? '' : caption(busy ? 'suggest.thinking' : 'suggest.keepGoing');
+    const { tokens, partial } = typedTail(), stepKey = `${activeIndex}|${llRead.cube}`;
+    let fits = tokenPrefixMatches(rows, tokens, partial), from = null;
+    if (!fits.length) { from = typedNext({ rows, busy }, tokens, partial); fits = tokenPrefixMatches(from.rows, tokens, partial); if (from.busy) setThinking(true); }
+    if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: rowsShown() };
+    const every = searcherPicks(fits.map(m => ({ m, tpp: m.score, coreAlg: m.moves, rotation: m.hold, targetNodeId: m.step || m.setId })), { answers: answers() }, morePicks.n + 1);
+    say.textContent = every.length ? '' : caption(from && from.busy ? 'suggest.following' : busy ? 'suggest.thinking' : 'suggest.keepGoing');
     for (const { r: { m } } of every.slice(0, morePicks.n)) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -1769,7 +1810,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       b.addEventListener('click', () => commitLastLayer({ toks: m.toks, label: m.label }));
       b.addEventListener('mouseenter', () => previewCandidate(null, b, [...llRead.steps.flatMap(st => st.toks), ...m.toks]));
       b.addEventListener('mouseleave', endPreview);
-      picksEl.append(b);
+      if (m.lastSlot && !m.main) {
+        const row = document.createElement('div'), star = document.createElement('button');
+        row.className = 'pick-row';
+        star.type = 'button'; star.className = 'btn quiet star'; star.textContent = '★'; star.title = caption('suggest.ll.makeMain'); star.setAttribute('aria-label', star.title);
+        star.addEventListener('click', () => { setMainAlg(m.caseId, m.alg.alg); commitLastLayer({ toks: m.toks, label: m.label }); });
+        row.append(b, star); picksEl.append(row);
+      } else picksEl.append(b);
     }
     if (every.length > morePicks.n) {
       const more = document.createElement('button');
@@ -1817,8 +1864,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (fav && fav !== own[0]) add(fav);
       const other = fits.find(m => m.setId !== firstSet);
       if (other) add(other);
-      // at least two
-      for (const m of own) { if (picks.length >= 2) break; add(m); }
+      // the rest of the room with algs that are other turns
+      const turns = m => AlgTools.sameTurnsKey(m.alg.alg), seen = new Set(picks.map(p => turns(p.m)));
+      for (const m of own) { if (picks.length >= rowsShown()) break; if (!seen.has(turns(m))) { seen.add(turns(m)); add(m); } }
     }
     title.textContent = caseName(fits[0].label);
     say.textContent = main && !llMore.page ? caption(mains.length > 1 ? 'suggest.ll.yours.more' : 'suggest.ll.yours') : llMore.page ? caption('suggest.ll.others', { label: caseName(fits[0].label) }) : '';
@@ -1880,7 +1928,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const text = st.toks.join(' ');
       if (!tabbedLL.has(text) && !session._llBaseline.has(text)) {
         for (const f of LastLayer.casesOf(cube, LastLayer.LOADED)) {
-          if (st.label.startsWith(LastLayer.caseLabel(f.setId, LastLayer.LOADED, f.case))) ids.push(LastLayer.caseId(f.setId, f.case));
+          if (!st.label.startsWith(LastLayer.caseLabel(f.setId, LastLayer.LOADED, f.case))) continue;
+          // (the mark of a case is that of the algs they starred: another one says nothing about those)
+          const id = LastLayer.caseId(f.setId, f.case), mains = [].concat((LastLayer.PREFS.main || {})[id] || []);
+          if (!mains.length || mains.some(m => AlgTools.sameTurnsKey(m) === AlgTools.sameTurnsKey(text))) ids.push(id);
         }
       }
       try { cube = applyAlgorithm(cube, text); } catch (e) { return; }

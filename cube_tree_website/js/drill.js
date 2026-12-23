@@ -14,15 +14,19 @@ const Drill = (() => {
   const NEAR = 1.25;       // "went well": within this of the time it should take
   // the tap itself: seeing and pressing takes about this long before a solver's own is known (ten repetitions)
   const TAP = 0.3, TAP_MAX = 0.7;
+  const AUF_START = 2;     // a last turn, before ten were read
 
   // How often a case comes up, against the others of its set: the ways the last layer can lie before and after it that look different
+  const CHANCE = new Map();
   function chance(state) {
+    if (CHANCE.has(state)) return CHANCE.get(state);
     const seen = new Set();
     let s = state;
     for (let a = 0; a < 4; a++) {
       for (let b = 0; b < 4; b++) seen.add(AlgTools.recolour(s, b).join(''));
       s = applyAlgorithm(s, 'U');
     }
+    CHANCE.set(state, seen.size);
     return seen.size;
   }
   // The part of solves in which a set comes up at all, among the sets of one method: with OLL and PLL known too, sets that need
@@ -83,6 +87,26 @@ const Drill = (() => {
     return first;
   }
 
+  // ---- the last turn (AUF): an alg always takes a side sticker of the last layer to the same side, so that sticker's colour says which turn is left.
+  // The sides in the order a U turn takes them: front, left, back, right
+  const SIDES = [[18, 19, 20], [36, 37, 38], [45, 46, 47], [9, 10, 11]], LABELS = [...Array(54).keys()].map(i => String.fromCharCode(256 + i)).join('');
+  const sideOf = i => SIDES.findIndex(s => s.includes(i));
+  // face: the position as it is held; turns: the U turn before the alg and the alg. Null when a last turn does not finish the cube, else { turn, cues }:
+  // cues: [{ at: the sticker, now, to: the side it is on and the one it ends on, home: the side of its colour }] in view, the easiest to read first
+  function lastTurn(face, turns) {
+    const up = StepGoals.ROTATIONS.find((r) => { const f = applyAlgorithm(LABELS, line([turns, r])); return [0, 1, 2, 3, 4, 5].every(k => f[9 * k + 4] === LABELS[9 * k + 4]); });
+    if (up === undefined) return null;
+    const end = applyAlgorithm(face, line([turns, up])), n = AUF.findIndex((u) => { const f = u ? applyAlgorithm(end, u) : end; return [...f].every((c, i) => c === f[9 * Math.floor(i / 9) + 4]); });
+    if (n < 0) return null;
+    const went = applyAlgorithm(LABELS, line([turns, up])), cues = [];
+    for (const at of [...SIDES[0], ...SIDES[3]]) {
+      const i = went.indexOf(LABELS[at]), now = sideOf(at), to = sideOf(i), home = SIDES.findIndex(s => face[s[1] + 3] === face[at]);
+      if (to < 0 || home < 0) continue;       // (it ends on top)
+      cues.push({ at, now, to, home, rank: (i === at ? 0 : to === now ? 10 : (to - now + 4) % 4 === 2 ? 20 : 30) + (now ? 4 : 0) + (SIDES[now][1] === at ? 0 : at === 11 ? 3 : 1) });     // (11: the corner furthest away)
+    }
+    return { turn: AUF[n], cues: cues.sort((a, b) => a.rank - b.rank) };
+  }
+
   const middle = l => { const s = l.slice().sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
   // seconds a case costs over what it should take (should: recognition + turning at the solver's pace)
   function loss(stat, should) {
@@ -127,12 +151,12 @@ const Drill = (() => {
   function store(storage, key) {
     let d = null;
     try { d = JSON.parse(storage.getItem(key) || 'null'); } catch (e) { d = null; }
-    d = { v: 1, reps: (d && d.reps) || [], stats: { '2h': {}, oh: {}, look: {}, ...(d && d.stats) }, mixed: (d && d.mixed) || {}, prefs: (d && d.prefs) || {} };
+    d = { v: 1, reps: (d && d.reps) || [], stats: { '2h': {}, oh: {}, look: {}, auf: {}, ...(d && d.stats) }, mixed: (d && d.mixed) || {}, prefs: (d && d.prefs) || {} };
     const save = () => { try { storage.setItem(key, JSON.stringify(d)); } catch (e) { /* full: kept until the page closes */ } };
     return {
       data: d,
       pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save(); return v; },
-      stats: hand => d.stats[hand === 'look' ? hand : hand.slice(0, 2)],
+      stats: hand => d.stats[hand === 'look' || hand === 'auf' ? hand : hand.slice(0, 2)],
       // the cases a case was taken for: { id: times }
       mixed: id => d.mixed[id] || {},
       // of the tap after recognition and the one after turning
@@ -172,10 +196,26 @@ const Drill = (() => {
         } else for (const b of Object.keys(d.mixed[id] || {})) if (--d.mixed[id][b] <= 0) delete d.mixed[id][b];
         save();
       },
+      // the last turn of a case from one angle: said with the sticker marked (cued: nothing measured), or without
+      auf({ now, id, hand, alg, rec, should, ok, said, cued }) {
+        const s = d.stats.auf, count = d.prefs.count = (d.prefs.count || 0) + 1;
+        if (cued) s[id] = { ...(s[id] || { n: 0, level: 0, times: [], oks: [] }), due: now, back: count + BACK, ring: ok ? 0 : 1, alg };
+        else {
+          d.reps.push([now, id, hand.slice(0, 2), 'auf', +rec.toFixed(2), 0, ok ? 1 : 0, said, +(rec - should).toFixed(2), 0]);
+          if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX);
+          s[id] = { ...after(s[id], { ok, time: rec, should, now, count }), ring: ok ? 0 : 1, alg };
+        }
+        save();
+      },
+      // whether the sticker is to be marked: new, another alg than before, or missed the last time
+      ring(id, alg) { const s = d.stats.auf[id]; return !s || s.alg !== alg || !!s.ring; },
+      // what a last turn should take this solver: the middle of their own right answers
+      aufPace: () => { const l = d.reps.filter(r => r[3] === 'auf' && r[6]).map(r => r[4]).slice(-40); return l.length < 10 ? AUF_START : middle(l); },
+      aufKnown: () => d.reps.filter(r => r[3] === 'auf' && r[6]).length >= 10,
       lookReach: () => reach(d.reps.filter(r => r[3] === 'look' && r[6]).map(r => r[8]).slice(-60)),
       get count() { return d.prefs.count || 0; },
     };
   }
-  return { chance, share, chains, solve, views, nearest, rivals, SEEN, loss, after, next, reach, store, middle, GAPS, BACK, NEAR };
+  return { chance, share, chains, solve, views, nearest, rivals, SEEN, lastTurn, loss, after, next, reach, store, middle, GAPS, BACK, NEAR };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Drill };

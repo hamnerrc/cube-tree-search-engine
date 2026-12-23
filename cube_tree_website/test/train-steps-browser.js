@@ -1,0 +1,41 @@
+// Training a step in headless Chrome with a stand-in for the step engine: the list by score with the ending counted; plan, turn, tap which one it
+// was; one that is typed; the record. Nothing is searched.
+// Not in the default run (it needs Chrome):  node test/train-steps-browser.js [screenshot dir]
+const assert = require('assert');
+// (the scramble undone and R U R' leaves a cross at the bottom only: with an x y after it the cross ends at the side; the scores are made up)
+const STAND_IN = `(() => { const Real = Worker, undo = s => s.trim().split(/\\s+/).reverse().map(t => t.endsWith("'") ? t[0] : t.endsWith('2') ? t : t + "'").join(' ');
+  const T = 1.5, S = { 'x y': 1.4, '': 1.5, y: 1.55, U: 1.8 };
+  window.Worker = class { constructor(url, o) { if (!/step-worker/.test(url)) return new Real(url, o); }
+    postMessage({ id, type, args }) { const a = undo(args.scramble) + " R U R'", rows = Object.keys(S).map(e => ({ hold: '', moves: (a + ' ' + e).trim(), score: S[e], seconds: T, cost: 1, goal: 0 }));
+      const result = type === 'solve' ? { capped: false, nodes: 0, list: rows } : { solved: true, ...(rows.find(r => r.moves === args.moves) || { score: 2.5, seconds: 1.9 }), hold: undefined };
+      setTimeout(() => this.onmessage({ data: { id, done: true, result } }), 20); }
+    terminate() {} }; })()`;
+require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: STAND_IN });
+  await go('index.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:6,colours:['yellow'],method:{'2h':'CFOP'}}});cubeProfiles.signIn(p.id);return 1})()");
+  await go('train.html#step/cross'); await until("TrainPage.state.now && TrainPage.state.now.done", 8000);
+  const list = await ev("TrainPage.state.now.list.map(x=>[x.moves.split(' ').pop(), +x.score.toFixed(3)])"), end = await ev("fetch('data/train/steps.json').then(r=>r.json()).then(d=>d.flow['2h']['cross>pair1'].hold.x)");
+  assert.deepStrictEqual(list.map(x => x[1]), [1.5, +(1.4 + end).toFixed(3)], JSON.stringify(list)); assert.strictEqual(list[1][0], 'y');   // (the ones with a turn too many are left out)
+  const txt = q => ev(`(document.querySelector(${JSON.stringify(q)})||{}).textContent`), click = q => ev(`(()=>{document.querySelector(${JSON.stringify(q)}).click();return 1})()`), hid = q => ev(`document.querySelector(${JSON.stringify(q)}).offsetParent === null`);
+  const key = k => ev(`(()=>{document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true}));return 1})()`), past = () => ev("JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('cubetree.train'))||'')||'{\"steps\":[]}').steps");
+  // plan, turn, say which one it was: no typing
+  assert.strictEqual(await txt('#train-go'), 'Start turning'); assert.ok(!await hid('#train-show') && await hid('#train-other')); assert.strictEqual(await txt('#train-answer'), ''); await shot('train-plan');
+  await key(' '); assert.strictEqual(await txt('#train-go'), 'Done'); assert.ok(await hid('#train-show')); await sleep(700); assert.ok(+(await txt('#train-clock')) >= 0.6, 'counts up'); assert.strictEqual(await txt('#train-answer'), '');
+  await key(' '); assert.strictEqual(await txt('#train-answer h3'), 'Which one did you do?'); assert.match(await txt('#train-answer .train-took'), /^Planned in \d+\.\d s, turned in \d\.\d\d s\. The best takes 1\.\d\d s at your speed\.$/); await shot('train-which');
+  assert.strictEqual(await ev("document.querySelectorAll('.train-mine').length"), 2); await ev("document.querySelectorAll('.train-mine')[1].click()");
+  assert.strictEqual(await txt('#train-answer h3'), 'Yours is as quick as the best, but harder to turn or to go on from'); assert.strictEqual(await txt('.train-row.own .n'), '2'); await shot('train-mine');
+  // one record, changed when the answer is
+  let l = await past(); assert.strictEqual(l.length, 1); assert.ok(l[0].turn > 0.6 && l[0].own === 1.5 && l[0].moves.endsWith('x y'), JSON.stringify(l)); await key('1'); assert.strictEqual(await txt('#train-answer h3'), 'Yours is as good as it gets'); l = await past(); assert.ok(l.length === 1 && !l[0].moves.endsWith('y'));
+  assert.match(await txt('.train-past .time'), /^turned in 0\.\d\d s, yours \d\.\d\d s, best \d\.\d\d s$/);
+  // one that is not in the list is typed
+  await key(' '); await until("TrainPage.state.now && !TrainPage.state.now.shown && TrainPage.state.now.done", 8000); await key(' '); await sleep(60); await key(' '); await click('#train-other summary');
+  await ev("(()=>{document.getElementById('train-own').value=TrainPage.state.now.list[0].moves+\" R R'\";document.getElementById('train-form').requestSubmit();return 1})()"); await until("document.querySelector('.train-row.own')", 5000);
+  assert.match(await txt('#train-answer h3'), /^Yours is 0\.\d\d s slower than the best$/); assert.strictEqual(await txt('.train-row.own .n'), '–'); assert.strictEqual((await past()).length, 2);
+  // only looked at: no record; the clock while turning also without the inspection clock
+  await key(' '); await until("TrainPage.state.now && !TrainPage.state.now.shown && TrainPage.state.now.done", 8000); await click('#train-show'); assert.strictEqual(await txt('#train-answer h3'), 'Best solutions'); await click('#train-inspect'); await key(' ');
+  await until("TrainPage.state.now && !TrainPage.state.now.shown && TrainPage.state.now.done", 8000); assert.strictEqual((await past()).length, 2); assert.ok(await hid('#train-clock')); await key(' '); assert.ok(!await hid('#train-clock')); await key(' ');
+  // turned, not said which: kept all the same when the next one comes
+  await key(' '); await sleep(200); l = await past(); assert.ok(l.length === 3 && l[2].own === null && l[2].turn >= 0);
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await until("TrainPage.state.now && !TrainPage.state.now.shown && TrainPage.state.now.done", 8000); await key(' '); await key(' '); await sleep(200); assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), 'wider than the phone'); await shot('train-steps-phone');
+  console.log('train steps pass');
+});

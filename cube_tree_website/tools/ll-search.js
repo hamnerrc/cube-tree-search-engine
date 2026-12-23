@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * ll-search.js -- drives tools/llsearch/llsearch.cpp, the search that ranks
- * while it searches (docs/score_search_plan.md): every token at once, cut by
+ * while it searches: every token at once, cut by
  * AlgSets.llScore itself, the case's best algs first.
  *
  *   node tools/ll-search.js build                        compile into <work>/llsearch

@@ -51,7 +51,7 @@ const SCRAMBLES = ["L2 F2 R F' U' B R' U' D' B' D2 F2 R' D2 R B2 R' L2 U2", "D' 
     const r = await engine.solve({ step: s.id, hand, scramble, holds: s.holds.filter(h => /^(x2( |$)|y|$)/.test(h)), nodeCap: +(opt.cap || 2e6) }, { onUpdate: () => { first = first || Date.now() - t0; ups++; } });
     const total = Date.now() - t0;
     const wrong = r.list.filter(x => !done(s.id, turn(C.SOLVED_FACELETS, `${scramble} ${x.hold} ${x.moves}`.replace(/ +/g, ' ').trim())));
-    const sorted = r.list.every((x, i) => !i || r.list[i - 1].cost <= x.cost + 1e-9);
+    const sorted = r.list.every((x, i) => !i || r.list[i - 1].score <= x.score + 1e-9);
     const b = r.list[0], g = b && engine.grade({ step: s.id, hand, scramble, hold: b.hold, moves: b.moves });
     const nope = engine.grade({ step: s.id, hand, scramble, hold: '', moves: 'R U' });
     const ok = r.list.length > 0 && !wrong.length && sorted && g.solved && Math.abs(g.cost - b.cost) < 1e-3 && !nope.solved;

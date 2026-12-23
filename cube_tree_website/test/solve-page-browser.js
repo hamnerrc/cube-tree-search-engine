@@ -14,8 +14,8 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   for (const id of ['critique-btn', 'gauge', 'pixel-res', 'back-faces', 'apply-search']) assert.ok(await ev(`!document.getElementById('${id}')`), id);
   const picks = () => ev("[...document.querySelectorAll('#picks .pick')].map(b=>({alg:b.querySelector('.alg').firstChild.textContent.trim(),time:b.querySelector('.time').textContent,count:b.querySelector('.cnt').textContent}))");
   let P = await picks(); console.log(P); await shot('solve');
-  assert.strictEqual(P.length, 3); assert.ok(P.every(p => /^\d\.\d\d s$/.test(p.time) && /^\d+ STM$/.test(p.count)));
-  await ev("[...document.querySelectorAll('#suggest-actions button')].find(b=>b.textContent==='More').click()"); assert.strictEqual((await picks()).length, 8);
+  assert.strictEqual(P.length, await ev('innerWidth') > 900 ? 4 : 3); assert.ok(P.every(p => /^\d\.\d\d s$/.test(p.time) && /^\d+ STM$/.test(p.count)));
+  await ev("[...document.querySelectorAll('#suggest-actions button')].find(b=>b.textContent==='More').click()"); assert.strictEqual((await picks()).length, P.length + 5);
   // whose times
   const set = (sel, v) => ev(`(()=>{const s=document.querySelector('${sel}');s.value='${v}';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()`);
   // (the same alg in both: the search may still be finding better ones)

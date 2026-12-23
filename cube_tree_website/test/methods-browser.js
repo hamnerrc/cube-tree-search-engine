@@ -18,6 +18,10 @@ require('./browser-page')(async ({ ev, until, shot, go }) => {
   await ev("document.querySelector('[data-method=\"Roux-EOLR\"]').click()"); assert.match(await text('.method-view .verdict'), /Too close to CFOP/); assert.match(await text('.method-view'), /54 one-handed solves/); await shot('methods-oh');
   await ev("document.querySelector('[data-hand=\"2h\"]').click()"); await until("document.getElementById('methods-hand').hidden");
   await go('methods.html#LEOR'); await until("/^LEOR/.test((document.querySelector('.method-view h2')||{textContent:''}).textContent)");
+  // up and down through the list; the alg sets of the method
+  const press = k => ev(`(()=>{(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true,cancelable:true}));return document.querySelector('.method-row[aria-current=true]').dataset.method})()`), order = await rows(), at = order.indexOf('LEOR');
+  assert.strictEqual(await press('ArrowDown'), order[at + 1]); assert.strictEqual(await press('ArrowDown'), order[at + 2]); assert.strictEqual(await press('ArrowUp'), order[at + 1]); assert.ok((await ev('location.hash')).startsWith(`#${order[at + 1]}`)); assert.ok(await ev("(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()"));
+  await ev("document.querySelector('[data-method=CFOP]').click()"); assert.deepStrictEqual(await ev("[...document.querySelectorAll('.method-sets a')].map(a=>a.textContent+a.getAttribute('href'))"), ['OLLalgs.html#oll', 'PLLalgs.html#pll']);
   await go('algs.html?h'); await until("document.querySelectorAll('.case-tile').length > 20"); assert.ok(await ev("(()=>{document.getElementById('info-btn').click();return !!document.querySelector('.info-dialog[open]')})()"), 'help opens');
   console.log('methods page works');
 });

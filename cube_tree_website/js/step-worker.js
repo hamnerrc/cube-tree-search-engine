@@ -1,6 +1,6 @@
 /** Worker of step-search.js: one engine; a new solve cancels the one before it. */
 'use strict';
-importScripts('step-search.js', '../stepsearch/stepsearch.js');
+importScripts('time-model.js', 'step-search.js', '../stepsearch/stepsearch.js');
 
 const ready = fetch('../data/train/steps.json').then((r) => { if (!r.ok) throw new Error(`steps.json: ${r.status}`); return r.json(); })
   .then(data => StepSearch.create(data, createStepsearch, { locateFile: f => `../stepsearch/${f}?v=${data.engine}` }));

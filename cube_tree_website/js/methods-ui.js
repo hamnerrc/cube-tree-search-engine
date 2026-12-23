@@ -86,7 +86,11 @@ const MethodsPage = (() => {
       use.addEventListener('click', () => { cubeProfiles.update(p.id, { answers: { method: { ...(p.answers.method || {}), [Hand.get()]: m.id } } }); render(); });
       actions.append(use);
     }
-    if (sets.length) { const a = el('a', '', caption('methods.seeAlgs')); a.href = `algs.html#${sets[0]}`; actions.append(a); }
+    if (sets.length) {
+      const l = el('span', 'method-sets', caption('methods.seeAlgs'));
+      for (const s of sets) { const a = el('a', '', s.toUpperCase()); a.href = `algs.html#${s}`; l.append(' ', a); }
+      actions.append(l);
+    }
     box.append(head, facts, steps, sure, actions);
     return box;
   }
@@ -135,6 +139,17 @@ const MethodsPage = (() => {
     $('methods-cap').addEventListener('change', renderList);
     Hand.onChange(render);
     Pace.onChange(renderView);
+    document.addEventListener('keydown', (e) => {
+      const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (!d || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      const rows = [...document.querySelectorAll('.method-row')], b = rows[Math.max(0, Math.min(rows.length - 1, rows.findIndex(x => x.dataset.method === open) + d))];
+      if (!b) return;
+      e.preventDefault();
+      show(b.dataset.method);
+      const at = document.querySelector(`.method-row[data-method="${b.dataset.method}"]`);
+      at.focus({ preventScroll: true });
+      at.scrollIntoView({ block: 'nearest' });
+    });
     window.addEventListener('hashchange', () => { fromHash(); render(); });
     const report = $('method-report');
     report.addEventListener('toggle', async () => {

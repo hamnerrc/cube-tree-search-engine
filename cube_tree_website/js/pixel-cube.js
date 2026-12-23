@@ -101,6 +101,7 @@ function cubeLook() {
   return { key: `${plastic}${blind ? '-blind' : ''}`, colours: blind ? PC_COLOURS_BLIND : PC_COLOURS, body: PC_PLASTIC[plastic][0], half: PC_PLASTIC[plastic][1] };
 }
 
+const PC_RING = [214, 40, 214];   // unlike every sticker
 const PC_RESOLUTIONS = { chunky: 170, fine: 400, smooth: 0 };
 
 function hexToRgb(hex) {
@@ -139,6 +140,8 @@ class PixelCube {
   refreshLook() { this._look(); this.draw(); }
 
   setFacelets(f) { this.facelets = f; this.draw(); }
+  // stickers with a ring around them, by their place
+  setMarks(places = []) { this.marks = new Set(places); this.draw(); }
   setResolution(mode) { this.resolution = PC_RESOLUTIONS[mode] !== undefined ? mode : 'chunky'; this.resize(); }
   setBackFaces(on) { this.backFaces = !!on; this.draw(); }
   setTheme({ bg, line, floor, clear, floorShadow, shadow }) {
@@ -175,6 +178,7 @@ class PixelCube {
       this.canvas.height = h;
     }
     this.canvas.style.imageRendering = across ? 'pixelated' : 'auto';
+    if (this.img && this.W === w && this.H === h) return;
     this.W = w;
     this.H = h;
     this.img = this.ctx.createImageData(w, h);
@@ -228,7 +232,13 @@ class PixelCube {
     return rotateVec(p, a.axis, a.angle);
   }
 
+  // all that changes in one go is drawn once, before the page is shown
   draw() {
+    if (this._due) return;
+    this._due = true;
+    queueMicrotask(() => { this._due = false; this._draw(); });
+  }
+  _draw() {
     if (!this.img) return;
     const { W, H } = this;
     const data = this.img.data;
@@ -259,8 +269,9 @@ class PixelCube {
     }
     const viewDir = this._viewDirWorld();
     PC_STICKERS.forEach((s, i) => {
-      const { half } = this;
-      const lift = 0.5 + 0.004;
+      const ring = !!this.marks && this.marks.has(i), half = ring ? this.half * 0.72 : this.half;
+      const lift = 0.5 + (ring ? 0.012 : 0.004);
+      if (ring) quads.push({ c: s.cubie.map((v, k) => v + s.n[k] * 0.504), n: s.n, u: s.col.map(v => v * 0.49), v: s.row.map(v => v * 0.49), cubie: s.cubie, kind: 3, colour: null, id: 200 + i });
       const c = s.cubie.map((v, k) => v + s.n[k] * lift);
       const colour = this.facelets[i];
       quads.push({ c, n: s.n, u: s.col.map(v => v * half), v: s.row.map(v => v * half), cubie: s.cubie, kind: 1, colour, id: i });
@@ -293,6 +304,7 @@ class PixelCube {
         continue;
       }
       const kind = kinds[qi];
+      if (kind === 3) { data[o] = PC_RING[0]; data[o + 1] = PC_RING[1]; data[o + 2] = PC_RING[2]; data[o + 3] = 255; continue; }
       if (kind === 0) { data[o] = bodyRgb[0]; data[o + 1] = bodyRgb[1]; data[o + 2] = bodyRgb[2]; data[o + 3] = 255; continue; }
       const x = p % W;
       let t = sb[p];

@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree · Train</title>
-    <link rel="stylesheet" href="styles.css?v=29967746">
-    <script src="js/profile.js?v=29967746"></script>
+    <link rel="stylesheet" href="styles.css?v=29967822">
+    <script src="js/profile.js?v=29967822"></script>
 </head>
 
 <body>
@@ -32,11 +32,11 @@
         <section class="set-window train-window" aria-labelledby="train-title">
             <div class="train-head">
                 <h2 id="train-title"></h2>
-                <label id="train-level-box">Difficulty <select class="select" id="train-level"></select></label>
-                <div class="seg" id="drill-how" role="group" aria-label="how" hidden><button type="button" class="chip" data-how="screen" aria-pressed="true" title="The case on screen, any cube in your hands">On screen</button><button type="button" class="chip" data-how="cube" aria-pressed="false" title="A scramble, then the last layer in one go">On my cube</button><button type="button" class="chip" data-how="look" aria-pressed="false" title="Recognition only: tell a case from the ones most like it">Look-alikes</button></div>
+                <label id="train-level-box" title="By how long the best solution takes">Difficulty <select class="select" id="train-level"></select></label>
+                <div class="seg" id="drill-how" role="group" aria-label="how" hidden><button type="button" class="chip" data-how="screen" aria-pressed="true" title="The case on screen, any cube in your hands">On screen</button><button type="button" class="chip" data-how="cube" aria-pressed="false" title="A scramble, then the last layer in one go">On my cube</button><button type="button" class="chip" data-how="look" aria-pressed="false" title="Recognition only: tell a case from the ones most like it">Look-alikes</button><button type="button" class="chip" data-how="auf" aria-pressed="false" title="Which turn is left after the alg, read off one sticker before you do it">AUF</button></div>
                 <label id="drill-scope-box" hidden>Cases <select class="select" id="drill-scope"></select></label>
                 <label id="train-clock-box"><input type="checkbox" id="train-inspect"> Inspection clock</label>
-                <label class="pace">Solver <select class="select pace-select" aria-label="whose speed"></select></label>
+                <label class="pace">Times for <select class="select pace-select" aria-label="whose speed"></select></label>
                 <button type="button" class="btn" id="train-day">Problem of the day</button>
             </div>
             <div class="drill" id="drill" hidden>
@@ -49,6 +49,15 @@
                 </div>
                 <div class="drill-lists" id="drill-lists"></div>
             </div>
+            <div class="drill" id="ahead" hidden>
+                <div class="drill-field" id="ahead-field" data-phase="start">
+                    <canvas id="ahead-cube" class="drill-cube" role="img" aria-label="the cube"></canvas>
+                    <p class="ahead-moves" id="ahead-moves"></p>
+                    <p class="drill-hint" id="ahead-hint" role="status" aria-live="polite"></p>
+                    <div class="drill-result" id="ahead-result" hidden></div>
+                </div>
+                <div class="drill-lists" id="ahead-lists"></div>
+            </div>
             <div class="train-body" id="train-body">
                 <div class="train-left">
                     <canvas id="train-cube" class="train-cube" aria-label="the cube"></canvas>
@@ -57,13 +66,15 @@
                 <div class="train-right">
                     <p class="train-kind" id="train-kind"></p>
                     <p class="train-problem" id="train-problem"></p>
-                    <form class="train-form" id="train-form">
-                        <span class="train-own-row" id="train-own-row"><input type="text" class="input" id="train-own" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Your solution, if you want it graded" aria-label="your solution" aria-describedby="train-note"></span>
+                    <div class="train-form">
                         <span class="train-buttons"><button type="button" class="btn primary" id="train-go"></button>
-                        <kbd>space</kbd></span>
-                    </form>
-                    <p class="own-note" id="train-note" role="status" aria-live="polite"></p>
+                        <kbd>space</kbd> <button type="button" class="btn" id="train-show" data-caption="train.show"></button></span>
+                    </div>
                     <div class="train-answer" id="train-answer" aria-live="polite"></div>
+                    <details class="own-add" id="train-other" hidden><summary data-caption="train.other"></summary>
+                        <form class="own-form" id="train-form"><input type="text" class="input" id="train-own" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Your solution" aria-label="your solution" aria-describedby="train-note"><button type="submit" class="btn" data-caption="train.grade"></button></form>
+                    </details>
+                    <p class="own-note" id="train-note" role="status" aria-live="polite"></p>
                 </div>
             </div>
             <details class="train-history" id="train-history" hidden>
@@ -73,24 +84,26 @@
         </section>
     </main>
 
-    <script src="js/methods.js?v=29967746"></script>
-    <script src="js/hand.js?v=29967746"></script>
-    <script src="js/pace.js?v=29967746"></script>
-    <script src="js/captions.js?v=29967746"></script>
-    <script src="js/info.js?v=29967746"></script>
-    <script src="js/facelet-cube.js?v=29967746"></script>
-    <script src="js/pixel-cube.js?v=29967746"></script>
-    <script src="js/alg-tools.js?v=29967746"></script>
-    <script src="js/case-diagram.js?v=29967746"></script>
-    <script src="js/alg-data.js?v=29967746"></script>
-    <script src="js/random-state-scramble.js?v=29967746"></script>
-    <script src="js/scrambles.js?v=29967746"></script>
-    <script src="js/step-search.js?v=29967746"></script>
-    <script src="js/method-guide.js?v=29967746"></script>
-    <script src="js/train.js?v=29967746"></script>
-    <script src="js/drill.js?v=29967746"></script>
-    <script src="js/drill-ui.js?v=29967746"></script>
-    <script src="js/train-ui.js?v=29967746"></script>
+    <script src="js/methods.js?v=29967822"></script>
+    <script src="js/hand.js?v=29967822"></script>
+    <script src="js/pace.js?v=29967822"></script>
+    <script src="js/captions.js?v=29967822"></script>
+    <script src="js/info.js?v=29967822"></script>
+    <script src="js/facelet-cube.js?v=29967822"></script>
+    <script src="js/pixel-cube.js?v=29967822"></script>
+    <script src="js/alg-tools.js?v=29967822"></script>
+    <script src="js/case-diagram.js?v=29967822"></script>
+    <script src="js/alg-data.js?v=29967822"></script>
+    <script src="js/random-state-scramble.js?v=29967822"></script>
+    <script src="js/scrambles.js?v=29967822"></script>
+    <script src="js/step-search.js?v=29967822"></script>
+    <script src="js/method-guide.js?v=29967822"></script>
+    <script src="js/train.js?v=29967822"></script>
+    <script src="js/drill.js?v=29967822"></script>
+    <script src="js/drill-ui.js?v=29967822"></script>
+    <script src="js/ahead.js?v=29967822"></script>
+    <script src="js/ahead-ui.js?v=29967822"></script>
+    <script src="js/train-ui.js?v=29967822"></script>
 </body>
 
 </html>

@@ -260,6 +260,12 @@ a.btn { color: var(--ink); }
 #suggest-title:empty { display: none; }
 .picks { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); }
 .picks:empty { display: none; }
+/* room for a full list from the start: the solution below stays where it is */
+@media (min-width: 901px) {
+    .suggestions .panel-head { min-height: 26px; }
+    .picks { min-height: 142px; }
+    .picks:empty { display: block; }
+}
 .pick {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 4.5em;
@@ -772,10 +778,28 @@ details summary { cursor: pointer; color: var(--link); }
 .drill-four .btn { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: baseline; align-content: center; gap: 10px; min-height: 52px; padding: 8px 12px; text-align: left; }
 .drill-four .alg { font-family: var(--notation); font-size: 16px; }
 .drill-four .n, .drill-four .name { font-size: 12px; color: var(--dim); }
+.drill-this { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 10px; }
+.drill-this .name { font-weight: 600; }
+.drill-this .drill-alg:disabled { cursor: default; color: inherit; background: none; }
+.drill-rule { font-size: 15px; text-align: center; padding: 0 12px; }
+.drill-turns { display: grid; grid-template-columns: repeat(4, minmax(0, 96px)); gap: 8px; justify-content: center; width: 100%; padding: 0 12px; }
+.drill-turns .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
+.drill-turns .alg { font-family: var(--notation); font-size: 18px; }
+.drill-turns .n { font-size: 12px; color: var(--dim); }
 .drill-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
 .drill-pair canvas { width: 220px; height: 200px; }
 .drill-pair figcaption { display: grid; justify-items: center; gap: 2px; max-width: 260px; text-align: center; }
 .drill-pair .alg { font-family: var(--notation); font-size: 14px; }
+.ahead-moves { grid-row: 2; grid-column: 1; font-family: var(--notation); font-size: 20px; min-height: 1.4em; }
+#ahead-field { grid-template-rows: 1fr auto auto; }
+#ahead-field .drill-hint { grid-row: 3; }
+#ahead-field[data-phase="start"] .drill-hint { grid-row: 1; max-width: 520px; }
+#ahead-field[data-dark="1"] .drill-cube { visibility: hidden; }
+#ahead-field[data-phase="done"] .drill-result { grid-row: 1; }
+.ahead-four { display: grid; grid-template-columns: auto auto; gap: 8px; }
+.ahead-four .btn { position: relative; padding: 4px; }
+.ahead-four .n { position: absolute; top: 6px; left: 9px; font-size: 12px; color: var(--dim); }
+.ahead-four canvas { display: block; width: min(230px, 40vw); height: min(200px, 27vh); }
 .drill-scramble { display: none; grid-row: 1; grid-column: 1; max-width: 620px; padding: 0 12px; font-family: var(--notation); font-size: 28px; line-height: 1.5; text-align: center; }
 .drill-field[data-phase="scramble"] .drill-scramble { display: block; }
 .drill-steps { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 2px 12px; }
@@ -831,10 +855,6 @@ details summary { cursor: pointer; color: var(--link); }
 .train-play .n, .train-play .stm { color: var(--dim); font-variant-numeric: tabular-nums; }
 .train-play .time, .train-past .time { font-variant-numeric: tabular-nums; }
 .train-took, .train-wait { font-size: 13px; color: var(--dim); }
-.train-own-row .input { width: 100%; font-family: var(--notation); }
-.train-play.looked { grid-template-columns: 22px minmax(0, 1fr) auto auto 22px; }
-.train-play .after { color: var(--dim); font-size: 12px; }
-.train-look { margin-top: 8px; }
 .train-history { padding: 8px 12px 10px; border-top: 1px solid var(--line); font-size: 13px; }
 .train-history summary { cursor: pointer; }
 .train-history .train-list { margin-top: 8px; max-height: 320px; overflow-y: auto; }
@@ -856,6 +876,8 @@ details summary { cursor: pointer; color: var(--link); }
     .train-body { grid-template-columns: minmax(0, 1fr); padding: 10px; }
     .drill { grid-template-columns: minmax(0, 1fr); }
     .drill-field { min-height: calc(100vh - 230px); min-height: calc(100dvh - 230px); }
+    .drill-field[data-way="auf"] { min-height: calc(100vh - 262px); min-height: calc(100dvh - 262px); }
+    .drill-field[data-way="auf"] .drill-cube { height: min(300px, 32vh); }
     .drill-lists { border-left: none; border-top: 1px solid var(--line-2); }
     .train-cube { height: 260px; }
     .train-buttons kbd { display: none; }

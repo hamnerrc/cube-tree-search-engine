@@ -69,8 +69,8 @@ const Train = (() => {
   }
   // an answer that is another one with a turn more at its end says nothing new
   function distinct(list) {
-    const have = new Set(list.map(x => `${x.hold}|${x.moves}`));
-    return list.filter(x => !have.has(`${x.hold}|${x.moves.split(' ').slice(0, -1).join(' ')}`));
+    const have = new Map(list.map(x => [`${x.hold}|${x.moves}`, x.score || 0]));
+    return list.filter((x) => { const short = have.get(`${x.hold}|${x.moves.split(' ').slice(0, -1).join(' ')}`); return short === undefined || short > (x.score || 0); });
   }
   // a typed solution: turns before the first move are the hold. { hold, moves } or { bad: the token that is no move }
   function parse(text) {
@@ -90,6 +90,7 @@ const Train = (() => {
     return {
       data: d,
       pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save(); return v; },
+      save,
       addStep(r) { d.steps.push(r); if (d.steps.length > HISTORY_MAX) d.steps.splice(0, d.steps.length - HISTORY_MAX); save(); },
     };
   }

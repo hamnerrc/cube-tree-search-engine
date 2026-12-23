@@ -54,6 +54,19 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   { const r = (await S('log.data.reps')).filter(x => x[3] === 'look'), at = r.findIndex(x => !x[6]), ids = r.slice(at + 1).map(x => x[1]); assert.strictEqual(r.length, 14); assert.ok(ids.includes(wrong[0]) && ids.includes(wrong[1]), `both of ${wrong} come back: ${ids}`); console.log(`look-alikes: 14 told, the two mixed up are back after ${ids.indexOf(wrong[0]) + 1} and ${ids.indexOf(wrong[1]) + 1}; next case within ${tl.toFixed(0)} ms`); }
   await shot('drill-look-lists'); await click('[data-how=screen]'); await key(' '); await sleep(60);
 
+  // the last turn: marked and explained the first time, unmarked after; the answer finishes the cube; a miss says why and comes back marked
+  await click('[data-how=auf]'); assert.match(await text('#drill-hint'), /which turn/i); await key(' '); let plain = 0, missedId = '', again = 0, ta = 0;
+  for (let i = 0; i < 40; i++) {
+    assert.strictEqual(await phase(), 'see'); await until('DrillPage.state.now.t0'); const q = await ev("(()=>{const n=DrillPage.state.now;return {id:n.id,set:n.x.set,cued:n.cued,turn:n.ends.turn,rings:document.querySelectorAll('.drill-rule').length}})()");
+    assert.strictEqual(q.set, 'pll', 'an OLL leaves no known last turn'); assert.strictEqual(q.rings, q.cued ? 1 : 0); if (!i) { await sleep(80); await shot('drill-auf-marked'); }
+    assert.ok(await ev("(()=>{const n=DrillPage.state.now,pre=document.querySelector('.drill-this .drill-alg').innerText.replace(/[()]/g,''),s=applyAlgorithm(n.face,(pre+' '+n.ends.turn).trim());return [0,9,18,27,36,45].every(k=>[...s.slice(k,k+9)].every(c=>c===s[k]))})()"), `the turn finishes the cube: ${q.id}`);
+    if (!q.cued && !plain++) await shot('drill-auf'); if (missedId === q.id) { again++; if (again === 1) assert.ok(q.cued, 'marked again after a miss'); }
+    const at = ['', 'U', 'U2', "U'"].indexOf(q.turn), a = await ev('performance.now()');
+    if (!q.cued && !missedId) { missedId = q.id; await key(String((at + 1) % 4 + 1)); assert.strictEqual(await phase(), 'done'); await sleep(200); await shot('drill-auf-miss'); assert.match(await text('.drill-rule'), /belongs/); await key(' '); } else { await key(String(at + 1)); ta = Math.max(ta, await ev('performance.now()') - a); }
+  }
+  assert.ok(plain > 3 && again, `unmarked ${plain}, the missed one again ${again}`); { const r = (await S('log.data.reps')).filter(x => x[3] === 'auf'); assert.strictEqual(r.length, plain, 'only unmarked ones are measured'); assert.strictEqual(r.filter(x => !x[6]).length, 1); console.log(`last turns: ${plain} of 40 unmarked, next one within ${ta.toFixed(0)} ms: ${(await text('#drill-lists')).split('\n').join(' | ')}`); }
+  await shot('drill-auf-lists'); await ev("(()=>{const d=DrillPage.state.log.data;d.reps=d.reps.filter(r=>r[3]!=='auf');return 1})()"); await click('[data-how=screen]'); await key(' '); await sleep(60);
+
   // the reload keeps it; one set, a subset, learning, nothing to drill
   await go('train.html?2#set/zbll'); await until("DrillPage.state.cases.length === 493", 60000); assert.strictEqual((await S('log.data.reps')).length, 47); assert.ok(!await ev("document.getElementById('drill-how').hidden"));
   const choose = v => ev(`(()=>{const s=document.getElementById('drill-scope');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'));return s.value})()`);
@@ -63,6 +76,8 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await choose('mine'); await until("/Learn next/.test(document.getElementById('drill-lists').innerText)"); await shot('drill-learn');
   // every set starts, both hands
   for (const h of ['2h', 'oh']) { await click(`[data-hand="${h}"]`); for (const s of ['cmll', 'zbls', 'eolr', 'l5e', 'pll-m']) { await ev(`location.hash='set/${s}'`); await until(`DrillPage.state.cases.length && DrillPage.state.cases[0].set === '${s}'`, 60000); await sleep(60); await tap(); assert.strictEqual(await phase(), 'see', s); } }
+  // the Algs tab goes to the set, and from there back
+  assert.match(await ev("document.querySelector('.tab[href^=\"algs.html\"]').getAttribute('href')"), /^algs\.html#pll-m$/); await go('algs.html?t#coll'); await until("document.querySelectorAll('.case-tile').length === 42"); assert.strictEqual(await ev("document.querySelector('.tab[href^=\"train.html\"]').getAttribute('href')"), 'train.html#set/coll'); await go('train.html?t#set/coll'); await until("DrillPage.state.cases.length > 5");
   // from here to a step and back; space belongs to the one on screen
   await ev("location.hash='step/fb'"); await until("document.getElementById('drill').hidden && /^[URFDLB]/.test(document.getElementById('train-problem').textContent)"); await ev("location.hash='algs'"); await until("!document.getElementById('drill').hidden && DrillPage.state.cases.length");
   // a phone
