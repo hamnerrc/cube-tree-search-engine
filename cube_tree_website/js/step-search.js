@@ -25,6 +25,7 @@ class StepSearch {
     s.module._ss_init();
     s.hand = null;
     s.goals = new Map();
+    s.tables = new Set();
     s.bytes = 0;
     return s;
   }
@@ -51,9 +52,10 @@ class StepSearch {
     const id = `${step.id}-${i}`;
     if (!this.goals.has(id)) {
       // the tables of earlier steps go when there are too many
-      const need = step.goals[i].tables.reduce((n, t) => n + tableBytes(t), 0);
-      if (this.bytes + need > TABLE_LIMIT) { this.send('RESET'); this.goals.clear(); this.bytes = 0; }
-      this.bytes += need;
+      // (goals share a table of the same pieces with the same free turns)
+      const free = (step.goals[i].spec.match(/mod=\S*/) || [''])[0], add = () => step.goals[i].tables.filter(t => !this.tables.has(`${t} ${free}`));
+      if (this.bytes + add().reduce((n, t) => n + tableBytes(t), 0) > TABLE_LIMIT) { this.send('RESET'); this.goals.clear(); this.tables.clear(); this.bytes = 0; }
+      for (const t of add()) { this.tables.add(`${t} ${free}`); this.bytes += tableBytes(t); }
       this.send(`GOAL ${id} ${step.goals[i].spec}`);
       for (const t of step.goals[i].tables) this.send(`HTABLE ${id} ${t}`);
       this.goals.set(id, false);

@@ -29,6 +29,44 @@ const Train = (() => {
     const l = list.slice().sort((a, b) => a.seconds - b.seconds);
     return level === 'easy' ? l[0] : level === 'hard' ? l[l.length - 1] : l[l.length >> 1];
   }
+  // ---- a step after the first: the step before it is done, the rest of the cube is random. before, step: StepGoals' goals of the two
+  const EDGES = ['UR', 'UF', 'UL', 'UB', 'DR', 'DF', 'DL', 'DB', 'FR', 'FL', 'BL', 'BR'], CORNERS = ['UFR', 'UFL', 'UBL', 'UBR', 'DFR', 'DFL', 'DBL', 'DBR'];
+  const inverse = alg => alg.split(' ').filter(Boolean).reverse().map(t => (t.endsWith('2') ? t : t.endsWith("'") ? t.slice(0, -1) : `${t}'`)).join(' ');
+  function shuffled(names, solved, turns, rand) {
+    const at = names.map((_, i) => i), free = at.filter(i => !solved.includes(names[i])), to = free.slice(), o = names.map(() => 0);
+    for (let i = to.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [to[i], to[j]] = [to[j], to[i]]; }
+    let sum = 0;
+    free.forEach((p, i) => { at[p] = to[i]; if (i < free.length - 1) sum += o[p] = Math.floor(rand() * turns); else o[p] = (turns - (sum % turns)) % turns; });
+    let odd = 0;
+    for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) odd ^= at[j] < at[i] ? 1 : 0;
+    return { at, o, odd, free };
+  }
+  const swap = (a, i, j) => { [a[i], a[j]] = [a[j], a[i]]; };
+  function position(before, step, hold = '', rand = Math.random) {
+    for (;;) {
+      const goal = before[Math.floor(rand() * before.length)], mod = goal.mods[Math.floor(rand() * goal.mods.length)];
+      const e = shuffled(EDGES, goal.solve, 2, rand), c = shuffled(CORNERS, goal.solve, 3, rand);
+      if (e.odd !== c.odd) { if (e.free.length > 1) swap(e.at, e.free[0], e.free[1]); else if (c.free.length > 1) swap(c.at, c.free[0], c.free[1]); else continue; }
+      const f = applyAlgorithm(RandomStateScramble.cubieToFacelets({ cp: c.at, co: c.o, ep: e.at, eo: e.o }), inverse(mod));
+      if (!StepGoals.met(goal, f, true).length || step.some(g => StepGoals.met(g, f, true).length)) continue;
+      return scrambleTo(f, hold);
+    }
+  }
+  // the scramble (white on top, green in front) and the turn of the whole cube after it that lead to a position; hold: how the solver has it
+  function scrambleTo(f, hold) {
+    const colours = applyAlgorithm(SOLVED_FACELETS, hold), face = [...f].map((x) => { let k = 0; while (SOLVED_FACELETS[9 * k + 4] !== x) k++; return colours[9 * k + 4]; }).join('');
+    for (const r of StepGoals.ROTATIONS) {
+      const g = applyAlgorithm(face, r);
+      if ([0, 1, 2, 3, 4, 5].some(k => g[9 * k + 4] !== SOLVED_FACELETS[9 * k + 4])) continue;
+      return { scramble: inverse(RandomStateScramble.solve(RandomStateScramble.faceletsToCubie(g))), hold: StepGoals.rotation(inverse(r)) };
+    }
+    return null;
+  }
+  // an answer that is another one with a turn more at its end says nothing new
+  function distinct(list) {
+    const have = new Set(list.map(x => `${x.hold}|${x.moves}`));
+    return list.filter(x => !have.has(`${x.hold}|${x.moves.split(' ').slice(0, -1).join(' ')}`));
+  }
   // a typed solution: turns before the first move are the hold. { hold, moves } or { bad: the token that is no move }
   function parse(text) {
     const toks = AlgTools.clean(text.replace(/\/\/.*$/gm, ' ').replace(/[()[\],]/g, ' ')).filter(Boolean);
@@ -64,6 +102,6 @@ const Train = (() => {
     const l = steps.filter(r => r.step === step && r.hand === hand && r.own !== null).slice(-n);
     return l.length ? { n: l.length, lost: l.reduce((s, r) => s + Math.max(0, r.own - r.best), 0) / l.length } : null;
   }
-  return { bottomOf, holdsFor, seeded, dayOf, scramble, daily, DRAWS, pick, parse, nextCase, store, lately };
+  return { bottomOf, holdsFor, seeded, dayOf, scramble, daily, position, distinct, DRAWS, pick, parse, nextCase, store, lately };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Train };

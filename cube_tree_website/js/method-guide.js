@@ -47,7 +47,7 @@ const StepGoals = (() => {
   // a goal ready to be tested: per rotation of the cube (its centres then name the colours) and per free turn
   function compile(spec) {
     const g = parse(spec), flat = g.solve ? g.solve.flatMap(p => P[p]) : [];
-    return { flat, home: flat.map(i => Math.floor(i / 9)), eofb: pieceSet(g.eofb), eorl: pieceSet(g.eorl), co: pieceSet(g.co), cp2g: g.cp2g, mods: g.mods,
+    return { solve: g.solve || [], flat, home: flat.map(i => Math.floor(i / 9)), eofb: pieceSet(g.eofb), eorl: pieceSet(g.eorl), co: pieceSet(g.co), cp2g: g.cp2g, mods: g.mods,
       perms: ROTATIONS.map(r => g.mods.map(m => permOf(`${r} ${m}`.trim()))) };
   }
   // per rotation: which face each face of the cube becomes
@@ -220,6 +220,8 @@ class MethodGuide {
     this.remember(key, rows);
     return rows;
   }
+  // where a search starts after another step: its goal is met in these views of the cube
+  static after(views) { return { holds: [''], views: [...new Map(views.map(([r, m]) => [r, [r, /^x/.test(m) ? m.split(' ')[0] : '']])).values()] }; }
   // a searched step: what has been found so far; the search starts when it is first asked for
   searchRows(node, path, k, f, moves) {
     const key = `${node.step}|${f}`, have = this.found.get(key);
@@ -227,8 +229,7 @@ class MethodGuide {
     const entry = { rows: [], done: false }, views = this.views(path, k, f), first = !views;
     this.remember(key, entry);
     const rows = list => list.map(x => ({ step: node.step, label: node.name, hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, score: x.cost, searched: true }));
-    const args = first ? { holds: this.holds(node.step) } : { holds: [''], views: [...new Map(views.map(([r, m]) => [r, [r, /^x/.test(m) ? m.split(' ')[0] : '']])).values()] };
-    this.search({ step: node.step, scramble: moves, topN: 20, margin: 1, ...args }, (l) => { entry.rows = rows(l); this.onUpdate(); }).then((r) => {
+    this.search({ step: node.step, scramble: moves, topN: 20, margin: 1, ...(first ? { holds: this.holds(node.step) } : MethodGuide.after(views)) }, (l) => { entry.rows = rows(l); this.onUpdate(); }).then((r) => {
       if (!r) { this.found.delete(key); return; }      // (another search took its place)
       entry.rows = rows(r.list); entry.done = true;
       this.onUpdate();

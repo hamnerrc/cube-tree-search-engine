@@ -7,7 +7,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await go('train.html'); await until("/^[URFDLB]/.test(document.getElementById('train-problem').textContent)");   // (no profile)
   await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white','yellow'],method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);return 1})()");
   await go('train.html?1'); await until("/^[URFDLB]/.test(document.getElementById('train-problem').textContent)");
-  assert.strictEqual(await text('#train-title'), 'Cross'); assert.match(await text('#train-menu'), /My first step\s+Cross[\s\S]*My algs\s+OLL/i);
+  assert.strictEqual(await text('#train-title'), 'Cross'); assert.match(await text('#train-menu'), /My steps\s+Cross[\s\S]*1st pair[\s\S]*4th pair[\s\S]*My algs\s+OLL/i);
   assert.ok(+(await text('#train-clock')) <= 15); await shot('train-problem');
   await key(' '); await until("document.querySelectorAll('.train-row').length === 10 && /Fastest solutions/.test(document.getElementById('train-answer').innerText)", 60000);
   const first = await text('#train-problem'), best = await ev('TrainPage.state.now.list.map(x=>({hold:x.hold,moves:x.moves,seconds:x.seconds}))');
@@ -24,6 +24,17 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await ev("(()=>{document.getElementById('train-own').value='R U';document.getElementById('train-form').requestSubmit();return 1})()"); await until("/finish the Cross/.test(document.getElementById('train-note').textContent)", 60000);
   // hard
   await ev("(()=>{const s=document.getElementById('train-level');s.value='hard';s.dispatchEvent(new Event('change'));return 1})()"); await until("/^[URFDLB]/.test(document.getElementById('train-problem').textContent) && !TrainPage.state.now.shown", 90000);
+  await ev("(()=>{const s=document.getElementById('train-level');s.value='any';s.dispatchEvent(new Event('change'));return 1})()");
+  // later steps: the pairs before it are in, every answer does the step, one's own is graded; the day's is the same twice
+  for (const [id, name] of [['pair2', '2nd pair'], ['pair4', '4th pair'], ['sb', 'Second block'], ['ulur', 'UL + UR'], ['eo-pair3', '3rd pair']]) {
+    await ev(`location.hash='step/${id}'`); await until(`document.getElementById('train-title').textContent === '${name}' && TrainPage.state.now && TrainPage.state.now.step === '${id}' && /^[URFDLB]/.test(document.getElementById('train-problem').textContent)`);
+    if (id === 'pair2') await shot('train-pair');
+    const t = Date.now(); await until('TrainPage.state.now.list && TrainPage.state.now.list.length', 90000); const shownAfter = Date.now() - t; await until('TrainPage.state.now.done', 120000);
+    await ev("(()=>{document.getElementById('train-own').value=TrainPage.state.now.list[1].moves;document.getElementById('train-form').requestSubmit();return 1})()");
+    await until("document.querySelector('.train-row.own')", 60000); assert.match(await text('#train-answer'), /^Yours is/);
+    console.log(`${name}: ${await text('#train-kind')} | ${(await ev('TrainPage.state.now.list[0]')).moves} | first answer after ${shownAfter} ms, all after ${Date.now() - t} ms`);
+  }
+  await shot('train-later'); await click('#train-day'); await until("/Problem of the day/.test(document.getElementById('train-kind').textContent)"); { const a = await text('#train-problem'); await click('#train-day'); await sleep(300); assert.strictEqual(await text('#train-problem'), a); }
   // algs: every answer shown solves the case shown
   await ev("location.hash='set/pll'"); await until("TrainPage.state.now && TrainPage.state.now.set === 'pll'"); assert.ok(await ev("document.getElementById('train-own-row').hidden"));
   for (let i = 0; i < 12; i++) {

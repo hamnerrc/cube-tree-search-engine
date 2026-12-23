@@ -1,5 +1,5 @@
 /**
- * The Train page: the first step of a method on a scramble, graded against the best solutions (step-search.js), and the cases of an
+ * The Train page: a step of a method on a scramble (a later one with the steps before it done), graded against the best solutions (step-search.js), and the cases of an
  * alg set. Space shows the answer, then the next problem.
  */
 'use strict';
@@ -13,26 +13,56 @@ const TrainPage = (() => {
   const LEVELS = [['any', 'Any'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
   const POOLS = [['all', 'Every case'], ['learning', 'Learning'], ['known', 'Known'], ['missed', 'Missed before']];
   const INSPECT = 15;
-  let STEPS = [], MAN = null, client = null, log = null, cube = null, player = null;
+  let STEPS = [], DATA = null, MAN = null, client = null, log = null, cube = null, player = null;
   let drill = null;       // { kind: 'step' | 'set', id }
   let now = null;         // the problem on screen
   let ahead = null;       // { key, job }: the next one, being made
-  let chain = Promise.resolve(), clock = 0, turn = 0;
+  let chain = Promise.resolve(), clock = 0, turn = 0, era = 0;
 
   // ---- the engine: one search at a time -----------------------------------------------------------------------------------------------
   const mirrored = () => Hand.mirrored(), M = a => (mirrored() ? AlgTools.mirrorAlg(a) : a);
   function solve(step, scramble, opts, onUpdate) {
-    const s = STEPS.find(x => x.id === step), holds = Train.holdsFor(s.holds, answers().colours).map(M), back = l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) }));
-    const job = chain.then(() => client.solve({ step, hand: Hand.get(), scramble: M(scramble), holds, ...opts }, onUpdate && (l => onUpdate(back(l)))));
+    const s = STEPS.find(x => x.id === step), holds = Train.holdsFor(s.holds, answers().colours).map(M), back = l => Train.distinct(l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) })));
+    const mine = era, job = chain.then(() => mine === era && client.solve({ step, hand: Hand.get(), scramble: M(scramble), holds, ...opts }, onUpdate && (l => onUpdate(back(l)))));
     chain = job.catch(() => null);
     return job.then(r => (r ? back(r.list) : []));
   }
+  // ---- steps after the first: { node, path, k } on the solver's method, else on the first that has the step
+  const guides = new Map();
+  function guideOf(id) {
+    if (!guides.has(id)) guides.set(id, new MethodGuide(id, { data: DATA }));
+    return guides.get(id);
+  }
+  function laterStep(id) {
+    const with_ = f => [...f.steps, ...(f.paths || []).flat()].slice(1).some(n => n.step === id && !n.set), f = DATA.flows.find(x => x.id === method().id && with_(x)) || DATA.flows.find(with_);
+    if (!f) return null;
+    const guide = guideOf(f.id), path = guide.paths.find(p => p.some((n, i) => i && n.step === id)), k = path.findIndex((n, i) => i && n.step === id);
+    return { guide, path, k, node: path[k], first: STEPS.find(s => s.id === path[0].step) };
+  }
+  const stepName = id => (STEPS.find(s => s.id === id) || (DATA.later || []).find(s => s.id === id)).name;
+  const laterOf = m => { const f = DATA.flows.find(x => x.id === m.id); return f ? [...new Set([...f.steps, ...(f.paths || []).flat()].slice(1).filter(n => !n.set).map(n => n.step))] : []; };
+  function position(id, rand = Math.random) {
+    const { path, k, first } = laterStep(id), holds = Train.holdsFor(first.holds, answers().colours);
+    return Train.position(path[k - 1].goals, path[k].goals, holds[Math.floor(rand() * holds.length)], rand);
+  }
+  const problem = step => (STEPS.some(s => s.id === step) ? { scramble: Train.scramble() } : position(step));
+  const startOf = p => [p.scramble, p.hold].filter(Boolean).join(' '), faceOf = p => applyAlgorithm(SOLVED_FACELETS, startOf(p));
+  // the best solutions of a problem
+  function answer(step, p, opts, onUpdate) {
+    if (STEPS.some(s => s.id === step)) return solve(step, p.scramble, opts, onUpdate);
+    const { guide, path, k } = laterStep(step), { holds, views } = MethodGuide.after(guide.views(path, k - 1, faceOf(p))), back = l => Train.distinct(l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) })));
+    const mine = era, job = chain.then(() => mine === era && client.solve({ step, hand: Hand.get(), scramble: M(startOf(p)), holds, views: views.map(v => v.map(M)), nodeCap: 3e6, ...opts }, onUpdate && (l => onUpdate(back(l)))));
+    chain = job.catch(() => null);
+    return job.then(r => (r ? back(r.list) : []));
+  }
+  // another drill: what the last one still had to search is dropped (the running search stops at its next part)
+  function drop() { era++; chain = Promise.resolve(); ahead = null; }
   const keyOf = () => [drill.id, Hand.key(), level(), (answers().colours || []).join()].join('|');
   const level = () => log.pref('level') || 'any';
   async function makeStep(step, lv) {
     const n = Train.DRAWS[lv] || 1, list = [];
-    if (n === 1) return { scramble: Train.scramble() };
-    for (let i = 0; i < n; i++) { const scramble = Train.scramble(), best = (await solve(step, scramble, { topN: 1, margin: 0 }))[0]; if (best) list.push({ scramble, seconds: best.seconds }); }
+    if (n === 1) return problem(step);
+    for (let i = 0; i < n; i++) { const p = problem(step), best = (await answer(step, p, { topN: 1, margin: 0 }))[0]; if (best) list.push({ ...p, seconds: best.seconds }); }
     return Train.pick(lv, list);
   }
 
@@ -79,24 +109,24 @@ const TrainPage = (() => {
     const step = drill.id, key = keyOf();
     $('train-own').value = '';
     let p;
-    if (day) p = { scramble: Train.daily(step, day), day };
+    if (day) p = STEPS.some(s => s.id === step) ? { scramble: Train.daily(step, day), day } : { ...position(step, Train.seeded(`cubetree ${step} ${day}`)), day };
     else {
       if (!ahead || ahead.key !== key) ahead = { key, job: makeStep(step, level()) };
       if (level() !== 'any') $('train-problem').textContent = caption('train.making');
       const a = ahead;
       ahead = null;
-      p = await a.job.catch(() => ({ scramble: Train.scramble() }));
+      p = await a.job.catch(() => problem(step));
     }
     if (mine !== turn || !p) return;
     now = { ...p, step, hand: Hand.get(), shown: false, list: null };
     $('train-problem').textContent = p.scramble;
-    $('train-kind').textContent = day ? caption('train.daily.of', { day }) : caption('train.scramble');
-    show(applyAlgorithm(SOLVED_FACELETS, p.scramble));
+    $('train-kind').textContent = [day ? caption('train.daily.of', { day }) : caption('train.scramble'), p.hold ? caption('train.thenHold', { hold: p.hold }) : ''].filter(Boolean).join('. ');
+    show(faceOf(p));
     buttons();
     startClock();
     // the answer is searched while the solver plans, then the next problem is made
     const it = now;
-    it.job = solve(step, p.scramble, { topN: 10, margin: 1 }, (l) => { it.list = l; if (it.shown) renderBest(it); });
+    it.job = answer(step, p, { topN: 16, margin: 1 }, (l) => { it.list = l; if (it.shown) renderBest(it); });
     it.job.then((l) => { it.list = l; it.done = true; if (it.shown) finish(it); }, () => { it.failed = true; if (it.shown) $('train-note').textContent = caption('train.failed'); });
     it.job.then(() => { if (now === it && !ahead) ahead = { key: keyOf(), job: makeStep(step, level()) }; }, () => null);
   }
@@ -119,12 +149,16 @@ const TrainPage = (() => {
     const p = Train.parse(text);
     if (p.bad) return { note: caption('train.notMove', { t: p.bad }) };
     if (!p.moves) return null;
+    if (!STEPS.some(s => s.id === it.step)) {
+      const moves = [p.hold, p.moves].filter(Boolean).join(' '), { guide, node } = laterStep(it.step), solved = guide.reached(node, applyAlgorithm(faceOf(it), moves));
+      return solved ? { ...await client.grade({ step: it.step, hand: it.hand, scramble: M(startOf(it)), moves: M(moves) }), solved, hold: '', moves } : { note: caption('train.unsolved', { step: stepName(it.step) }) };
+    }
     const holds = p.hold ? [p.hold] : ['', ...STEPS.find(s => s.id === it.step).holds.filter(Boolean)];
     for (const hold of holds) {
       const r = await client.grade({ step: it.step, hand: it.hand, scramble: M(it.scramble), hold: M(hold), moves: M(p.moves) });
       if (r.solved) return { ...r, hold, moves: p.moves };
     }
-    return { note: caption('train.unsolved', { step: STEPS.find(s => s.id === it.step).name }) };
+    return { note: caption('train.unsolved', { step: stepName(it.step) }) };
   }
   async function finish(it) {
     if (it.finished) return;
@@ -132,7 +166,7 @@ const TrainPage = (() => {
     const own = await gradeOwn(it).catch(() => ({ note: caption('train.failed') }));
     it.own = own && own.solved ? own : null;
     if (now === it) { renderBest(it); if (own && own.note) $('train-note').textContent = own.note; }
-    if (it.list && it.list.length) log.addStep({ t: Date.now(), step: it.step, hand: it.hand, scramble: it.scramble, own: it.own ? it.own.seconds : null, moves: it.own ? full(it.own) : '', best: it.list[0].seconds, plan: Math.round(it.took * 10) / 10, day: it.day || undefined });
+    if (it.list && it.list.length) log.addStep({ t: Date.now(), step: it.step, hand: it.hand, scramble: it.hold ? `${it.scramble} (${it.hold})` : it.scramble, own: it.own ? it.own.seconds : null, moves: it.own ? full(it.own) : '', best: it.list[0].seconds, plan: Math.round(it.took * 10) / 10, day: it.day || undefined });
     if (now === it) renderHistory();
   }
   function row(x, n, mine) {
@@ -140,7 +174,7 @@ const TrainPage = (() => {
     b.type = 'button';
     b.append(el('span', 'n', n), el('span', 'alg', `${x.hold ? `(${x.hold}) ` : ''}${x.moves}`), el('span', 'time', secs(x.seconds)), el('span', 'stm', String(count(x.moves))));
     b.title = caption('train.play');
-    b.addEventListener('click', () => show(applyAlgorithm(SOLVED_FACELETS, now.scramble), full(x), true));
+    b.addEventListener('click', () => show(faceOf(now), full(x), true));
     li.append(b);
     return li;
   }
@@ -156,7 +190,7 @@ const TrainPage = (() => {
     if (!l.length) { box.append(el('p', 'train-wait', caption(it.done ? 'train.none' : 'train.searching'))); return; }
     box.append(el('h3', '', caption(it.done ? 'train.best' : 'train.best.sofar')));
     const ol = box.appendChild(el('ol', 'train-list'));
-    l.forEach((x, i) => ol.append(row(x, String(i + 1), false)));
+    l.slice(0, 10).forEach((x, i) => ol.append(row(x, String(i + 1), false)));
     if (clockOn() || it.own) box.append(el('p', 'train-took', caption('train.took', { t: it.took.toFixed(1) })));
   }
 
@@ -258,7 +292,7 @@ const TrainPage = (() => {
       }
     };
     const step = s => ['step', s.id, s.name], set = s => ['set', s.id, s.name, String(s.n)], own = STEPS.filter(s => s.methods.includes(m.id)), sets = m.sets.map(id => AlgData.set(id)).filter(Boolean);
-    group(caption('train.menu.steps'), own.map(step));
+    group(caption('train.menu.steps'), [...own.map(step), ...laterOf(m).map(id => ['step', id, stepName(id)])]);
     group(caption('train.menu.sets'), sets.map(set));
     group(caption('train.menu.otherSteps'), STEPS.filter(s => !own.includes(s)).map(step));
     group(caption('train.menu.otherSets'), MAN.sets.filter(s => !sets.includes(s)).map(set));
@@ -266,9 +300,9 @@ const TrainPage = (() => {
   function open() {
     const [kind, id] = location.hash.slice(1).split('/');
     const first = STEPS.find(s => s.methods.includes(method().id)) || STEPS[0];
-    drill = kind === 'step' && STEPS.some(s => s.id === id) ? { kind, id } : kind === 'set' && AlgData.set(id) ? { kind, id } : { kind: 'step', id: first.id };
-    $('train-title').textContent = drill.kind === 'set' ? AlgData.set(drill.id).name : STEPS.find(s => s.id === drill.id).name;
-    ahead = null;
+    drill = kind === 'step' && (STEPS.some(s => s.id === id) || laterStep(id)) ? { kind, id } : kind === 'set' && AlgData.set(id) ? { kind, id } : { kind: 'step', id: first.id };
+    $('train-title').textContent = drill.kind === 'set' ? AlgData.set(drill.id).name : stepName(drill.id);
+    drop();
     renderMenu();
     renderHistory();
     next();
@@ -278,6 +312,7 @@ const TrainPage = (() => {
     try {
       const [d] = await Promise.all([fetch('data/train/steps.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }), AlgData.manifest().then((m) => { MAN = m; })]);
       STEPS = d.steps;
+      DATA = d;
     } catch (e) { $('train-note').textContent = caption('train.loadFailed'); return; }
     client = new StepClient();
     const p = profile(), name = $('profile-name');
@@ -287,7 +322,7 @@ const TrainPage = (() => {
     $('train-level').value = level();
     $('train-pool').value = log.pref('pool') || 'all';
     $('train-inspect').checked = clockOn();
-    $('train-level').addEventListener('change', (e) => { log.pref('level', e.target.value); ahead = null; next(); });
+    $('train-level').addEventListener('change', (e) => { log.pref('level', e.target.value); drop(); next(); });
     $('train-pool').addEventListener('change', (e) => { log.pref('pool', e.target.value); next(); });
     $('train-inspect').addEventListener('change', (e) => { log.pref('clock', e.target.checked); $('train-clock').hidden = !e.target.checked; if (now && !now.shown) startClock(); });
     $('train-go').addEventListener('click', go);
@@ -302,7 +337,7 @@ const TrainPage = (() => {
     document.addEventListener('keyup', (e) => { if (e.key === ' ' && (e.target.id === 'train-go' || e.target.classList.contains('train-play'))) e.preventDefault(); });
     addEventListener('hashchange', open);
     addEventListener('resize', () => { if (cube) cube.resize(); });
-    addEventListener('themechange', () => { cube = null; if (now) show(drill.kind === 'set' ? now.face : applyAlgorithm(SOLVED_FACELETS, now.scramble)); });
+    addEventListener('themechange', () => { cube = null; if (now) show(drill.kind === 'set' ? now.face : faceOf(now)); });
     Hand.onChange(open);
     Pace.onChange(() => { if (now && now.shown) { if (drill.kind === 'set') revealCase(now); else renderBest(now); } renderHistory(); });
     open();
