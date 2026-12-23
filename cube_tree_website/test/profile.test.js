@@ -143,13 +143,23 @@ test('a profile saved with one alg per case as text is read as a list', () => {
 test('marks: known, learning, neither; own algs; all of it in the profile code', () => {
   const store = createProfileStore(memoryStorage()), p = store.create({ name: 'a' });
   store.setKnown(p.id, ['oll/1', 'oll/2'], true); store.setMark(p.id, 'oll/2', 'learning'); store.setMark(p.id, ['oll/3'], 'learning'); store.setMark(p.id, ['oll/3'], '');
-  assert.deepStrictEqual(store.algs(p.id), { main: {}, known: { 'oll/1': true }, learning: { 'oll/2': true }, own: {} });
+  assert.deepStrictEqual(store.algs(p.id), { main: {}, known: { 'oll/1': true }, learning: { 'oll/2': true }, perAlg: {}, own: {} });
   store.setMainAlg(p.id, 'oll/2', 'R U R'); store.setMainAlg(p.id, 'oll/9', 'R U R'); store.setOwnAlgs(p.id, 'oll/2', [{ alg: 'R U R' }]);
   store.setMainAlg(p.id, 'oll/9', "R' U R"); store.setMainAlg(p.id, 'oll/8', 'x'); store.setMainAlg(p.id, 'oll/8', 'x', false);
   assert.deepStrictEqual(store.algs(p.id).main, { 'oll/2': ['R U R'], 'oll/9': ['R U R', "R' U R"] });
-  const a = store.algs(p.id); assert.ok(a.learning['oll/2'] && !a.known['oll/2'] && a.known['oll/9']);
+  const a = store.algs(p.id); assert.ok(a.learning['oll/2'] && !a.known['oll/2'] && !a.known['oll/9'], 'a star says nothing about knowing it');
   assert.deepStrictEqual(createProfileStore(memoryStorage()).importCode(store.exportCode(p.id)).algs, a);
   store.setOwnAlgs(p.id, 'oll/2', []); assert.deepStrictEqual(store.algs(p.id).own, {});
+});
+test('a mark belongs to an alg, the star only says which one is used; the case goes by the starred one', () => {
+  const store = createProfileStore(memoryStorage()), p = store.create({ name: 'a' }), c = 'oll/1', of = () => { const a = store.algs(p.id); return [a.known[c] ? 'known' : a.learning[c] ? 'learning' : '', a.perAlg[c] || null]; };
+  store.setKnown(p.id, c); store.setMainAlg(p.id, c, 'A'); assert.deepStrictEqual(of(), ['known', null], 'the first star changes nothing');
+  store.setMainAlg(p.id, c, 'A', false); store.setMainAlg(p.id, c, 'B'); assert.deepStrictEqual(of(), ['', { A: 'known' }], 'A is still known, B is not');
+  store.setAlgMark(p.id, c, 'B', 'learning'); assert.deepStrictEqual(of(), ['learning', { A: 'known', B: 'learning' }]);
+  store.setMainAlg(p.id, c, 'A'); assert.strictEqual(of()[0], 'known', 'both starred: one of them is known'); store.setMainAlg(p.id, c, 'A', false); assert.strictEqual(of()[0], 'learning');
+  store.setMark(p.id, c, ''); assert.deepStrictEqual(of(), ['', { A: 'known' }]); store.setAlgMark(p.id, c, 'A', ''); assert.deepStrictEqual(of(), ['', null]);
+  store.setMainAlg(p.id, c, 'B', false); store.setMark(p.id, c, 'known'); store.setAlgMark(p.id, c, 'C', 'learning', ['A']); assert.deepStrictEqual(of(), ['known', { A: 'known', C: 'learning' }], 'without a star the best alg stands for the case');
+  assert.deepStrictEqual(createProfileStore(memoryStorage()).importCode(store.exportCode(p.id)).algs, store.algs(p.id));
 });
 
 if (failures) { console.error(`\n${failures} test(s) failed.`); process.exit(1); }

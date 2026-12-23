@@ -18,7 +18,11 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await ev("document.querySelectorAll('.case-tile')[12].click()"); const x = () => ev("document.querySelector('.case-tile[aria-current]').getBoundingClientRect().left"), x0 = await x(), c0 = await now();
   await key('ArrowDown'); const down = await now(); assert.notStrictEqual(down, c0); await key('ArrowUp'); await sleep(40); assert.ok(Math.abs(await x() - x0) < 120); 
   await key('End'); await is(56, 'end'); assert.ok(await ev("document.getElementById('case-next').disabled")); await key('ArrowRight'); await is(56, 'stops at the end'); await key('Home'); await is(0, 'home');
-  await key('ArrowRight', true); const g = await ev("document.querySelector('.case-tile[aria-current]').previousElementSibling.className"); assert.strictEqual(g, 'grid-group', 'the first case of the next group');
+  await key('ArrowRight', true); assert.ok(await ev("(()=>{const b=document.querySelector('.case-tile[aria-current]'),p=b.closest('.grid-part');return p===document.querySelectorAll('.grid-part')[1]&&b===p.querySelector('.case-tile')})()"), 'the first case of the next group');
+  // the groups: in the order of the numbers, to jump to, their headings staying under the tools
+  assert.deepStrictEqual(await ev("[...document.querySelectorAll('.grid-group')].slice(0,3).map(h=>h.textContent)"), ['Dot', 'Square', 'Lightning']);
+  await ev("[...document.querySelectorAll('#group-chips button')].find(b=>b.textContent==='Awkward').click()"); await sleep(100); assert.ok(await ev("document.querySelector('.case-tile[aria-current]').closest('.grid-part').querySelector('.grid-group').textContent === 'Awkward'"));
+  const stuck = await ev("(()=>{scrollBy(0,60);const t=document.getElementById('grid-tools').getBoundingClientRect(),h=[...document.querySelectorAll('.grid-group')].find(x=>x.textContent==='Awkward').getBoundingClientRect();const head=document.querySelector('.header').getBoundingClientRect().bottom;return [t.top-head,h.top-t.bottom,Math.min(0,document.getElementById('case-title').getBoundingClientRect().top-head)].map(Math.round)})()"); assert.deepStrictEqual(stuck, [0, 0, 0], 'the tools, the heading and the open case under the header'); await shot('groups'); await ev('scrollTo(0,0)');
   await ev("[...document.querySelectorAll('.case-tile')].find(b=>/ 28$/.test(b.querySelector('.case-name').textContent)).click()"); await sleep(40); assert.match(await name(), /28/); console.log('left, right, up, down, home, end, groups, names');
 
   // the algs of the case: in, up and down, back
@@ -45,6 +49,11 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   // search: the first hit is open, down goes to the hits, a typed alg shows its case
   const type = t => ev(`(()=>{const i=document.getElementById('alg-search');i.focus();i.value=${JSON.stringify(t)};i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
   await type('sune'); await until("/une/.test(document.getElementById('case-title').textContent)"); await key('ArrowDown'); assert.ok(await ev("document.activeElement.classList.contains('case-tile')")); await key('ArrowRight'); await sleep(60); await one();
+  // by name: the set on screen first (here a part of 1LLL), a set that is named before it, the others under them, with the tools and the look of the page
+  const head = () => ev("(document.querySelector('.grid-group')||{}).textContent"); await type('28'); await until("(document.querySelector('.grid-group')||{}).textContent === '1LLL'", 5000);
+  await type('oll 28'); await until("document.getElementById('case-title').textContent === 'OLL 28'", 5000); assert.strictEqual(await head(), 'OLL'); const heads = await ev("[...document.querySelectorAll('.grid-group')].map(h=>h.textContent)"); assert.strictEqual(new Set(heads).size, heads.length, heads.join()); assert.ok(heads.length > 1);
+  assert.ok(await ev("!document.getElementById('grid-tools').hidden && document.getElementById('show-menu').hidden")); await shot('split-names');
+  await ev("document.querySelector('[data-look=table]').click()"); await until("document.querySelectorAll('.case-row').length > 1"); assert.ok(await ev("[...document.querySelectorAll('.case-row .alg')].every(a=>a.textContent)")); await ev("document.querySelector('[data-look=cases]').click()"); await until("document.querySelectorAll('.case-tile').length > 1");
   await type("R U R' U R U2 R'"); await until("document.querySelectorAll('.match-row').length && document.querySelector('.alg-move.active').dataset.alg.startsWith(\"R U R' U R U2 R'\")"); await shot('split-search'); await type(''); console.log('search');
 
   // no sideways scrolling, two scrolls at most, more than a dozen algs in view

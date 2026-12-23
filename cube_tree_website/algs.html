@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree · Algs</title>
-    <link rel="stylesheet" href="styles.css?v=29967690">
-    <script src="js/profile.js?v=29967690"></script>
+    <link rel="stylesheet" href="styles.css?v=29967739">
+    <script src="js/profile.js?v=29967739"></script>
 </head>
 
 <body>
@@ -38,20 +38,23 @@
                 <input type="text" id="alg-search" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"
                     aria-label="search cases by name, or type moves" aria-describedby="search-note" aria-autocomplete="inline">
                 </div>
+                <span class="set-note"><span id="progress" aria-live="polite"></span> <span id="subset-note"></span></span>
             </div>
             <div class="search-note" id="search-note" role="status" aria-live="polite"></div>
             <p class="dev-note" id="dev-note" hidden></p>
             <div class="grid-tools" id="grid-tools">
                 <div class="seg" role="group" aria-label="view">
                     <button type="button" class="chip" data-look="cases" aria-pressed="true">Cases</button>
+                    <button type="button" class="chip" data-look="table" aria-pressed="false">Table</button>
                     <button type="button" class="chip" data-look="review" aria-pressed="false" title="Every case with its best algs, to choose yours">Choose my algs</button>
                 </div>
                 <details class="menu" id="group-menu"><summary class="btn" id="group-now"></summary><div class="menu-body slot-bar" id="group-chips" role="group" aria-label="groups"></div></details>
                 <details class="menu" id="show-menu"><summary class="btn" id="show-now"></summary><div class="menu-body menu-list" role="group" aria-label="show">
-                    <button type="button" class="chip" data-show="all">Every case</button>
-                    <button type="button" class="chip" data-show="learn">Not known</button>
-                    <button type="button" class="chip" data-show="learning">Learning</button>
-                    <button type="button" class="chip" data-show="known">Known</button>
+                    <button type="button" class="chip" data-show="all"></button>
+                    <button type="button" class="chip" data-show="learn"></button>
+                    <button type="button" class="chip" data-show="learning"></button>
+                    <button type="button" class="chip" data-show="known"></button>
+                    <button type="button" class="chip" data-show="mine" hidden></button>
                     <button type="button" class="chip" data-show="better" hidden></button>
                 </div></details>
                 <details class="menu" id="more-menu"><summary class="btn">More</summary><div class="menu-body menu-list">
@@ -61,7 +64,7 @@
                     <label class="check" id="fingertricks-row"><input type="checkbox" id="fingertricks"> CubeRoot-style fingertricks</label>
                     <label class="pace">Times for <select class="select pace-select" aria-label="whose times are shown"></select></label>
                 </div></details>
-                <span class="set-note"><span id="progress" aria-live="polite"></span> <span id="subset-note"></span></span>
+                <div class="table-heads" id="table-heads" role="group" aria-label="sort the cases" hidden><button type="button" data-order="case">Case</button><span>Alg</span><button type="button" data-order="time" title="Slowest first">Time</button><button type="button" data-order="moves" title="Longest first">Moves</button></div>
             </div>
             <div class="learn-hint" id="learn-hint" hidden></div>
             <section class="case-grid" id="case-grid" aria-label="cases"></section>
@@ -94,6 +97,7 @@
             <div class="alg-heads" role="group" aria-label="sort the algs"><button type="button" data-sort="rank" title="Our ranking">#</button><span>Alg</span><button type="button" data-sort="time">Time</button><button type="button" data-sort="moves" title="Slice turn metric">Moves</button></div>
             <ol class="alg-list" id="alg-list" aria-label="algs"></ol>
             <p class="grip-key" id="grip-key" hidden>&uarr; thumb on U, &darr; thumb on D, &middot; regrip with the thumb on F. A mark with a space after it is the left hand.</p>
+            <p class="case-rec case-past"><span id="case-mine"></span> <a id="case-train"></a></p>
             <details class="own-add"><summary>Add an alg of your own</summary>
             <form class="own-form" id="own-form">
                 <input type="text" class="input" id="own-alg" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="add an alg of your own" aria-describedby="own-note">
@@ -116,19 +120,20 @@
         </div>
     </dialog>
 
-    <script src="js/methods.js?v=29967690"></script>
-    <script src="js/hand.js?v=29967690"></script>
-    <script src="js/pace.js?v=29967690"></script>
-    <script src="js/confidence.js?v=29967690"></script>
-    <script src="js/moves.js?v=29967690"></script>
-    <script src="js/captions.js?v=29967690"></script>
-    <script src="js/info.js?v=29967690"></script>
-    <script src="js/facelet-cube.js?v=29967690"></script>
-    <script src="js/pixel-cube.js?v=29967690"></script>
-    <script src="js/alg-tools.js?v=29967690"></script>
-    <script src="js/case-diagram.js?v=29967690"></script>
-    <script src="js/alg-data.js?v=29967690"></script>
-    <script src="js/algs-ui.js?v=29967690"></script>
+    <script src="js/methods.js?v=29967739"></script>
+    <script src="js/hand.js?v=29967739"></script>
+    <script src="js/pace.js?v=29967739"></script>
+    <script src="js/confidence.js?v=29967739"></script>
+    <script src="js/moves.js?v=29967739"></script>
+    <script src="js/captions.js?v=29967739"></script>
+    <script src="js/info.js?v=29967739"></script>
+    <script src="js/facelet-cube.js?v=29967739"></script>
+    <script src="js/pixel-cube.js?v=29967739"></script>
+    <script src="js/alg-tools.js?v=29967739"></script>
+    <script src="js/drill.js?v=29967739"></script>
+    <script src="js/case-diagram.js?v=29967739"></script>
+    <script src="js/alg-data.js?v=29967739"></script>
+    <script src="js/algs-ui.js?v=29967739"></script>
 </body>
 
 </html>

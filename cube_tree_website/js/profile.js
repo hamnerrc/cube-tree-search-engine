@@ -83,7 +83,19 @@ function createProfileStore(storage = defaultProfileStorage()) {
 
   // (main: [alg, ...] per case; a profile from before had one alg, as text)
   const mainsOf = m => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : [v]).filter(x => typeof x === 'string' && x)]).filter(x => x[1].length));
-  const algsOf = (p) => { const a = (p && p.algs) || {}; return { main: mainsOf(a.main), known: { ...a.known }, learning: { ...a.learning }, own: { ...a.own } }; };
+  const algsOf = (p) => { const a = (p && p.algs) || {}; return { main: mainsOf(a.main), known: { ...a.known }, learning: { ...a.learning }, perAlg: { ...a.perAlg }, own: { ...a.own } }; };
+  // Marks belong to algs, apart from which of them the solver uses; a case has the best mark of the algs they use for it. perAlg[case] is there once
+  // its algs differ: { alg: mark }. Without it the mark of the case is that of the algs in use.
+  const markOfCase = (a, c) => (a.learning[c] ? 'learning' : a.known[c] ? 'known' : '');
+  const bestMark = l => (l.includes('known') ? 'known' : l.includes('learning') ? 'learning' : '');
+  function markCase(a, c, mark) { delete a.known[c]; delete a.learning[c]; if (mark === 'known' || mark === 'learning') a[mark][c] = true; }
+  function spell(a, c, used) { const m = markOfCase(a, c); if (!a.perAlg[c] && m && used.length) a.perAlg[c] = Object.fromEntries(used.map(x => [x, m])); }
+  function markAlgs(a, c, algs, mark) {
+    const m = { ...a.perAlg[c] };
+    for (const x of algs) if (mark === 'known' || mark === 'learning') m[x] = mark; else delete m[x];
+    if (Object.keys(m).length) a.perAlg[c] = m; else delete a.perAlg[c];
+    return m;
+  }
   function editAlgs(id, f) {
     const s = load(), p = s.profiles[id];
     if (!p) return null;
@@ -95,15 +107,18 @@ function createProfileStore(storage = defaultProfileStorage()) {
 
   const scoped = (base, id) => `${base}:${id}`;
 
+  let now = { text: undefined, p: null };
   const store = {
     storage,
     load,
     list() {
       return Object.values(load().profiles).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     },
+    // (read many times while a page draws: parsed again only when it has changed. To read, not to write)
     active() {
-      const s = load();
-      return s.activeId ? s.profiles[s.activeId] : null;
+      const text = safeGet(PROFILE_STORE_KEY);
+      if (text !== now.text) { const s = load(); now = { text, p: s.activeId ? s.profiles[s.activeId] : null }; }
+      return now.p;
     },
     get(id) { return load().profiles[id] || null; },
     create(fields = {}) {
@@ -150,20 +165,33 @@ function createProfileStore(storage = defaultProfileStorage()) {
       save(s);
       return true;
     },
-    // main: the solver's algs of a case (one, or more for another angle or while undecided); known / learning: their marks; own: algs they added
+    // main: the solver's algs of a case (one, or more for another angle or while undecided); known / learning: the marks of the cases; perAlg: of their algs; own: algs they added
     algs(id) { return algsOf(load().profiles[id]); },
-    // on: the alg becomes one of theirs; off: it no longer is
+    // on: the alg becomes one of theirs; off: it no longer is. What they know stays as it is
     setMainAlg(id, caseId, alg, on = true) {
       return editAlgs(id, (a) => {
+        spell(a, caseId, a.main[caseId] || []);
         const l = (a.main[caseId] || []).filter(x => x !== alg);
-        if (on) { l.push(alg); if (!a.learning[caseId]) a.known[caseId] = true; }
+        if (on) l.push(alg);
         if (l.length) a.main[caseId] = l; else delete a.main[caseId];
+        if (l.length && a.perAlg[caseId]) markCase(a, caseId, bestMark(l.map(x => a.perAlg[caseId][x])));
       });
     },
-    // mark: 'known', 'learning' or '' (neither)
+    // mark: 'known', 'learning' or '' (neither), for the algs in use
     setMark(id, caseIds, mark) {
       return editAlgs(id, (a) => {
-        for (const c of [].concat(caseIds)) { delete a.known[c]; delete a.learning[c]; if (mark === 'known' || mark === 'learning') a[mark][c] = true; }
+        for (const c of [].concat(caseIds)) {
+          if (a.perAlg[c]) { if (a.main[c]) markAlgs(a, c, a.main[c], mark); else delete a.perAlg[c]; }
+          markCase(a, c, mark);
+        }
+      });
+    },
+    // for one alg; used: the algs the mark of the case stands for so far
+    setAlgMark(id, caseId, alg, mark, used = []) {
+      return editAlgs(id, (a) => {
+        spell(a, caseId, a.main[caseId] || used);
+        const m = markAlgs(a, caseId, [alg], mark);
+        markCase(a, caseId, bestMark((a.main[caseId] || Object.keys(m)).map(x => m[x])));
       });
     },
     setKnown(id, caseIds, on = true) { return store.setMark(id, caseIds, on ? 'known' : ''); },

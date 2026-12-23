@@ -126,6 +126,12 @@ const AlgTools = (() => {
   const WIDE = { r: ['L', 'x', 1], l: ['R', 'x', 3], u: ['D', 'y', 1], d: ['U', 'y', 3], f: ['B', 'z', 1], b: ['F', 'z', 3] };
   const SLICE = { M: ['R', 1, 'L', 3, 'x', 3], E: ['U', 1, 'D', 3, 'y', 3], S: ['F', 3, 'B', 1, 'z', 1] };
   const AXIS = { U: 0, D: 0, R: 1, L: 1, F: 2, B: 2 }, RANK = 'UDRLFB';
+  // where each face comes from when the cube is turned
+  const FACES = new Map();
+  function facesOf(r) {
+    if (!FACES.has(r)) { const c = act([...'URFDLB'].flatMap(x => Array(9).fill(x)), [r]); FACES.set(r, [0, 1, 2, 3, 4, 5].map(i => 'URFDLB'.indexOf(c[9 * i + 4]))); }
+    return FACES.get(r);
+  }
   function faceTurns(toks) {
     let at = [...'URFDLB'];                               // which face is now in each place
     const out = [], turn = (face, n) => {
@@ -134,7 +140,7 @@ const AlgTools = (() => {
       while (i > 0 && AXIS[out[i - 1][0]] === AXIS[f] && out[i - 1][0] !== f) i--;
       if (i > 0 && out[i - 1][0] === f) { out[i - 1][1] = (out[i - 1][1] + n) % 4; if (!out[i - 1][1]) out.splice(i - 1, 1); } else out.push([f, n % 4]);
     };
-    const rotate = (r, n) => { const c = act([...'URFDLB'].flatMap(x => Array(9).fill(x)), [NAME(r, n)]), old = at; at = [0, 1, 2, 3, 4, 5].map(i => old['URFDLB'.indexOf(c[9 * i + 4])]); };
+    const rotate = (r, n) => { const old = at; at = facesOf(NAME(r, n)).map(i => old[i]); };
     for (const t of toks) {
       const l = t[0], n = AMOUNT(t);
       if ('xyz'.includes(l)) rotate(l, n);
@@ -148,7 +154,13 @@ const AlgTools = (() => {
   }
   const Y = { U: 'U', D: 'D', F: 'R', R: 'B', B: 'L', L: 'F' };
   // equal for two algs that are the same turns: other grips, other holds, U turns before and after left out
+  const SAME = new Map();
   function sameTurnsKey(alg) {
+    let k = SAME.get(alg);
+    if (k === undefined) { k = turnsKey(alg); if (SAME.size > 30000) SAME.clear(); SAME.set(alg, k); }
+    return k;
+  }
+  function turnsKey(alg) {
     let t = faceTurns(clean(alg));
     while (t.length && t[0][0] === 'U') t = t.slice(1);
     while (t.length && t[t.length - 1][0] === 'U') t = t.slice(0, -1);

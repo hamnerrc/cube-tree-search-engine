@@ -37,13 +37,14 @@
     try { Object.assign(view, JSON.parse(localStorage.getItem(profileKey(VIEW_KEY)) || '{}')); } catch (e) { /* defaults */ }
     if (!AlgData.set(view.set)) view.set = 'oll';
     if (!view.sub || typeof view.sub !== 'object') view.sub = {};
-    if (!['all', 'learn', 'learning', 'known', 'better'].includes(view.show)) view.show = 'all';
-    if (view.look !== 'review') view.look = 'cases';
+    if (!['all', 'learn', 'learning', 'known', 'mine', 'better'].includes(view.show)) view.show = 'all';
+    if (!['review', 'table'].includes(view.look)) view.look = 'cases';
+    if (!['time', 'moves'].includes(view.order)) view.order = 'case';
   }
-  function saveView() { try { localStorage.setItem(profileKey(VIEW_KEY), JSON.stringify({ set: view.set, sub: view.sub, show: view.show, look: view.look })); } catch (e) { /* blocked */ } }
+  function saveView() { try { localStorage.setItem(profileKey(VIEW_KEY), JSON.stringify({ set: view.set, sub: view.sub, show: view.show, look: view.look, order: view.order })); } catch (e) { /* blocked */ } }
   function readMarks() {
     const p = profile();
-    const a = p ? cubeProfiles.algs(p.id) : { known: {}, learning: {}, main: {}, own: {} };
+    const a = p ? cubeProfiles.algs(p.id) : { known: {}, learning: {}, perAlg: {}, main: {}, own: {} };
     marks = { ...a, sets: (p && p.answers && p.answers.knownSets) || [] };
   }
   const MARKS = [['known', 'Known'], ['learning', 'Learning'], ['', 'Not known']];
@@ -52,11 +53,26 @@
   function setMark(set, ids, mark) {
     const p = profile();
     if (!p) return;
-    if (!mark && marks.sets.includes(set)) {
-      cubeProfiles.update(p.id, { answers: { knownSets: marks.sets.filter(s => s !== set) } });
-      cubeProfiles.setMark(p.id, NAMES[set].flat().map(c => c[0]).filter(c => !marks.learning[c]), 'known');
-    }
+    if (!mark) spellOut(set);
     cubeProfiles.setMark(p.id, ids, mark);
+    readMarks();
+  }
+  // a set known as a whole, from now on by its cases
+  function spellOut(set) {
+    const p = profile();
+    if (!marks.sets.includes(set)) return;
+    cubeProfiles.update(p.id, { answers: { knownSets: marks.sets.filter(s => s !== set) } });
+    cubeProfiles.setMark(p.id, NAMES[set].flat().map(c => c[0]).filter(c => !marks.learning[c]), 'known');
+    readMarks();
+  }
+  // the algs the mark of a case stands for: the solver's, else the best
+  const inUse = (id, c) => (mainsOf(id).length ? mainsOf(id) : ordered(id, c).slice(0, 1).map(a => a.alg));
+  const algMark = (set, id, c, alg) => (marks.perAlg[id] ? marks.perAlg[id][alg] || '' : inUse(id, c).includes(alg) ? markOf(set, id) : '');
+  function setAlgMark(set, id, c, alg, mark) {
+    const p = profile();
+    if (!p) return;
+    spellOut(set);
+    cubeProfiles.setAlgMark(p.id, id, alg, mark, inUse(id, c));
     readMarks();
   }
 
@@ -135,7 +151,7 @@
         b.dataset.set = s.id;
         b.title = CAPTIONS[`algs.subset.${s.id}`] || s.title;
         b.append(el('span', 'set-name', s.name), el('span', 'set-count'));
-        b.addEventListener('click', () => { $('alg-search').value = ''; if (s.id !== view.set) pushHash(s.id); if (sel) sel.linked = false; openSet(s.id); if (wide.matches) window.scrollTo(0, 0); });
+        b.addEventListener('click', () => { $('alg-search').value = ''; if (s.id !== view.set) pushHash(s.id); if (sel) sel.linked = false; leavePlace(); openSet(s.id); if (wide.matches) toPlace(); });
         // (its cases are on their way before the click)
         b.addEventListener('pointerenter', () => { loadNames(s.id).catch(() => null); const S = AlgData.set(s.id); if (S.whole) AlgData.subset(s.id, 0, hand()).catch(() => null); });
         list.appendChild(el('li')).appendChild(b);
@@ -161,6 +177,18 @@
     let n = 0;
     for (const sub of NAMES[set]) for (const c of sub) if (marks.known[c[0]]) n++;
     return n;
+  }
+  // each set is found again where it was left
+  const places = new Map();
+  let placeOf = null;
+  const placeKey = () => [view.set, currentSubs().length > 1 ? '' : currentSubs()[0], view.show, view.look, view.order].join('|');
+  function leavePlace() { if (wide.matches && !$('alg-search').value) places.set(placeKey(), window.scrollY); }
+  function toPlace() { placeOf = { key: placeKey(), y: places.get(placeKey()) || 0 }; if (!placeOf.y) { placeOf = null; window.scrollTo(0, 0); } }
+  // (once the cases down to there are drawn)
+  function atPlace(all) {
+    if (!placeOf || placeOf.key !== placeKey()) { placeOf = null; return; }
+    if (!all && document.documentElement.scrollHeight < placeOf.y + innerHeight) return;
+    window.scrollTo(0, placeOf.y); placeOf = null;
   }
   function openSet(set) {
     view.set = set;
@@ -231,9 +259,15 @@
   // where the solver's best placed pick ranks among them (1: the best), 0 without one
   const myRank = (id, c) => { const main = mainsOf(id); return main.length ? ranked(id, c).findIndex(g => g.some(a => main.includes(a.alg))) + 1 : 0; };
   // an alg becomes the solver's: instead of the one before, or (also) beside it; theirs already: not any more
-  function pickAlg(set, id, alg, also = false) {
+  function pickAlg(set, id, c, alg, also = false) {
     const p = profile(), main = mainsOf(id), had = main.includes(alg);
     if (!p) return;
+    if (main.length && !had) {
+      spellOut(set);
+      // (another way to hold the same turns is known as well as the first)
+      const key = AlgTools.sameTurnsKey(alg), like = algMark(set, id, c, alg) ? null : algsOf(id, c).find(a => algMark(set, id, c, a.alg) && AlgTools.sameTurnsKey(a.alg) === key);
+      if (like) setAlgMark(set, id, c, alg, algMark(set, id, c, like.alg));
+    }
     if (!also && !had) for (const m of main) cubeProfiles.setMainAlg(p.id, id, m, false);
     cubeProfiles.setMainAlg(p.id, id, alg, !had);
     readMarks();
@@ -269,23 +303,44 @@
     });
     if (groups.length > REVIEW) box.append(el('span', 'review-more', caption('algs.review.more', { n: groups.length })));
   }
-  const tileOf = t => (t.closest ? t.closest('.case-tile, .review-row') : null);
+  // ---- the table: every case with the alg to use for it
+  function tableRow(x) {
+    const { set, k, i, c } = x, [id, name] = NAMES[set][k][i], row = el('button', 'case-row'), pic = row.appendChild(el('canvas'));
+    row.type = 'button'; row.tabIndex = -1;
+    row.dataset.set = set; row.dataset.k = k; row.dataset.i = i;
+    pic.setAttribute('aria-hidden', 'true');
+    if (AlgData.set(set).view === 'cube') row.classList.add('slot');
+    picture(pic, set, c.state);
+    row.append(el('span', 'case-name', name + (NICKNAMES[id] ? ` · ${NICKNAMES[id]}` : '')), el('span', 'alg'), el('span', 'time'), el('span', 'stm'), el('span', 'marks'));
+    fillRow(row, x);
+    return row;
+  }
+  function fillRow(row, { set, k, i, c }) {
+    const id = NAMES[set][k][i][0], a = ordered(id, c)[0], mark = markOf(set, id), [, , alg, time, moves, signs] = row.children;
+    alg.innerHTML = a ? algHtml(a) : ''; time.textContent = a ? secs(set, a) : ''; moves.textContent = a ? a.stm : '';
+    paintMark(row, mark);
+    signs.innerHTML = `${c.proven ? `<i class="m-proven" title="${esc(caption('algs.proven.title'))}">◆</i>` : ''}${mainsOf(id).length ? '<i class="m-main" title="your alg">★</i>' : ''}${mark ? `<i class="m-${mark}" title="${mark}">${mark === 'known' ? '✓' : '●'}</i>` : ''}`;
+  }
+  // slowest or longest first: where there is most to gain
+  const ORDERS = { time: (id, c) => (ordered(id, c)[0] || { cs: -1 }).cs, moves: (id, c) => (ordered(id, c)[0] || { stm: -1 }).stm };
+  const tileOf = t => (t.closest ? t.closest('.case-tile, .review-row, .case-row') : null);
   const place = b => ({ set: b.dataset.set, k: +b.dataset.k, i: +b.dataset.i });
   function paintMark(b, mark) { b.classList.toggle('known', mark === 'known'); b.classList.toggle('in-progress', mark === 'learning'); }
   // a pick made in the list or with a number key, shown wherever the case is
   function choose({ set, k, i }, alg, also) {
     const id = NAMES[set][k][i][0], x = list[at(set, k, i)], c = x && x.c;
-    pickAlg(set, id, alg, also);
+    pickAlg(set, id, c || shown.c, alg, also);
     if (c && elOf(x) && x.el.classList.contains('review-row')) fillReview(x.el, x);
+    if (c && elOf(x) && x.el.classList.contains('case-row')) fillRow(x.el, x);
     if (shown && shown.id === id && shown.set === set) { shown.alg = alg; renderAlgs(); freshen(); } else renderMenu();
-    renderBetter();
+    renderShow();
   }
   let brush = 'known';
   function flip(b, mark) {
     const { set, k, i } = place(b), id = NAMES[set][k][i][0];
     if (markOf(set, id) === mark) return;
     setMark(set, [id], mark);
-    paintMark(b, mark);
+    if (b.classList.contains('case-row')) fillRow(b, list[at(set, k, i)]); else paintMark(b, mark);
     renderProgress();
     renderMenu();
   }
@@ -411,22 +466,24 @@
 
   // one set
   const message = (key) => { $('case-grid').innerHTML = `<p class="grid-empty">${esc(caption(key))}</p>`; };
+  // the subsets on screen: all of a set, or one of a big set's
   function currentSubs() {
-    const S = AlgData.set(view.set), sub = view.sub[S.id];
-    const k = S.subs.findIndex(x => x[0] === sub);
-    if (k >= 0) return [k];
-    return S.whole ? S.subs.map((_, i) => i) : [0];
+    const S = AlgData.set(view.set);
+    return S.whole ? S.subs.map((_, i) => i) : [Math.max(0, S.subs.findIndex(x => x[0] === view.sub[S.id]))];
   }
-  function renderChips() {
-    const S = AlgData.set(view.set), box = $('group-chips'), now = currentSubs();
+  // OLL's groups by the numbers of their cases, as on every sheet
+  const inOrder = (S, ks) => (S.id !== 'oll' ? ks : ks.map(k => [k, Math.min(...NAMES.oll[k].map(c => +c[1].match(/\d+/)[0]))]).sort((a, b) => a[1] - b[1]).map(x => x[0]));
+  // the groups: of a set that is all on screen to jump to, of a big set to show instead
+  function renderChips(ks) {
+    const S = AlgData.set(view.set), box = $('group-chips'), now = currentSubs()[0];
     box.innerHTML = '';
-    $('group-menu').hidden = S.subs.length < 2;
-    $('group-now').textContent = now.length > 1 ? caption('algs.group.now.all') : S.subs[now[0]][1];
-    if (S.subs.length < 2) return;
-    const add = (value, label, pic) => {
-      const b = el('button', 'slot-chip', label);
+    $('group-menu').hidden = ks.length < 2;
+    $('group-now').textContent = S.whole ? caption('algs.group.jump') : S.subs[now][1];
+    if (ks.length < 2) return;
+    for (const k of ks) {
+      const [file, label, , pic] = S.subs[k], b = el('button', 'slot-chip', label);
       b.type = 'button';
-      b.setAttribute('aria-pressed', String(value === '' ? now.length > 1 : now.length === 1 && S.subs[now[0]][0] === value));
+      if (!S.whole) b.setAttribute('aria-pressed', String(k === now));
       if (pic) {
         const canvas = el('canvas');
         canvas.setAttribute('aria-hidden', 'true');
@@ -434,23 +491,34 @@
         b.prepend(canvas);
         picture(canvas, S.id, pic);
       }
-      b.addEventListener('click', () => { view.sub[S.id] = value; saveView(); sel = null; renderSet(); });
+      b.addEventListener('click', () => { $('group-menu').open = false; if (S.whole) toGroup(k); else { view.sub[S.id] = file; saveView(); sel = null; renderSet(); } });
       box.appendChild(b);
-    };
-    if (S.whole) add('', caption('algs.group.all'));
-    for (const [file, label, , pic] of S.subs) add(file, label, pic);
+    }
   }
-  // how many of the picks on screen are not the best ranked: a filter of its own
+  function toGroup(k) {
+    const n = list.findIndex(x => x.k === k), x = list[n], mine = turn;
+    if (!x) return;
+    if (wide.matches) select(n, { open: true });
+    // (a big set may still be drawing)
+    const go = () => { if (mine !== turn) return; const b = elOf(x); if (b) b.closest('.grid-part').scrollIntoView({ block: 'start' }); else requestAnimationFrame(go); };
+    go();
+  }
+  // what the list may show of a set, each with how many cases it has; what has none is not offered
   let cases = [];
-  function renderBetter() {
-    const n = cases.filter(x => myRank(NAMES[x.set][x.k][x.i][0], x.c) > 1).length, b = document.querySelector('#grid-tools [data-show=better]');
-    b.textContent = caption('algs.better', { n });
-    if (view.show === 'better') $('show-now').textContent = b.textContent;
-    b.hidden = !n && view.show !== 'better';
+  const shows = (what, { set, k, i, c }) => { const id = NAMES[set][k][i][0]; return what === 'all' || (what === 'better' ? myRank(id, c) > 1 : what === 'mine' ? mainsOf(id).length > 0 : markOf(set, id) === (what === 'learn' ? '' : what)); };
+  function renderShow() {
+    document.querySelectorAll('#show-menu [data-show]').forEach((b) => {
+      const what = b.dataset.show, is = what === view.show, n = cases.filter(x => shows(what, x)).length;
+      b.textContent = `${caption(`algs.show.${what}`)}${what === 'all' ? '' : ` (${n})`}`;
+      b.setAttribute('aria-pressed', String(is));
+      b.hidden = !n && !is && what !== 'all';
+      if (is) $('show-now').textContent = b.textContent;
+    });
   }
   function renderProgress() {
     const S = AlgData.set(view.set), n = knownCount(S.id);
     $('progress').textContent = n ? `${caption('algs.progress', { known: n, total: S.n })} ·` : '';
+    renderShow();
   }
   async function renderDev() {
     const box = $('dev-note');
@@ -462,6 +530,41 @@
     } catch (e) { box.textContent = 'dev: no dev.json here (tools/export-site.js writes it)'; }
   }
   let turn = 0;
+  // the cases under their headings, as pictures, lines or with all their best algs
+  function draw(items, mine) {
+    const grid = $('case-grid');
+    grid.classList.toggle('review', view.look === 'review');
+    grid.classList.toggle('table', view.look === 'table');
+    grid.innerHTML = '';
+    let n0 = 0, head = '', part = null;
+    // a slice per frame, so that a big set never holds the page up
+    const add = () => {
+      if (mine !== turn) return;
+      const frag = document.createDocumentFragment();
+      for (const until = performance.now() + 7; n0 < items.length && (n0 % 12 || performance.now() < until); n0++) {
+        const x = items[n0];
+        if (!part || x.head !== head) {
+          const group = frag.appendChild(el('section', 'grid-part'));
+          if (x.head) group.appendChild(el('h3', 'grid-group', x.head));
+          part = group.appendChild(el('div', 'tiles')); head = x.head;
+        }
+        x.el = part.appendChild(view.look === 'review' ? reviewRow(x) : view.look === 'table' ? tableRow(x) : tile(x.set, x.k, x.i, x.c));
+        if (sel && x.k === sel.k && x.i === sel.i && sel.set === x.set) found = x.el;
+      }
+      grid.appendChild(frag);
+      // (the selected case of a big set comes later than the first ones)
+      if (found && n0 > 12) { paintSelected(); found.scrollIntoView({ block: 'nearest' }); }
+      found = null;
+      if (!$('alg-search').value) atPlace(n0 >= items.length);
+      if (n0 < items.length) requestAnimationFrame(add);
+    };
+    let found = null;
+    add();
+  }
+  function renderLook() {
+    document.querySelectorAll('#grid-tools [data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === view.look)));
+    $('learn-mode').hidden = view.look === 'review';
+  }
   async function renderSet() {
     const mine = ++turn, S = AlgData.set(view.set), h = hand();
     $('match-list').hidden = true;
@@ -473,61 +576,48 @@
     $('set-name').textContent = S.name;
     $('subset-note').textContent = '';
     renderMenu();
-    renderChips();
-    renderDev();
-    document.querySelectorAll('#grid-tools [data-show]').forEach(b => { const is = b.dataset.show === view.show; b.setAttribute('aria-pressed', String(is)); if (is) $('show-now').textContent = b.textContent; });
-    document.querySelectorAll('#grid-tools [data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === view.look)));
-    $('learn-mode').hidden = view.look === 'review';
     const ks = currentSubs();
+    if (S.whole) $('group-menu').hidden = true; else renderChips(S.subs.map((_, i) => i));
+    renderDev();
+    $('show-menu').hidden = false;
+    renderLook();
+    $('table-heads').hidden = view.look !== 'table';
+    document.querySelectorAll('#table-heads [data-order]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.order === view.order)));
     if (!ks.every(k => AlgData.loaded(S.id, k, h))) message('algs.loading');
     let lists;
     try { [lists] = await Promise.all([Promise.all(ks.map(k => AlgData.subset(S.id, k, h))), loadNames(S.id)]); } catch (e) { if (mine === turn) message('algs.loadFailed'); return; }
     if (mine !== turn) return;
-    renderProgress();
     const items = [];
     cases = [];
     let sum = 0, n = 0;
-    ks.forEach((k, x) => lists[x].forEach((c, i) => {
+    const order = inOrder(S, ks);
+    order.forEach(k => lists[ks.indexOf(k)].forEach((c, i) => {
       const best = Moves.any() ? ordered(NAMES[S.id][k][i][0], c)[0] : c.top;
       if (best) { sum += AlgData.seconds(S.id, best, h); n++; }
-      const mark = markOf(S.id, NAMES[S.id][k][i][0]);
       cases.push({ set: S.id, k, i, c });
-      if (view.show === 'all' || (view.show === 'better' ? myRank(NAMES[S.id][k][i][0], c) > 1 : mark === (view.show === 'learn' ? '' : view.show))) items.push({ set: S.id, k, i, c, head: [ks.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ') });
+      if (shows(view.show, { set: S.id, k, i, c })) items.push({ set: S.id, k, i, c, head: [ks.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ') });
     }));
     if (n) $('subset-note').textContent = caption('algs.step', { t: (sum / n * Pace.factor(hand())).toFixed(2) });
-    renderBetter();
-    grid.classList.toggle('review', view.look === 'review');
-    grid.innerHTML = '';
+    renderProgress();
+    // (sorted, the groups fall away)
+    const by = view.look === 'table' && ORDERS[view.order];
+    if (by) { const v = new Map(items.map(x => [x, by(NAMES[S.id][x.k][x.i][0], x.c)])); items.sort((a, b) => v.get(b) - v.get(a)); for (const x of items) x.head = ''; }
     list = items;
-    if (!items.length) { closePanel(); message(view.show === 'better' ? 'algs.better.none' : view.show === 'learn' ? 'algs.allKnown' : view.show === 'learning' ? 'algs.noneLearning' : 'algs.noneKnown'); return; }
-    let n0 = 0, head = '';
-    // a slice per frame, so that a big set never holds the page up
-    const add = () => {
-      if (mine !== turn) return;
-      const frag = document.createDocumentFragment();
-      for (const until = performance.now() + 7; n0 < items.length && (n0 % 12 || performance.now() < until); n0++) {
-        const x = items[n0];
-        if (x.head !== head) { frag.appendChild(el('h3', 'grid-group', x.head)); head = x.head; }
-        x.el = frag.appendChild(view.look === 'review' ? reviewRow(x) : tile(S.id, x.k, x.i, x.c));
-        if (sel && x.k === sel.k && x.i === sel.i && sel.set === S.id) found = x.el;
-      }
-      grid.appendChild(frag);
-      // (the selected case of a big set comes later than the first ones)
-      if (found && n0 > 12) { paintSelected(); found.scrollIntoView({ block: 'nearest' }); }
-      found = null;
-      if (n0 < items.length) requestAnimationFrame(add);
-    };
-    let found = null;
-    add();
+    if (S.whole) renderChips(by ? [] : order.filter(k => items.some(x => x.k === k)));
+    if (!items.length) { closePanel(); message(view.show === 'better' ? 'algs.better.none' : view.show === 'mine' ? 'algs.mine.none' : view.show === 'learn' ? 'algs.allKnown' : view.show === 'learning' ? 'algs.noneLearning' : 'algs.noneKnown'); return; }
+    draw(items, mine);
     keepSelected();
     performance.mark('algs-set-shown');
   }
 
   // search: by case name here, by moves in the worker
   let matches = [], active = -1, typedNow = null, worker = null, asked = 0;
-  function searchView() {
+  // (by name the tools stay: the cases found are shown as those of a set)
+  function searchView(names = false) {
     turn++;
-    $('grid-tools').hidden = true;
+    $('grid-tools').hidden = !names;
+    for (const id of ['group-menu', 'show-menu', 'table-heads']) $(id).hidden = true;
+    renderLook();
     for (const id of ['group-chips', 'progress', 'subset-note']) $(id).textContent = '';
     $('dev-note').hidden = true;
     $('set-name').textContent = caption('algs.searchTab');
@@ -550,22 +640,29 @@
   }
   async function renderNames(typed) {
     const mine = ++asked;
-    searchView();
+    searchView(true);
     await loadAllNames().catch(() => null);
     const index = await words();
     if (mine !== asked) return;
-    $('match-list').hidden = true;
-    const grid = $('case-grid');
-    grid.hidden = false;
-    grid.innerHTML = '';
-    const hits = [];
+    const hits = [], best = {};
     for (const x of index) {
       let exact = 0;
-      if (typed.every((w) => { if (x.w.includes(w)) { exact++; return true; } return x.w.some(y => y.startsWith(w)); })) hits.push({ x, exact });
+      if (typed.every((w) => { if (x.w.includes(w)) { exact++; return true; } return x.w.some(y => y.startsWith(w)); })) { hits.push({ x, exact }); best[x.set] = Math.max(best[x.set] || 0, exact); }
     }
-    hits.sort((a, b) => b.exact - a.exact || a.x.si - b.x.si || a.x.k - b.x.k || a.x.i - b.x.i);
-    list = hits.slice(0, 60).map(({ x }) => ({ set: x.set, k: x.k, i: x.i, el: grid.appendChild(tile(x.set, x.k, x.i, null, true)) }));
-    $('search-note').textContent = hits.length > 60 ? caption('algs.matches', { shown: 60, total: hits.length }) : '';
+    // a set that is named first, then the one on screen, then the sets that have it word for word
+    const here = x => (typed.includes(AlgData.set(x.set).name.toLowerCase()) ? 2 : 0) + (x.set === view.set ? 1 : 0);
+    hits.sort((a, b) => here(b.x) - here(a.x) || best[b.x.set] - best[a.x.set] || a.x.si - b.x.si || b.exact - a.exact || a.x.k - b.x.k || a.x.i - b.x.i);
+    const items = hits.slice(0, 60).map(({ x }) => ({ set: x.set, k: x.k, i: x.i, c: AlgData.loaded(x.set, x.k, hand()), head: AlgData.set(x.set).name }));
+    // (a picture can wait for its case, a line of algs cannot)
+    if (view.look !== 'cases') await Promise.all(items.map(async (x) => { x.c = x.c || (await AlgData.subset(x.set, x.k, hand()).catch(() => [])); if (Array.isArray(x.c)) x.c = x.c[x.i]; }));
+    else for (const x of items) if (x.c) x.c = x.c[x.i];
+    if (mine !== asked) return;
+    $('match-list').hidden = true;
+    $('case-grid').hidden = false;
+    resetPictures();
+    list = view.look === 'cases' ? items : items.filter(x => x.c);
+    draw(list, turn);
+    $('search-note').textContent = hits.length > 60 ? caption('algs.matches.cases', { shown: 60, total: hits.length }) : '';
     if (!hits.length) message('algs.empty');
     sel = null;
     if (list.length) select(0); else closePanel();
@@ -583,7 +680,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29967690');
+      worker = new Worker('js/alg-search-worker.js?v=29967739');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -700,7 +797,7 @@
     const two = Hand.get() === '2h';
     $('fingertricks-row').hidden = !two;
     $('grip-key').hidden = !two || !pref('fingertricks', false);
-    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29967690').then(() => { if (shown) renderAlgs(); }, () => {});
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29967739').then(() => { if (shown) renderAlgs(); }, () => {});
   }
   function bindTools() {
     const menus = [...document.querySelectorAll('#grid-tools .menu')], shut = (but = null) => { for (const m of menus) if (m !== but) m.open = false; };
@@ -710,7 +807,8 @@
       m.addEventListener('keydown', (e) => { if (e.key === 'Escape' && m.open) { e.stopPropagation(); m.open = false; m.firstChild.focus(); } });
     }
     document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); if (sel) sel.linked = false; renderSet(); }));
-    document.querySelectorAll('#grid-tools [data-look]').forEach(b => b.addEventListener('click', () => { view.look = b.dataset.look; saveView(); if (learnMode) $('learn-mode').click(); renderSet(); }));
+    document.querySelectorAll('#table-heads [data-order]').forEach(b => b.addEventListener('click', () => { view.order = b.dataset.order; saveView(); renderSet(); }));
+    document.querySelectorAll('#grid-tools [data-look]').forEach(b => b.addEventListener('click', () => { view.look = b.dataset.look; saveView(); if (learnMode) $('learn-mode').click(); updateSearch(); }));
     const learn = $('learn-mode');
     learn.textContent = caption('algs.learn.button');
     learn.addEventListener('click', () => {
@@ -760,8 +858,16 @@
     player.animated = Number(pref('animSpeed', 1)) > 0;
     return cube;
   }
+  // whether the solver knows the alg that is shown, apart from the star
+  function renderMark() {
+    const { set, id, c, ranks } = shown, alg = shown.alg || inUse(id, c)[0];
+    $('case-mark').replaceChildren();
+    if (alg && ranks) $('case-mark').append(el('span', 'mark-of', caption('algs.mark.of', { n: ranks.get(alg) || '' })), markButtons(() => algMark(set, id, c, alg), (m) => { setAlgMark(set, id, c, alg, m); shown.alg = alg; renderAlgs(); freshen(); }));
+  }
   function showAlg(a, play = false) {
+    const other = shown.alg !== a.alg;
     shown.alg = a.alg;
+    if (other) renderMark();
     caseCube();
     clearTimeout(holdTimer);
     player.pause();
@@ -785,11 +891,9 @@
     const mine = g => g.some(a => main.includes(a.alg));
     return main.length ? [...groups.filter(mine), ...groups.filter(g => !mine(g))] : groups;
   }
-  // where an alg ranks among a case's different ones
-  function rankOf(alg) {
-    const groups = byTurns(algsOf(shown.id, shown.c));
-    return { n: groups.findIndex(g => g.some(a => a.alg === alg)) + 1, total: groups.length };
-  }
+  // where each alg ranks among a case's different ones
+  const ranksOf = (id, c) => new Map(byTurns(algsOf(id, c)).flatMap((g, i) => g.map(a => [a.alg, i + 1])));
+  const rankOf = (alg) => { const r = ranksOf(shown.id, shown.c); return { n: r.get(alg) || 0, total: Math.max(0, ...r.values()) }; };
   // the chance of every different alg to be the fastest of the case: Map(alg -> 0..1), or null (one-handed)
   function chancesOf(id, c) {
     const groups = byTurns(algsOf(id, c)), p = Confidence.chances(groups.map(g => Math.min(...g.map(a => a.cs)) / 100), Hand.get()), of = new Map();
@@ -800,23 +904,33 @@
     return of;
   }
   const percent = p => (p < 0.01 ? '<1' : p > 0.99 ? '>99' : String(Math.round(100 * p)));
+  // the record of Train, read again when the page comes back into view
+  let trained = null;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) trained = null; });
   function renderAlgs() {
     const { set, id, c } = shown, list = $('alg-list'), main = mainsOf(id);
     list.innerHTML = '';
     document.querySelectorAll('.alg-heads [data-sort]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sort === sortBy())));
-    $('case-mark').replaceChildren(markButtons(() => markOf(set, id), (m) => { setMark(set, [id], m); freshen(); }));
+    // how it goes in Train, and the way there
+    trained = trained || Drill.store(localStorage, profileKey('cubetree.drill'));
+    const past = trained.stats(hand())[id];
+    $('case-mine').textContent = past && past.times.length ? caption('algs.trained', { t: Drill.middle(past.times).toFixed(2), ok: past.oks.filter(Boolean).length, n: past.oks.length }) : '';
+    $('case-train').textContent = caption('algs.train', { set: AlgData.set(set).name });
+    $('case-train').href = `train.html#set/${set}`;
     // (proven for the alg by itself: the order also counts how it fits into a solve)
     const proven = c.proven ? c.algs.reduce((x, y) => (y.cost < x.cost ? y : x)) : null;
-    const sure = chancesOf(id, c);
+    const sure = chancesOf(id, c), ranks = ranksOf(id, c);
     $('case-sure').textContent = sure && sure.n > 1 ? caption('algs.sure', { p: percent(sure.first), s: (Confidence.SIGMA[Hand.get()] * Pace.factor(hand())).toFixed(2) }) : '';
     $('case-sure').title = caption('algs.sure.title');
     const rows = grouped(id, c, sortBy()).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg || a.own || a === proven || main.includes(a.alg)); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
+    shown.ranks = ranks;
+    renderMark();
     for (const [a, more, open] of rows) {
       const li = el('li', `alg-move${main.includes(a.alg) ? ' main' : ''}${a === proven ? ' proven' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
       li.dataset.alg = a.alg;
       li.tabIndex = 0;
-      const from = sourceText(a);
-      li.innerHTML = `<span class="alg">${algHtml(a, 0, true)}${a === proven ? ` <span class="proven-mark" title="${esc(caption('algs.proven.alg'))}">◆</span>` : ''}${from ? ` <span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(from)}</span>` : ''}</span><span class="more"></span>`
+      const from = sourceText(a), mark = algMark(set, id, c, a.alg);
+      li.innerHTML = `<span class="alg">${algHtml(a, 0, true)}${a === proven ? ` <span class="proven-mark" title="${esc(caption('algs.proven.alg'))}">◆</span>` : ''}${from ? ` <span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(from)}</span>` : ''}</span><span class="more">${mark ? `<span class="alg-mark ${mark}">${esc(caption(`algs.mark.${mark}`))}</span> ` : ''}</span>`
         + `<span class="time"${sure ? ` title="${esc(caption('algs.sure.alg', { p: percent(sure.get(a.alg)) }))}"` : ''}>${secs(set, a)}</span><span class="stm">${a.stm}</span>`;
       if (more > 0) {
         const b = el('button', 'link-btn grips', caption(open ? 'algs.grips.less' : 'algs.grips.short', { n: more }));
@@ -829,7 +943,7 @@
       }
       const tools = el('span', 'alg-tools');
       const star = el('button', 'star', '');
-      star.dataset.n = more < 0 ? '' : rankOf(a.alg).n;
+      star.dataset.n = more < 0 ? '' : ranks.get(a.alg);
       star.type = 'button';
       star.title = caption(main.includes(a.alg) ? 'algs.main.clear' : main.length ? 'algs.main.swap' : 'algs.main.set');
       star.setAttribute('aria-label', star.title);
@@ -878,6 +992,7 @@
       b.classList.toggle('has-main', !!marks.main[shown.id]);
       b.querySelector('.case-time').textContent = timeOf(shown.set, shown.id, shown.c);
     } else if (b && b.classList.contains('review-row')) fillReview(b, x);
+    else if (b && b.classList.contains('case-row')) fillRow(b, x);
     if (!$('alg-search').value) renderProgress();
     renderMenu();
   }
@@ -996,7 +1111,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29967690');
+    await script('js/time-model.js?v=29967739');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), own = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -1105,7 +1220,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29967690');
+        await script('js/sheet.js?v=29967739');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -1156,7 +1271,7 @@
       for (let k = 0; k < NAMES[set].length; k++) {
         const i = NAMES[set][k].findIndex(([id]) => (set === m[1] ? id.split('/')[1] === want : id === `${m[1]}/${want}`));
         if (i < 0) continue;
-        if (!AlgData.set(set).whole || view.sub[set]) view.sub[set] = AlgData.set(set).subs[k][0];
+        if (!AlgData.set(set).whole) view.sub[set] = AlgData.set(set).subs[k][0];
         // (a filter may leave it out of the list: it is shown all the same)
         sel = last[set] = { set, k, i, linked: true };
         openSet(set);
@@ -1180,6 +1295,12 @@
     if (!sets.length || !Object.keys(marks.known).length) { renderMenu(); return; }
     loadNames(sets[0]).catch(() => null).then(() => idle(() => countAll(sets.slice(1))));
   }
+  // the sets of the solver's method are on their way before they are asked for
+  function ahead(sets = mySets()) {
+    if (!sets.length || (navigator.connection && navigator.connection.saveData)) return;
+    const S = AlgData.set(sets[0]);
+    Promise.all([loadNames(S.id), ...(S.whole ? S.subs.map((_, k) => AlgData.subset(S.id, k, hand())) : [AlgData.subset(S.id, 0, hand())])]).catch(() => null).then(() => idle(() => ahead(sets.slice(1))));
+  }
   async function start() {
     readMarks();
     drawChip();
@@ -1188,11 +1309,15 @@
     bindPanel();
     bindKeys();
     bindGrid();
+    // (the tools and the headings stay in view under the page's header, however many rows those take)
+    const tools = $('grid-tools'), header = document.querySelector('.header'), main = document.querySelector('.algs-main');
+    const sizes = new ResizeObserver(() => { main.style.setProperty('--top', `${header.offsetHeight}px`); main.style.setProperty('--tools-h', `${getComputedStyle(tools).position === 'sticky' ? tools.offsetHeight : 0}px`); });
+    sizes.observe(tools); sizes.observe(header);
     renderGhost();
     try { MAN = await AlgData.manifest(); } catch (e) { message('algs.loadFailed'); return; }
     loadView();
     if (!await openHash()) updateSearch();
-    idle(() => { CaseDiagram.warm(cssVar('--cube-line')); countAll(); });
+    idle(() => { CaseDiagram.warm(cssVar('--cube-line')); countAll(); ahead(); });
     window.addEventListener('hashchange', openHash);
     const again = () => {
       $('set-tabs').innerHTML = '';

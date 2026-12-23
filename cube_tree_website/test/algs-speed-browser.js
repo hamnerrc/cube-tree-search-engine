@@ -9,6 +9,11 @@ require('./browser-page')(async ({ ev, until, go, sleep }) => {
   const ids = ['oll', 'coll', 'zbll', '1lll', 'ols', 'zbls', 'cmll', 'eolr'];
   await line(ids, 'set, first time'); await line(ids, 'set, again');
   await set('oll'); await sleep(600);
+  // each set is found again where it was left (the browser may move it by a heading while the rest is drawn)
+  await set('zbll'); await sleep(900); await ev('window.scrollTo(0,1500)'); await sleep(200); const y = await ev('scrollY');
+  await set('oll'); await sleep(600); const top = await ev('scrollY'); await set('zbll'); await sleep(900); const back = await ev('scrollY');
+  if (y < 1000 || top !== 0 || Math.abs(back - y) > 40) throw new Error(`places: left at ${y}, the other at ${top}, back at ${back}`);
+  await set('oll'); await sleep(600);
   // the next case, by the arrow key: the time in the page's own code, and until the frame after it
   for (const id of ['oll', 'zbll']) {
     await set(id); await sleep(800);

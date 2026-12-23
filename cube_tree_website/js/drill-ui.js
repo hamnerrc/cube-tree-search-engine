@@ -21,7 +21,7 @@ const DrillPage = (() => {
   let clock = 0;
 
   // ---- what is drilled ---------------------------------------------------------------------------------------------------------------
-  const scope = () => log.pref('scope') || 'mine', only = () => (sets.length === 1 ? scope() : ['learning', 'every'].includes(scope()) ? scope() : 'mine');
+  const scope = () => log.pref('scope') || 'mine', only = () => (sets.length === 1 ? scope() : ['learning', 'picked', 'every'].includes(scope()) ? scope() : 'mine');
   // the alg the solver uses: their first own pick, else the best listed
   function algOf(marks, id, c) {
     const h = Hand.key(), main = (marks.main[id] || [])[0], own = main && (marks.own[id] || []).find(o => o.alg === main && o.cs[h] !== undefined);
@@ -33,7 +33,7 @@ const DrillPage = (() => {
       const S = AlgData.set(set), names = await AlgData.names(set), lists = [];
       for (let k = 0; k < S.subs.length; k++) lists.push(await AlgData.subset(set, k, h));
       const all = [], rec = AlgData.rec(set, h) * f;
-      names.forEach((sub, k) => sub.forEach(([id, name], i) => { const c = lists[k][i], alg = c.raw.length ? algOf(marks, id, c) : null; if (alg) all.push({ id, set, name, group: S.subs[k][0], c, alg, rec, turn: alg.cs / 100 * f, mark: marks.learning[id] ? 'learning' : marks.known[id] || known.includes(set) ? 'known' : '' }); }));
+      names.forEach((sub, k) => sub.forEach(([id, name], i) => { const c = lists[k][i], alg = c.raw.length ? algOf(marks, id, c) : null; if (alg) all.push({ id, picked: !!(marks.main[id] || []).length, set, name, group: S.subs[k][0], c, alg, rec, turn: alg.cs / 100 * f, mark: marks.learning[id] ? 'learning' : marks.known[id] || known.includes(set) ? 'known' : '' }); }));
       const any = all.some(x => x.mark), sum = all.reduce((n, x) => n + (x.chance = Drill.chance(x.c.state)), 0), part = Drill.share(set, sets);
       for (const x of all) { x.chance *= part / sum; x.should = x.rec + x.turn; x.asked = any; }
       out.push(...all);
@@ -45,6 +45,7 @@ const DrillPage = (() => {
     const s = only();
     if (s === 'every') return all;
     if (s === 'learning') return all.filter(x => x.mark === 'learning');
+    if (s === 'picked') return all.filter(x => x.picked);
     if (s.startsWith('sub:')) return all.filter(x => x.group === s.slice(4));
     return all.filter(x => x.mark || !x.asked);
   }
@@ -338,7 +339,7 @@ const DrillPage = (() => {
   }
   function scopes() {
     const s = $('drill-scope'), one = sets.length === 1 ? AlgData.set(sets[0]) : null;
-    s.replaceChildren(new Option(caption('drill.scope.mine'), 'mine'), new Option(caption('drill.scope.learning'), 'learning'), new Option(caption('drill.scope.every'), 'every'));
+    s.replaceChildren(new Option(caption('drill.scope.mine'), 'mine'), new Option(caption('drill.scope.learning'), 'learning'), new Option(caption('drill.scope.picked'), 'picked'), new Option(caption('drill.scope.every'), 'every'));
     if (one && one.subs.length > 1) { const g = document.createElement('optgroup'); g.label = one.name; for (const [file, label, n] of one.subs) g.append(new Option(`${label} (${n})`, `sub:${file}`)); s.append(g); }
     s.value = only();
     if (!s.value) { log.pref('scope', 'mine'); s.value = 'mine'; }
