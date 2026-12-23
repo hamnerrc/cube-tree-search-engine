@@ -75,6 +75,7 @@ const PC_COLOURS = {
   R: ['#ff6a5c', '#e8231c', '#a51510'],
   O: ['#ffb45c', '#ff8a00', '#c26400'],
   X: ['#7a7a76', '#5d5d5a', '#3f3f3d'], // a sticker that does not matter (alg-set case pictures)
+  _: ['#e2e2dc', '#d2d2cb', '#bcbcb5'], // left out of a comparison
 };
 // told apart with any kind of colour blindness: the closest two are twice as far apart as in the usual set (CIEDE2000 19 against 9)
 const PC_COLOURS_BLIND = {
@@ -85,6 +86,7 @@ const PC_COLOURS_BLIND = {
   R: ['#a55a5e', '#7a0c12', '#5a090d'],
   O: ['#e59452', '#d96200', '#a14900'],
   X: PC_COLOURS.X,
+  _: PC_COLOURS._,
 };
 // the plastic: [body colours, half the width of a sticker]
 const PC_PLASTIC = {

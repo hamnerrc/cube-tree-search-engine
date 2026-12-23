@@ -727,7 +727,17 @@ details summary { cursor: pointer; color: var(--link); }
     padding: 12px; background: var(--field); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
 .drill-cube { grid-row: 1; grid-column: 1; width: min(420px, 100%); height: min(380px, 48vh); }
-.drill-field:is([data-phase="do"], [data-phase="start"], [data-phase="scramble"]) .drill-cube { visibility: hidden; }
+.drill-field:is([data-phase="do"], [data-phase="start"], [data-phase="scramble"], [data-phase="pick"]) .drill-cube { visibility: hidden; }
+.drill-field[data-look="1"][data-phase="done"] .drill-cube { display: none; }
+.drill-field[data-phase="pick"] .drill-result { grid-row: 1; grid-column: 1; }
+.drill-four { display: grid; gap: 8px; width: min(520px, 100%); padding: 0 12px; }
+.drill-four .btn { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: baseline; align-content: center; gap: 10px; min-height: 52px; padding: 8px 12px; text-align: left; }
+.drill-four .alg { font-family: var(--notation); font-size: 16px; }
+.drill-four .n, .drill-four .name { font-size: 12px; color: var(--dim); }
+.drill-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
+.drill-pair canvas { width: 220px; height: 200px; }
+.drill-pair figcaption { display: grid; justify-items: center; gap: 2px; max-width: 260px; text-align: center; }
+.drill-pair .alg { font-family: var(--notation); font-size: 14px; }
 .drill-scramble { display: none; grid-row: 1; grid-column: 1; max-width: 620px; padding: 0 12px; font-family: var(--notation); font-size: 28px; line-height: 1.5; text-align: center; }
 .drill-field[data-phase="scramble"] .drill-scramble { display: block; }
 .drill-steps { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 2px 12px; }

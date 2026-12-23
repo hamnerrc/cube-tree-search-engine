@@ -47,6 +47,8 @@ assert.deepStrictEqual(Drill.chains(['oll', 'pll']), [['oll', 'pll']]); assert.d
   console.log(`on the cube: ${made} positions show their cases and are solved by their algs`);
 }
 
+// look-alikes: the closest cases, those mixed up before them
+{ const v = Drill.views('YYYYYYYYYGGGGGGGGG'.padEnd(54, 'R')); assert.ok(v.length > 4 && v.length <= 16); const l = [1, 2, 3, 4, 5, 6, 7, 8].map(n => ({ id: `d${n}`, n })), r = Drill.rivals([...l, { id: 'same', n: 0 }], { d8: 2 }, () => 0).map(x => x.id); assert.deepStrictEqual(r, ['d8', 'd1', 'd2']); }
 // the time to reach the button is taken off, the same for every case
 assert.strictEqual(Drill.reach([0.4]), 0.3); assert.ok(Math.abs(Drill.reach(Array.from({ length: 40 }, (_, i) => 0.3 + i / 100)) - 0.34) < 0.011); assert.strictEqual(Drill.reach(Array(20).fill(-0.2)), 0); assert.strictEqual(Drill.reach(Array(20).fill(5)), 0.7);
 // kept, per hand

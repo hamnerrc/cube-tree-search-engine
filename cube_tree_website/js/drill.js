@@ -61,6 +61,28 @@ const Drill = (() => {
     return null;
   }
 
+  // ---- look-alikes: what a solver sees of a case is the top, the front and the right side
+  const SEEN = [...Array(27).keys()], RING = 'GOBR';
+  const turned = (colours, side) => [...colours].map(c => (RING.includes(c) ? RING[(RING.indexOf(c) + side) % 4] : c)).join('');
+  // every way a case can lie: any turn of the last layer, any side in front
+  function views(colours) {
+    const out = new Set();
+    for (const u of AUF) { const f = u ? applyAlgorithm(colours, u) : colours; for (let s = 0; s < 4; s++) out.add(turned(f, s)); }
+    return [...out];
+  }
+  // how another case comes closest to this picture: { n: stickers in view that differ, view }
+  function nearest(face, others) {
+    let best = null;
+    for (const v of others) { let n = 0; for (const i of SEEN) if (v[i] !== face[i]) n++; if (!best || n < best.n) best = { n, view: v }; }
+    return best;
+  }
+  // three to tell it from: those it was mixed up with first, then of the closest. list: [{ id, n }], none that looks the same
+  function rivals(list, mixed = {}, rand = Math.random) {
+    const l = list.filter(x => x.n > 0).sort((a, b) => a.n - b.n), first = l.filter(x => mixed[x.id]).sort((a, b) => mixed[b.id] - mixed[a.id]).slice(0, 2), rest = l.filter(x => !first.includes(x)).slice(0, 5);
+    while (first.length < 3 && rest.length) first.push(rest.splice(Math.floor(rand() * rest.length), 1)[0]);
+    return first;
+  }
+
   const middle = l => { const s = l.slice().sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
   // seconds a case costs over what it should take (should: recognition + turning at the solver's pace)
   function loss(stat, should) {
@@ -105,12 +127,14 @@ const Drill = (() => {
   function store(storage, key) {
     let d = null;
     try { d = JSON.parse(storage.getItem(key) || 'null'); } catch (e) { d = null; }
-    d = { v: 1, reps: (d && d.reps) || [], stats: (d && d.stats) || { '2h': {}, oh: {} }, prefs: (d && d.prefs) || {} };
+    d = { v: 1, reps: (d && d.reps) || [], stats: { '2h': {}, oh: {}, look: {}, ...(d && d.stats) }, mixed: (d && d.mixed) || {}, prefs: (d && d.prefs) || {} };
     const save = () => { try { storage.setItem(key, JSON.stringify(d)); } catch (e) { /* full: kept until the page closes */ } };
     return {
       data: d,
       pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save(); return v; },
-      stats: hand => d.stats[hand.slice(0, 2)],
+      stats: hand => d.stats[hand === 'look' ? hand : hand.slice(0, 2)],
+      // the cases a case was taken for: { id: times }
+      mixed: id => d.mixed[id] || {},
       // of the tap after recognition and the one after turning
       reach(hand, how = 'screen') {
         const l = d.reps.filter(r => r[2] === hand.slice(0, 2) && r[3] === how && r[6]).slice(-60);
@@ -126,9 +150,23 @@ const Drill = (() => {
         d.stats[hand][r.id] = after(d.stats[hand][r.id], { ok: r.ok, time: r.time !== undefined ? r.time : Math.max(0, r.rec - off.rec) + Math.max(0, r.turn - off.turn), should: r.shouldRec + r.shouldTurn, now: r.now, count: d.prefs.count });
         save();
       },
+      // a case told by its picture; pick: the one it was taken for, when that was wrong. The two come back together
+      look({ now, id, hand, rec, should, pick }) {
+        const l = d.reps.filter(r => r[3] === 'look' && r[6]).map(r => r[8]).slice(-60), ok = !pick;
+        d.reps.push([now, id, hand.slice(0, 2), 'look', +rec.toFixed(2), 0, ok ? 1 : 0, pick || '', +(rec - should).toFixed(2), 0]);
+        if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX);
+        const count = d.prefs.count = (d.prefs.count || 0) + 1, s = d.stats.look;
+        s[id] = after(s[id], { ok, time: Math.max(0, rec - reach(l)), should, now, count });
+        if (pick) {
+          for (const [a, b] of [[id, pick], [pick, id]]) (d.mixed[a] = d.mixed[a] || {})[b] = (d.mixed[a][b] || 0) + 1;
+          s[pick] = { ...(s[pick] || { n: 0, level: 0, due: now, times: [], oks: [] }), back: count + BACK + 1 };
+        } else for (const b of Object.keys(d.mixed[id] || {})) if (--d.mixed[id][b] <= 0) delete d.mixed[id][b];
+        save();
+      },
+      lookReach: () => reach(d.reps.filter(r => r[3] === 'look' && r[6]).map(r => r[8]).slice(-60)),
       get count() { return d.prefs.count || 0; },
     };
   }
-  return { chance, share, chains, solve, loss, after, next, reach, store, middle, GAPS, BACK, NEAR };
+  return { chance, share, chains, solve, views, nearest, rivals, SEEN, loss, after, next, reach, store, middle, GAPS, BACK, NEAR };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Drill };
