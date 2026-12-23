@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>cubetree · Methods</title>
+    <link rel="stylesheet" href="styles.css?v=29966711">
+    <script src="js/profile.js?v=29966711"></script>
+</head>
+
+<body>
+    <header class="header">
+        <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
+        <nav class="tabs" aria-label="pages">
+            <a class="tab" href="solver.html">Solve</a>
+            <a class="tab" href="algs.html">Algs</a>
+            <a class="tab" href="methods.html" aria-current="page">Methods</a>
+        </nav>
+        <div class="userbar">
+            <span class="hand-switch seg"></span>
+            <button type="button" class="btn" id="info-btn">Help</button>
+            <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile">
+                <span class="initial" aria-hidden="true"></span><span id="profile-name"></span>
+            </a>
+        </div>
+    </header>
+
+    <main class="methods-main">
+        <section class="methods-list panel" aria-labelledby="methods-title">
+            <div class="panel-head"><h2 id="methods-title">Methods, fastest first</h2></div>
+            <p class="methods-intro" id="methods-intro"></p>
+            <div class="methods-tools">
+                <label>Algs to learn <select class="select" data-seg id="methods-cap" aria-label="algs to learn">
+                    <option value="0">Any number</option>
+                    <option value="600">Up to 600</option>
+                    <option value="130">Up to 130</option>
+                    <option value="50">Up to 50</option>
+                </select></label>
+                <label class="pace">Solver <select class="select pace-select" aria-label="whose speed"></select></label>
+            </div>
+            <p class="methods-intro" id="methods-hand" hidden></p>
+            <div id="methods-table" role="list"></div>
+        </section>
+        <section class="method-view panel" id="method-view" aria-live="polite" aria-label="method"></section>
+        <details class="method-report panel" id="method-report">
+            <summary>The full report</summary>
+            <div class="report" id="report-body"></div>
+        </details>
+    </main>
+
+    <script src="js/methods.js?v=29966711"></script>
+    <script src="js/hand.js?v=29966711"></script>
+    <script src="js/pace.js?v=29966711"></script>
+    <script src="js/captions.js?v=29966711"></script>
+    <script src="js/info.js?v=29966711"></script>
+    <script src="js/segmented.js?v=29966711"></script>
+    <script src="js/methods-ui.js?v=29966711"></script>
+</body>
+
+</html>

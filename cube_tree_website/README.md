@@ -213,9 +213,11 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   unless the community voted for them. An alg professionals execute (two
   or more reco.nz steps) or the community votes for (5+) is never awkward,
   whatever its moves: the u G perms, f OLL 51, B OLL 52, S algs.
-- **Main and known algs**: a solver can make any alg their **main** alg for
-  its case (★, on the algs page and in the suggestions); it is
-  then the only suggestion ("your alg for this case") and the ghost. They
+- **Own and known algs**: a solver can make one or more algs of a case
+  **theirs** (★, on the algs page and in the suggestions): a second one for
+  another angle, or while undecided. Those are then the suggestions ("your
+  algs for this case"), the quickest from where the cube arrives first, and
+  that one is the ghost. They
   mark the cases they **know** or are **learning** (one by one, by sweeping
   across the case grid in "mark what I know", or by answering which last layer
   they use);
@@ -235,7 +237,7 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   (default), time, moves or name, triggers in brackets if wished. A solver can
   **add their own alg**: it has to solve the case on the cube
   (`js/alg-tools.js`), then the time model ranks it among the others for each
-  hand (`js/time-model.js`, loaded when needed); made their main alg, it is
+  hand (`js/time-model.js`, loaded when needed); made theirs, it is
   suggested on the solving screen too. **Export** writes a spreadsheet with a
   tab per chosen set (`js/sheet.js`). Test: `test/algs-page-browser.js`.
   `algs.html?dev=1` turns on
@@ -243,6 +245,13 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   best alg we generated, from the git-ignored `data/algs/dev.json`. Users
   never see it. Speed budgets: `tools/perf-algs.js`, or
   `tools/perf-quiet.sh` to pause the searches while it measures.
+- **The Methods page** (`methods.html`, `js/methods-ui.js`): the 29 methods in the
+  order of the better supported time model, in groups that say in words how each
+  compares with CFOP; one opened (steps, algs to learn, moves, how sure, the gap
+  in seconds behind "In numbers") or two side by side; "Use this method" sets the
+  profile's. Data: `data/methods.json` and the report, both written by
+  `research/tools/export-ranking.js`. Two-handed only so far. Tests:
+  `test/methods.test.js`, `test/methods-browser.js`.
 - **Offline cache** (`sw.js`, registered by `js/hand.js` on https only): files with a
   `?v=` come from the cache, pages and the manifest from the network. A changed
   script or stylesheet therefore needs a new `?v=`. Test: `test/offline-browser.js`.

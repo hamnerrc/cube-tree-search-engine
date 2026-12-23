@@ -623,6 +623,53 @@ details summary { cursor: pointer; color: var(--link); }
     .slot-chip { white-space: nowrap; flex: 0 0 auto; }
 }
 
+/* methods */
+.methods-main { max-width: 1180px; margin: 0 auto; padding: 14px 14px 40px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; align-items: start; }
+.methods-intro { padding: 8px 12px 0; font-size: 13px; color: var(--dim); }
+.methods-tools { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.methods-tools label { display: inline-flex; align-items: center; gap: 6px; }
+.method-group { padding: 9px 12px 3px; font-size: 12px; font-weight: bold; color: var(--dim); }
+.method-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; width: 100%; padding: 5px 12px; border: 0; border-top: 1px solid var(--line-2); background: none; text-align: left; cursor: pointer; }
+.method-row:hover { background: var(--hover); }
+.method-row[aria-current="true"] { background: var(--on); }
+.method-row .n, .method-row .algs { color: var(--dim); font-variant-numeric: tabular-nums; }
+.method-row .algs { font-size: 12px; }
+.method-row b { font-weight: 600; }
+.method-row .variant, .method-view .variant { color: var(--dim); font-weight: normal; }
+.method-row .mine { margin-left: 6px; font-size: 12px; color: var(--warn); }
+.method-view { position: sticky; top: 56px; padding: 12px 14px 14px; display: grid; gap: 12px; }
+.method-view h2 { font-size: 17px; }
+.method-view h3 { font-size: 12px; color: var(--dim); margin-bottom: 3px; }
+.method-cols { display: grid; gap: 14px; }
+.method-cols.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.method-col { display: grid; gap: 10px; align-content: start; }
+.method-facts { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.method-facts b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.method-steps { list-style: none; display: grid; gap: 3px; }
+.method-steps li { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 8px; align-items: center; font-size: 13px; }
+.method-steps .bar { height: 9px; border-radius: 2px; background: var(--stage-solved); }
+.method-steps .alg .bar { background: var(--link); }
+.method-steps small { color: var(--link); }
+.method-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.method-actions label { display: inline-flex; align-items: center; gap: 6px; }
+.method-view details { font-size: 13px; }
+.method-view details p { margin-top: 5px; }
+.method-report { grid-column: 1 / -1; padding: 10px 14px; }
+.method-report summary { cursor: pointer; font-weight: bold; }
+.report { max-width: 860px; }
+.report h2 { font-size: 17px; margin: 22px 0 6px; }
+.report h3 { font-size: 14px; margin: 16px 0 4px; }
+.report p { margin: 7px 0; }
+.report ul, .report ol { margin: 5px 0 5px 20px; }
+.report-table { overflow-x: auto; margin: 9px 0; }
+.report table { border-collapse: collapse; font-size: 13px; }
+.report th, .report td { border: 1px solid var(--line); padding: 3px 7px; text-align: left; vertical-align: top; }
+.report th { background: var(--panel-2); }
+@media (max-width: 860px) {
+    .methods-main { grid-template-columns: minmax(0, 1fr); padding: 10px 10px 30px; }
+    .method-view { position: static; order: -1; }
+}
+
 /* phones and tablets */
 @media (max-width: 900px) {
     .solve-page { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 10px; }
