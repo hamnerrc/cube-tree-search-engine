@@ -926,6 +926,9 @@ async function searchCurrentNode(session, helper, onStatus, pseudoHelper, deadli
       job.limits = completeSeedLimits(seedList, p.topN, job.limits);
       p.seedViews = RESULT_VIEWS.map(view => seedList.filter(view.test).map(c => c.tpp).sort((a, b) => a - b).slice(0, p.topN));
       p.markSeeded();
+      // real results, scored like the rest: shown until the call's own list is there
+      p.seeded = seedList;
+      if (seedList.length) maybeEmitPartial();
       await Promise.all(plan.filter(q => q !== p && q.complete && q.category === p.category).map(q => q.seedReady));
       // nobody wants this search any more (a click while it waited)
       if (stop && stop.shouldStop && stop.shouldStop()) {
@@ -963,7 +966,7 @@ async function searchCurrentNode(session, helper, onStatus, pseudoHelper, deadli
     // the finished types' exact best N, as at the end (trimming a subset of
     // a type's calls never drops a row the whole type keeps)
     if (tail) trimToTypeBest(plan.filter(p => p.processed));
-    const list = rankCandidates(plan.filter(p => p.processed));
+    const list = rankCandidates(plan.filter(p => p.processed || p.seeded).map(p => (p.processed ? p : { candidates: p.seeded })));
     if (tail) list.onlyMultislotPending = true;
     partialCost = now() - t;
     lastPartial = now();
