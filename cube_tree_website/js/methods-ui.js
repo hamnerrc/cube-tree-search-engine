@@ -12,8 +12,10 @@ const MethodsPage = (() => {
   let D = null, open = 'CFOP', other = '';
   const profile = () => (typeof cubeProfiles !== 'undefined' && cubeProfiles ? cubeProfiles.active() : null);
   const mine = () => { const p = profile(); return (p && p.answers && p.answers.method && p.answers.method[Hand.get()]) || ''; };
-  const get = id => D.methods.find(m => m.id === id);
-  const place = m => (m.group === 'open' ? 0 : D.methods.filter(x => x.group !== 'open').indexOf(m) + 1);
+  // the ranking of the hand in use
+  const oneHand = () => typeof Hand !== 'undefined' && Hand.get() === 'oh', now = () => (oneHand() ? D.oh : D), clear = () => (oneHand() ? Infinity : CLEAR), likely = () => (oneHand() ? D.oh.off.limit : LIKELY);
+  const get = id => now().methods.find(m => m.id === id);
+  const place = m => (m.group === 'open' ? 0 : now().methods.filter(x => x.group !== 'open').indexOf(m) + 1);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const nameOf = (id) => { const m = methodById(id); return m.variant ? `${m.name} (${m.variant})` : m.name; };
   function title(id, tag) {
@@ -27,16 +29,17 @@ const MethodsPage = (() => {
   function verdict(a, b) {
     if (a.group === 'open' || b.group === 'open') return 'open';
     const d = [0, 1].map(i => a.gap[i] - b.gap[i]), by = Math.abs(d[1]) + 1e-9;
-    if (by >= CLEAR && d[0] * d[1] > 0) return d[1] < 0 ? 'faster' : 'slower';
-    if (by >= LIKELY) return d[1] < 0 ? 'likelyFaster' : 'likelySlower';
+    if (by >= clear() && d[0] * d[1] > 0) return d[1] < 0 ? 'faster' : 'slower';
+    if (by >= likely()) return d[1] < 0 ? 'likelyFaster' : 'likelySlower';
     return 'same';
   }
 
   function renderList() {
     const box = $('methods-table'), cap = +$('methods-cap').value, own = mine();
     box.innerHTML = '';
-    $('methods-hand').hidden = Hand.get() !== 'oh';
-    const list = D.methods.filter(m => !cap || m.cases <= cap);
+    $('methods-hand').hidden = !oneHand();
+    $('methods-intro').textContent = caption(oneHand() ? 'methods.intro.oh' : 'methods.intro');
+    const list = now().methods.filter(m => !cap || m.cases <= cap);
     for (const g of GROUPS) {
       const l = list.filter(m => m.group === g);
       if (!l.length) continue;
@@ -72,8 +75,8 @@ const MethodsPage = (() => {
       ol.append(li);
     }
     steps.append(el('h3', '', caption('methods.steps')), ol);
-    const sure = el('div'), split = m.group === 'same' && m.gap[0] <= -CLEAR;
-    sure.append(el('h3', '', caption('methods.sure')), el('p', '', caption(`methods.sure.${m.sure}`)));
+    const sure = el('div'), split = !oneHand() && m.group === 'same' && m.gap[0] <= -CLEAR;
+    sure.append(el('h3', '', caption('methods.sure')), el('p', '', caption(oneHand() && m.n ? 'methods.sure.oh' : `methods.sure.${m.sure}`, { n: m.n })));
     if (split) sure.append(el('p', '', caption('methods.sure.models')));
     const actions = el('div', 'method-actions'), using = mine() === m.id, sets = methodById(m.id).sets, p = profile();
     if (p) {
@@ -97,16 +100,16 @@ const MethodsPage = (() => {
     const row = el('div', 'method-actions'), label = el('label', '', `${caption('methods.compare')} `), sel = el('select', 'select');
     sel.id = 'method-other';
     sel.add(new Option('–', ''));
-    for (const x of D.methods) if (x.id !== open) sel.add(new Option(nameOf(x.id), x.id));
+    for (const x of now().methods) if (x.id !== open) sel.add(new Option(nameOf(x.id), x.id));
     sel.value = b ? other : '';
     sel.addEventListener('change', () => { other = sel.value; setHash(); renderView(); });
     label.append(sel);
     row.append(label);
     box.append(cols, row);
     if (m.id !== base.id && m.group !== 'open' && base.group !== 'open') {
-      const d = el('details'), f = Pace.factor('2h'), avg = Pace.FASTEST['2h'] * f;
-      const say = (i) => { const t = (m.gap[i] - base.gap[i]) * f * Pace.FASTEST['2h'] / D.solver; return Math.abs(t) < 0.05 ? caption('methods.equal.s') : caption(t < 0 ? 'methods.faster.s' : 'methods.slower.s', { t: Math.abs(t).toFixed(1) }); };
-      d.append(el('summary', '', caption('methods.numbers')), el('p', '', caption('methods.numbers.text', { other: nameOf(base.id), avg: avg.toFixed(1), a: say(1), b: say(0) })), el('p', '', caption('methods.numbers.level')));
+      const d = el('details'), h = Hand.get(), f = Pace.factor(h), avg = Pace.FASTEST[h] * f;
+      const say = (i) => { const t = (m.gap[i] - base.gap[i]) * f * Pace.FASTEST[h] / now().solver; return Math.abs(t) < 0.05 ? caption('methods.equal.s') : caption(t < 0 ? 'methods.faster.s' : 'methods.slower.s', { t: Math.abs(t).toFixed(1) }); };
+      d.append(el('summary', '', caption('methods.numbers')), el('p', '', caption(oneHand() ? 'methods.numbers.oh' : 'methods.numbers.text', { other: nameOf(base.id), avg: avg.toFixed(1), a: say(1), b: say(0) })), el('p', '', caption('methods.numbers.level')));
       d.open = renderView.open;
       d.addEventListener('toggle', () => { renderView.open = d.open; });
       box.append(d);
@@ -124,10 +127,9 @@ const MethodsPage = (() => {
   async function start() {
     const chip = $('profile-chip'), p = profile();
     if (p) { $('profile-name').textContent = p.name; chip.querySelector('.initial').textContent = p.name.slice(0, 1).toUpperCase(); } else chip.hidden = true;
-    $('methods-intro').textContent = caption('methods.intro');
-    $('methods-hand').textContent = caption('methods.oh');
     const read = async (f, how) => { const r = await fetch(f); if (!r.ok) throw new Error(f); return r[how](); };
     try { D = await read('data/methods.json', 'json'); } catch (e) { $('methods-table').textContent = caption('methods.loadFailed'); return; }
+    $('methods-hand').textContent = caption('methods.oh', { cfop: D.oh.off.cfop.toFixed(1), roux: D.oh.off.roux.toFixed(1), limit: D.oh.off.limit.toFixed(1) });
     fromHash();
     render();
     $('methods-cap').addEventListener('change', renderList);
@@ -142,6 +144,6 @@ const MethodsPage = (() => {
     });
   }
   if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start(); }
-  return { verdict };
+  return { verdict, use: (d) => { D = d; } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { MethodsPage };

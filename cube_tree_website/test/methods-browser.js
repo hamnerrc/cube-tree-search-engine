@@ -13,6 +13,10 @@ require('./browser-page')(async ({ ev, until, shot, go }) => {
   await ev("document.querySelector('.method-view .method-col .btn').click()"); assert.strictEqual(await ev("cubeProfiles.active().answers.method['2h']"), 'Roux'); assert.strictEqual(await ev("document.querySelector('.method-row .mine').closest('.method-row').dataset.method"), 'Roux');
   await ev("(()=>{const s=document.getElementById('methods-cap');s.value='50';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()"); const few = await rows(); assert.ok(few.length < 8 && few.every(id => all.includes(id)), few.join()); console.log('up to 50 algs:', few.join(', '));
   await ev("document.querySelector('#method-report summary').click()"); await until("document.querySelectorAll('#report-body h2').length > 4"); await ev("document.getElementById('method-report').scrollIntoView()"); await shot('methods-report');
+  await go('methods.html?oh'); await until("document.querySelectorAll('.method-row').length > 5"); await ev("document.querySelector('[data-hand=oh]').click()"); await until("!document.getElementById('methods-hand').hidden");
+  assert.match(await text('#methods-hand'), /too slow for CFOP/); assert.match(await text('#methods-intro'), /one-handed/); assert.ok(!/Faster than CFOP|Slower than CFOP/.test(await text('#methods-table').catch(() => '')));
+  await ev("document.querySelector('[data-method=\"Roux-EOLR\"]').click()"); assert.match(await text('.method-view .verdict'), /Too close to CFOP/); assert.match(await text('.method-view'), /54 one-handed solves/); await shot('methods-oh');
+  await ev("document.querySelector('[data-hand=\"2h\"]').click()"); await until("document.getElementById('methods-hand').hidden");
   await go('methods.html#LEOR'); await until("/^LEOR/.test((document.querySelector('.method-view h2')||{textContent:''}).textContent)");
   await go('algs.html?h'); await until("document.querySelectorAll('.case-tile').length > 20"); assert.ok(await ev("(()=>{document.getElementById('info-btn').click();return !!document.querySelector('.info-dialog[open]')})()"), 'help opens');
   console.log('methods page works');
