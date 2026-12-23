@@ -20,7 +20,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await go('solver.html');
   const picks = "document.querySelectorAll('#picks .pick').length > 0", val = "document.getElementById('solution-input').value", hint = "document.getElementById('step-hint').textContent";
   await until(picks, 90000); assert.ok(/four edges/.test(await ev(hint))); await shot('beginner-cross');
-  assert.strictEqual(await ev("getComputedStyle(document.querySelector('#picks .pick .cnt')).display"), 'none');
+  assert.strictEqual(await ev("getComputedStyle(document.querySelector('#picks .pick .cnt')).visibility"), 'hidden');
   const hints = new Set(), t = Date.now();
   for (let k = 0; k < 18; k++) {
     await until(`${picks} || /Solved|AUF/.test(document.getElementById('suggest-note').textContent)`, 90000);

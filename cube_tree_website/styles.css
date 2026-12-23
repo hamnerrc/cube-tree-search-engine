@@ -253,7 +253,8 @@ a.btn { color: var(--ink); }
 .suggest-note:empty { display: none; }
 .step-hint { padding: 0 2px 6px; color: var(--dim); }
 /* the simple page: the time of an alg, not its parts or its moves */
-[data-look="simple"] :is(.pick .cnt, .move-count, #copy-all-btn, .alg-move .time small, .alg-move .stm, .alg-list-head span:nth-child(4), .case-tools label) { display: none; }
+[data-look="simple"] .pick .cnt { visibility: hidden; }
+[data-look="simple"] :is(.move-count, #copy-all-btn, .alg-move .time small, .alg-move .stm, .alg-list-head span:nth-child(4), .case-tools label) { display: none; }
 [data-look="simple"] .all-sets { margin: 10px 12px; }
 .suggestions.thinking .suggest-note::after { content: " …"; }
 #suggest-title:empty { display: none; }
@@ -606,7 +607,7 @@ details summary { cursor: pointer; color: var(--link); }
 .alg-move.main .src { color: var(--warn); }
 
 @media (max-width: 860px) {
-    .algs-main { grid-template-columns: minmax(0, 1fr); padding: 10px 10px 30px; }
+    .algs-main { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 10px 10px 30px; }
     .set-menu { position: static; padding: 0; max-height: none; display: flex; overflow-x: auto; }
     .menu-head { display: none; }
     .set-list { display: flex; }
@@ -771,5 +772,7 @@ details summary { cursor: pointer; color: var(--link); }
     .q > * { grid-column: 1; }
     .drawer { margin: 8px; width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
     .cube-stage { height: 38vh; }
+    /* the next step has to be in view without scrolling */
+    .cube-panel .cube-stage { height: 28vh; min-height: 200px; }
     .solution-panel .editor { min-height: 148px; }
 }
