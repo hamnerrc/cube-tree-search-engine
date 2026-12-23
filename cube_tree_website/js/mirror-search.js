@@ -23,7 +23,6 @@ const MirrorSearch = (() => {
   function row(session, r) {
     const out = { ...r, color: swapColour(r.color), rotation: rotation(r.rotation), coreAlg: alg(r.coreAlg), targetNodeId: nodeOf(session, r.targetNodeId) };
     for (const k of ['corners', 'edges']) if (r[k]) out[k] = r[k].map(swapSlot);
-    if (r.lookaheadAlgs) out.lookaheadAlgs = r.lookaheadAlgs.map(alg);
     delete out.key;
     return out;
   }
@@ -54,7 +53,7 @@ const MirrorSearch = (() => {
   }
   async function search(session, helper, onStatus, pseudoHelper, options = {}) {
     const treeFor = options.treeFor, s = shadow(session, treeFor);
-    return list(session, await searchWithLookahead(s, helper, onStatus, pseudoHelper, { ...options, onUpdate: options.onUpdate ? l => options.onUpdate(list(session, l)) : undefined }));
+    return list(session, await searchStep(s, helper, onStatus, pseudoHelper, { ...options, onUpdate: options.onUpdate ? l => options.onUpdate(list(session, l)) : undefined }));
   }
   return { shadow, row, list, search, alg };
 })();

@@ -26,7 +26,7 @@ const fs = require('fs');
 const root = path.join(__dirname, '..');
 const jsRoot = path.join(root, 'js');
 for (const f of ['script.js', 'facelet-cube.js', 'facelet-flags.js', 'cross-optimization.js']) Object.assign(global, require(path.join(jsRoot, f)));
-const { SolveSession, searchWithLookahead, isUnorthodox } = require(path.join(jsRoot, 'solver-bridge.js'));
+const { SolveSession, searchStep, isUnorthodox } = require(path.join(jsRoot, 'solver-bridge.js'));
 const { createEnginePool } = require(path.join(root, 'tools', 'node-engine-pool.js'));
 
 const SCRAMBLE = "R2 U2 L D' R' F' B' R F' R F2 D2 R F2 D2 B2 D2 L F2 D2";
@@ -55,14 +55,14 @@ function physicallyExact(session, r) {
   const session = (t) => { const s = new SolveSession(SCRAMBLE, t, ['white'], base); s.maxSolutions = 100; return fastLimits(s); };
 
   // A later step: commit the best plain cross (3 pairs left, so multislots exist).
-  const rootList = await searchWithLookahead(session(withMulti), h, null, null, {});
+  const rootList = await searchStep(session(withMulti), h, null, null, {});
   const cross = rootList.find(r => r.type === 'Cross');
   const later = (t) => { const s = session(t); s.commit(cross); return s; };
 
   await test('multislot off == a tree without multislotting (step and depth-2 look-ahead)', async () => {
     for (const depth of [1, 2]) {
-      const off = await searchWithLookahead(later(withMulti), h, null, null, { depth, breadth: 3, multislot: false });
-      const old = await searchWithLookahead(later(noMulti), h, null, null, { depth, breadth: 3 });
+      const off = await searchStep(later(withMulti), h, null, null, { depth, breadth: 3, multislot: false });
+      const old = await searchStep(later(noMulti), h, null, null, { depth, breadth: 3 });
       assert.ok(off.length > 0);
       assert.ok(off.every(r => r.type === 'Single pair'));
       assert.strictEqual(ser(off), ser(old), `depth ${depth}`);
@@ -70,8 +70,8 @@ function physicallyExact(session, r) {
   });
 
   await test('multislot on == the multislotting tree, and it adds multislot results', async () => {
-    const on = await searchWithLookahead(later(withMulti), h, null, null, { multislot: true });
-    const plain = await searchWithLookahead(later(withMulti), h, null, null, {});
+    const on = await searchStep(later(withMulti), h, null, null, { multislot: true });
+    const plain = await searchStep(later(withMulti), h, null, null, {});
     assert.strictEqual(ser(on), ser(plain));
     assert.ok(on.some(r => r.type === 'Multislot'));
   });
@@ -79,10 +79,10 @@ function physicallyExact(session, r) {
   // The results page always searches multislots and hides them with a filter.
   await test('the multislot filter == multislot off (step and depth-2 look-ahead)', async () => {
     for (const depth of [1, 2]) {
-      const hidden = await searchWithLookahead(later(withMulti), h, null, null, { depth, breadth: 3, multislot: true, filter: r => !r.multislot });
-      const off = await searchWithLookahead(later(withMulti), h, null, null, { depth, breadth: 3, multislot: false });
+      const hidden = await searchStep(later(withMulti), h, null, null, { depth, breadth: 3, multislot: true, filter: r => !r.multislot });
+      const off = await searchStep(later(withMulti), h, null, null, { depth, breadth: 3, multislot: false });
       // what the page does: follow-ups searched without the hidden multislots
-      const fast = await searchWithLookahead(later(withMulti), h, null, null, { depth, breadth: 3, multislot: true, lookaheadMultislot: false, filter: r => !r.multislot });
+      const fast = await searchStep(later(withMulti), h, null, null, { depth, breadth: 3, multislot: true, lookaheadMultislot: false, filter: r => !r.multislot });
       assert.ok(hidden.hiddenCount > 0, 'some multislots hidden');
       assert.strictEqual(ser(hidden), ser(off), `depth ${depth}`);
       assert.strictEqual(ser(fast), ser(off), `depth ${depth}, follow-ups without multislots`);
@@ -91,7 +91,7 @@ function physicallyExact(session, r) {
 
   await test('R2/L2 in later steps: flagged unorthodox by displacement, results exact', async () => {
     const s = later(withMulti);
-    const res = await searchWithLookahead(s, h, null, null, {});
+    const res = await searchStep(s, h, null, null, {});
     const halfTurn = res.filter(r => /(^| )[RL]2/.test(r.coreAlg));
     assert.ok(halfTurn.length > 0, 'later steps still use R2/L2');
     assert.ok(res.every(r => !!r.unorthodox === isUnorthodox(r.coreAlg)), 'flag == isUnorthodox');
@@ -108,19 +108,19 @@ function physicallyExact(session, r) {
 
   await test('a cancelled look-ahead starts no follow-up searches', async () => {
     const before = h.stats.length;
-    await searchWithLookahead(session(withMulti), h, null, null, {});
+    await searchStep(session(withMulti), h, null, null, {});
     const stepOnly = h.stats.length - before;
     const mid = h.stats.length;
     // cancelled once the step's own list is ready (its first look-ahead update)
     let stepDone = false;
-    const res = await searchWithLookahead(session(withMulti), h, null, null, {
+    const res = await searchStep(session(withMulti), h, null, null, {
       depth: 3, breadth: 3, isCancelled: () => stepDone, onUpdate: (list) => { if (list.lookaheadPending !== undefined) stepDone = true; },
     });
     assert.strictEqual(h.stats.length - mid, stepOnly, 'only the step\'s own engine calls');
     assert.ok(res.length > 0);
     // cancelled from the start, nobody else asking: the step's search stops too
     const mid2 = h.stats.length;
-    const gone = await searchWithLookahead(session(withMulti), h, null, null, { depth: 3, breadth: 3, isCancelled: () => true });
+    const gone = await searchStep(session(withMulti), h, null, null, { depth: 3, breadth: 3, isCancelled: () => true });
     assert.ok(h.stats.length - mid2 <= stepOnly, 'no more than the step\'s own calls');
     assert.ok(gone.failedCalls > 0, 'it ends incomplete');
   });

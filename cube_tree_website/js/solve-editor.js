@@ -102,7 +102,7 @@ function stepLabel(isFirst, pairsBefore, pairsAfter, pseudo = false) {
 }
 
 function committableRow(candidate) {
-  const { lookaheadPending, lookaheadTpp, lookaheadAlgs, lookaheadTruncated, unorthodox, multislot, key, ...row } = candidate;
+  const { unorthodox, multislot, key, ...row } = candidate;
   return row;
 }
 

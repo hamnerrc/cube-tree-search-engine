@@ -47,10 +47,6 @@ function searcherPicks(results, ctx = {}, count = PICKS) {
     return true;
   };
   add(list[0]);
-  if (ctx.lookahead) {
-    const ahead = list.filter(r => Number.isFinite(r.lookaheadTpp)).sort((a, b) => a.lookaheadTpp - b.lookaheadTpp)[0];
-    if (ahead) add(ahead);
-  }
   for (const r of list) {
     if (picks.length >= count) break;
     if (!(r.multislot && !allowed('multislot'))) add(r);

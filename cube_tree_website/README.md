@@ -43,9 +43,9 @@ pair at once, a multislot two pairs at once).
   share, then forward -- in about half a second however far (one move: one
   turn), for typing, Tab, the caret, hovering a pick, the playback buttons
   and the critique. No fullscreen button.
-- **Look-ahead** has only a depth (off, 2, 3). Its breadth grows by itself:
-  the best three candidates first, then one more at a time for as long as
-  the step is on screen and no other search needs the engines.
+- **No look-ahead**: a step is never ranked by the actual steps after it, which
+  nobody can plan while solving. What counts is how its ending suits the
+  average next step.
 - **"More efficient"** ("n moves shorter", the
   critique's "longer") means **fewer moves per piece solved** (the cross's
   four edges, then a corner and an edge per pair), never a shorter step

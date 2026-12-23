@@ -12,7 +12,7 @@
  *  - no list has two rows with the same inspection rotation and alg;
  *  - unorthodox results are flagged at every later step (never at the
  *    first), and the results
- *    page's filter hides them at the step and in the look-ahead;
+ *    page's filter hides them at the step;
  *  - wide moves off: a step searched with them shows that list without its
  *    wide results and makes no engine call; a step first searched without
  *    them, switched on, keeps every result it had and adds wide ones.
@@ -91,7 +91,7 @@ async function solveAndCheck(label, session, h, ph) {
   let laterWide = 0;
   let checked = 0;
   for (let step = 0; !session.isComplete && step < 6; step++) {
-    const results = await B.searchWithLookahead(session, h, null, ph, { depth: 1 });
+    const results = await B.searchStep(session, h, null, ph, { depth: 1 });
     assert.ok(results.length, `${label} step ${step}: no results`);
     assert.strictEqual(exactDupes(results), 0, `${label} step ${step}: duplicate rows`);
     for (const r of results) assert.strictEqual(!!r.unorthodox, !session.isAtRoot && B.isUnorthodox(r.coreAlg), r.coreAlg);
@@ -133,42 +133,39 @@ async function solveAndCheck(label, session, h, ph) {
   }
   console.log(`  best u/d/f/b later step at rank ${best} (the first page is ${PAGE})`);
 
-  await test('hide unorthodox: the filter hides them at the step and in the look-ahead', async () => {
+  await test('hide unorthodox: the filter hides them at the step', async () => {
     const s = newSession(SCRAMBLES[1]);
-    s.commit((await B.searchWithLookahead(s, pool, null, null, { depth: 1 }))[0]);
-    const all = await B.searchWithLookahead(s, pool, null, null, { depth: 1 });
+    s.commit((await B.searchStep(s, pool, null, null, { depth: 1 }))[0]);
+    const all = await B.searchStep(s, pool, null, null, { depth: 1 });
     assert.ok(all.some(r => r.unorthodox), 'no unorthodox result to hide');
-    const filtered = await B.searchWithLookahead(s, pool, null, null, { depth: 3, breadth: 3, filter: r => !r.unorthodox });
+    const filtered = await B.searchStep(s, pool, null, null, { filter: r => !r.unorthodox });
     assert.ok(!filtered.some(r => r.unorthodox));
     assert.strictEqual(filtered.hiddenCount, all.filter(r => r.unorthodox).length, 'hiddenCount');
-    for (const r of filtered.slice(0, 3)) {
-      for (const a of r.lookaheadAlgs || []) assert.ok(!B.isUnorthodox(a), `look-ahead follow-up ${a} is unorthodox`);
-    }
   });
 
   await test('wide moves off on a searched step: the same list without wide results, no engine call', async () => {
     const s = newSession(SCRAMBLES[0]);
-    s.commit((await B.searchWithLookahead(s, pool, null, null, { depth: 1 }))[0]);
-    const on = await B.searchWithLookahead(s, pool, null, null, { depth: 1 });
+    s.commit((await B.searchStep(s, pool, null, null, { depth: 1 }))[0]);
+    const on = await B.searchStep(s, pool, null, null, { depth: 1 });
     assert.ok(on.some(r => B.isWideAlg(r.coreAlg)));
     const c = counting(pool);
-    const off = await B.searchWithLookahead(s, c.helper, null, null, { depth: 1, wideMoves: false });
+    const off = await B.searchStep(s, c.helper, null, null, { depth: 1, wideMoves: false });
     assert.strictEqual(c.calls, 0, 'engine calls');
     assert.deepStrictEqual(off.map(r => r.coreAlg), on.filter(r => !B.isWideAlg(r.coreAlg)).map(r => r.coreAlg));
-    const again = await B.searchWithLookahead(s, c.helper, null, null, { depth: 1, wideMoves: true });
+    const again = await B.searchStep(s, c.helper, null, null, { depth: 1, wideMoves: true });
     assert.strictEqual(c.calls, 0, 'switched back on: nothing searched again');
     assert.strictEqual(again.length, on.length);
   });
 
   await test('wide moves switched on after a search without them: every result kept, wide ones added', async () => {
     const s = newSession(SCRAMBLES[0]);
-    const offRoot = await B.searchWithLookahead(s, pool, null, null, { depth: 1, wideMoves: false });
+    const offRoot = await B.searchStep(s, pool, null, null, { depth: 1, wideMoves: false });
     assert.ok(offRoot.length && !offRoot.some(r => B.isWideAlg(r.coreAlg)), 'root without wide moves');
     s.commit(offRoot[0]);
-    const off = await B.searchWithLookahead(s, pool, null, null, { depth: 1, wideMoves: false });
+    const off = await B.searchStep(s, pool, null, null, { depth: 1, wideMoves: false });
     assert.ok(!off.some(r => B.isWideAlg(r.coreAlg)));
     const partials = [];
-    const on = await B.searchWithLookahead(s, pool, null, null, { depth: 1, wideMoves: true, onUpdate: l => partials.push(l) });
+    const on = await B.searchStep(s, pool, null, null, { depth: 1, wideMoves: true, onUpdate: l => partials.push(l) });
     const onKeys = new Set(on.map(r => `${r.rotation}|${r.coreAlg}`));
     assert.ok(off.every(r => onKeys.has(`${r.rotation}|${r.coreAlg}`)), 'a result of the search without wide moves is missing');
     assert.ok(on.some(r => UDFB.test(r.coreAlg)), 'no u/d/f/b result added');

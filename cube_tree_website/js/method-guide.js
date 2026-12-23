@@ -87,7 +87,7 @@ class MethodGuide {
     const flow = data.flows.find(f => f.id === method);
     if (!flow) throw new Error(`no steps for ${method}`);
     const steps = new Map([...data.steps, ...data.later].map(s => [s.id, s]));
-    Object.assign(this, { method, algs, search, holds, hand, prefs, onUpdate });
+    Object.assign(this, { method, algs, search, holds, hand, prefs, onUpdate, flow: (data.flow || {})[(hand || '2h').slice(0, 2)] || {} });
     const node = n => ({ ...n, ...MethodGuide.goals(steps.get(n.step)) });
     const from = after ? flow.steps.findIndex(n => n.step === after) + 1 : 0, common = flow.steps.slice(from).map(node);
     this.paths = (flow.paths || [[]]).map(p => [...common, ...p.map(node)]);
@@ -225,14 +225,26 @@ class MethodGuide {
   }
   // where a search starts after another step: its goal is met in these views of the cube
   static after(views) { return { holds: [''], views: [...new Map(views.map(([r, m]) => [r, [r, /^x/.test(m) ? m.split(' ')[0] : '']])).values()] }; }
+  // what the way a solution leaves the cube in the hands costs the average next step, in seconds (never the actual next step:
+  // nobody plans that while solving). after: the cube as the solution leaves it; 0 where it is not known
+  flowCost(node, next, after) {
+    const t = next && this.flow[`${node.step}>${next.step}`];
+    if (!t) return 0;
+    const other = (this.hand || '').length > 2, back = node.goals.flatMap(g => StepGoals.met(g, after)).map(([r]) => t.hold[other ? StepGoals.rotation(AlgTools.mirrorAlg(r)) : r]).filter(x => x !== undefined);
+    return back.length ? Math.min(...back) : 0;
+  }
   // a searched step: what has been found so far; the search starts when it is first asked for
   searchRows(node, path, k, f, moves) {
     const key = `${node.step}|${f}`, have = this.found.get(key);
     if (have) return have;
     const entry = { rows: [], done: false }, views = this.views(path, k, f), first = !views;
     this.remember(key, entry);
-    const rows = list => list.map(x => ({ step: node.step, label: node.name, hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, score: x.cost, searched: true }));
-    const start = () => this.search({ step: node.step, scramble: moves, topN: 20, margin: 1, ...(node.leap ? { nodeCap: 4e6 } : {}), ...(first ? { holds: this.holds(node.step) } : MethodGuide.after(views)) }, (l) => { entry.rows = rows(l); this.onUpdate(); }).then((r) => {
+    // (the best by the step and what follows may be further down by the step alone: more are asked for than are shown)
+    const next = path[k + 2], flows = !!next && !!this.flow[`${node.step}>${next.step}`], costs = new Map();
+    const flowOf = (x) => { const a = `${x.hold} ${x.moves}`.trim(); if (!costs.has(a)) costs.set(a, flows ? this.flowCost(node, next, applyAlgorithm(f, a)) : 0); return costs.get(a); };
+    const rows = list => list.map(x => ({ step: node.step, label: node.name, hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, flow: flowOf(x), score: x.cost, searched: true }))
+      .sort((a, b) => a.seconds + a.flow - b.seconds - b.flow).slice(0, 20);
+    const start = () => this.search({ step: node.step, scramble: moves, topN: flows ? 200 : 20, margin: 1, ...(node.leap ? { nodeCap: 4e6 } : {}), ...(first ? { holds: this.holds(node.step) } : MethodGuide.after(views)) }, (l) => { entry.rows = rows(l); this.onUpdate(); }).then((r) => {
       if (!r) { this.found.delete(key); return; }      // (the search of another cube took its place)
       entry.rows = rows(r.list); entry.done = true;
       this.onUpdate();
@@ -266,7 +278,7 @@ class MethodGuide {
       }
       if (rows.length) groups.set(node.step, { rows, rest });
     });
-    const order = [...groups.values()].sort((a, b) => a.rows[0].seconds + a.rest - b.rows[0].seconds - b.rest);
+    const order = [...groups.values()].sort((a, b) => a.rows[0].seconds + (a.rows[0].flow || 0) + a.rest - b.rows[0].seconds - (b.rows[0].flow || 0) - b.rest);
     return { rows: order.flatMap(g => g.rows), busy, failed };
   }
 }

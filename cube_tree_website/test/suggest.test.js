@@ -44,12 +44,6 @@ test('no multislot pick above the level unless chosen; the best of the list alwa
   assert.strictEqual(searcherPicks(list, { answers: { speed: 9, goals: ['multislot'] } }).length, 3);
 });
 
-test('look-ahead: its best is among the picks', () => {
-  const list = ["R U R'", "F U F'", "L' U L", "R' F R", "B U B'"].map((a, i) => row(a, 1 + i / 100, { lookaheadTpp: [3, 2.9, 2.8, 2.9, 2.5][i] }));
-  assert.ok(algs(searcherPicks(list, { answers: { speed: 7 }, lookahead: true })).includes("B U B'"));
-  assert.ok(!algs(searcherPicks(list, { answers: { speed: 7 } })).includes("B U B'"));
-});
-
 test('empty and non-finite lists give no picks', () => {
   assert.deepStrictEqual(searcherPicks([], {}), []);
   assert.deepStrictEqual(searcherPicks([row('R', Infinity)], {}), []);

@@ -450,7 +450,6 @@ function pseudoCallFor(pseudoHelper, edges, corners, scramble, rotation, maxLeng
 }
 
 const SEARCH_ENGINE_SHARE = 0.75;
-const LOOKAHEAD_FIRST_SHARE = 0.5;
 const POST_SHARE = 0.7;
 const RANK_END_SHARE = 0.85;
 const RANK_MS_PER_CANDIDATE = 0.007;
@@ -737,10 +736,8 @@ async function searchCurrentNode(session, helper, onStatus, pseudoHelper, deadli
     }
   }
 
-  const rank = session.lookaheadRank || null;
-  const ranked = (h) => (rank && h && typeof h.withRank === 'function' ? h.withRank(rank) : h);
-  const engine = ranked(serialEngine(helper));
-  const pseudoEngine = ranked(serialEngine(pseudoHelper));
+  const engine = serialEngine(helper);
+  const pseudoEngine = serialEngine(pseudoHelper);
   const startOrder = deadline
     ? plan.slice().sort((a, b) => callCostRank(a, session.proMoves) - callCostRank(b, session.proMoves))
     : (isRoot ? plan : plan.slice().sort((a, b) => (a.pairCount > 1) - (b.pairCount > 1)));
@@ -921,7 +918,7 @@ async function searchCurrentNode(session, helper, onStatus, pseudoHelper, deadli
     const refresh = p.complete ? (j => ({ ...j, limits: typeLimits(p).map((l, v) => Math.min(l, j.limits ? j.limits[v] : Infinity)) })) : null;
     if (postStop) { job.stopAt = postStop; job.listedBefore = listedNow(); job.rankMsPerCandidate = RANK_MS_PER_CANDIDATE; }
     if (p.complete && session.postProcessor && cores.length > COMPLETE_CHUNK) {
-      const seedList = await session.postProcessor(ctx, { ...job, seedOnly: true, corpus: null }, cores, rank, refresh);
+      const seedList = await session.postProcessor(ctx, { ...job, seedOnly: true, corpus: null }, cores, null, refresh);
       job.limits = completeSeedLimits(seedList, p.topN, job.limits);
       p.seedViews = RESULT_VIEWS.map(view => seedList.filter(view.test).map(c => c.tpp).sort((a, b) => a - b).slice(0, p.topN));
       p.markSeeded();
@@ -936,11 +933,11 @@ async function searchCurrentNode(session, helper, onStatus, pseudoHelper, deadli
         return;
       }
       const chunks = completeChunks(cores, session.postProcessor.workers);
-      const parts = await Promise.all(chunks.map((c, k) => session.postProcessor(ctx, k ? { ...job, corpus: null } : job, c, rank, refresh, liveHooks(p))));
+      const parts = await Promise.all(chunks.map((c, k) => session.postProcessor(ctx, k ? { ...job, corpus: null } : job, c, null, refresh, liveHooks(p))));
       p.candidates = [].concat(...parts);
     } else {
       p.candidates = session.postProcessor
-        ? await session.postProcessor(ctx, job, cores, rank, refresh, p.complete ? liveHooks(p) : null)
+        ? await session.postProcessor(ctx, job, cores, null, refresh, p.complete ? liveHooks(p) : null)
         : await postProcessCall(ctx, job, cores, yieldState);
     }
     listed += p.candidates.length;
@@ -1564,7 +1561,7 @@ function dedupeSolutions(list) {
     return true;
   });
   if (out.length === list.length) return list;
-  for (const k of ['truncatedCalls', 'failedCalls', 'lookaheadTruncated', 'lookaheadPending', 'hiddenCount']) if (list[k]) out[k] = list[k];
+  for (const k of ['truncatedCalls', 'failedCalls', 'hiddenCount']) if (list[k]) out[k] = list[k];
   return out;
 }
 
@@ -1576,13 +1573,6 @@ function mergeRanked(a, b) {
   return merged;
 }
 
-// Depths 4 and 5 were removed: no use for finding a human solution.
-const LOOKAHEAD_MAX_DEPTH = 3;
-// the look-ahead starts with this many candidates and grows from there
-const DEFAULT_LOOKAHEAD_BREADTH = 3;
-// Below the first look-ahead level only the best few continuations of each
-// node are followed, or depth 3 would need breadth^2 searches.
-const LOOKAHEAD_INNER_BREADTH = 2;
 const SEARCH_MEMO_LIMIT = 200;
 const SEARCH_MEMO_CANDIDATES = 1000000;
 function trimSearchMemo(memo) {
@@ -1671,12 +1661,6 @@ function memoSearch(session, helper, onStatus, pseudoHelper, deadline, onPartial
   return promise;
 }
 
-function lookaheadFork(session, candidate, i) {
-  const s = session.fork(candidate);
-  s.lookaheadRank = [...(session.lookaheadRank || []), i];
-  return s;
-}
-
 function filterResults(results, filter, countHidden = false) {
   if (!filter) return results;
   const out = results.filter(filter);
@@ -1685,126 +1669,15 @@ function filterResults(results, filter, countHidden = false) {
   return out;
 }
 
-async function bestContinuation(session, levels, helper, onStatus, pseudoHelper, deadline, filter = null, isCancelled = null) {
-  if (session.isComplete) return null;
-  if (isCancelled && isCancelled()) return { tpp: Infinity, algs: [], cancelled: true };
-  const results = filterResults(await memoSearch(session, helper, onStatus, pseudoHelper, deadline, undefined, isCancelled || ALWAYS_WANTED), filter);
-  const cut = !!results.truncatedCalls;
-  if (!results.length) return { tpp: Infinity, algs: [], truncated: cut };
-  if (levels <= 1) return { tpp: results[0].tpp, algs: [results[0].coreAlg], truncated: cut };
-  // Explored in parallel (an engine pool runs their searches side by side),
-  // compared in rank order so ties resolve exactly as a sequential loop would.
-  const top = results.slice(0, LOOKAHEAD_INNER_BREADTH);
-  const subs = await Promise.all(top.map((c, i) => bestContinuation(lookaheadFork(session, c, i), levels - 1, helper, onStatus, pseudoHelper, deadline, filter, isCancelled)));
-  let best = null;
-  top.forEach((c, i) => {
-    const sub = subs[i];
-    const tpp = sub ? sub.tpp : c.tpp; // null: c completes Cross+F2L
-    if (!best || tpp < best.tpp) best = { tpp, algs: [c.coreAlg, ...(sub ? sub.algs : [])] };
-  });
-  best.truncated = cut || subs.some(sub => sub && sub.truncated);
-  return best;
-}
-
-async function searchWithLookahead(session, helper, onStatus, pseudoHelper, options = {}) {
-  // Results-page search options (multislot, wideMoves, planning) for this
-  // step and its look-ahead; unset ones keep the session's.
+/** The results of the current step. options: multislot, wideMoves, planning (unset ones keep the session's), filter, onUpdate, isCancelled. */
+async function searchStep(session, helper, onStatus, pseudoHelper, options = {}) {
   if (options.multislot !== undefined || options.wideMoves !== undefined || options.planning !== undefined) {
     session = session.withSettings({ multislot: options.multislot, wideMoves: options.wideMoves, planning: options.planning });
   }
-  const depth = Math.max(1, Math.min(LOOKAHEAD_MAX_DEPTH, options.depth || 1));
-  const breadth = Math.max(1, options.breadth || DEFAULT_LOOKAHEAD_BREADTH);
   const filter = options.filter || null;
-  const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : null;
-  // One time budget for the whole step: its own search first, then the
-  // follow-up searches until the end of the engine share.
-  const start = Date.now();
-  const firstDeadline = budgetDeadline(session, depth > 1 ? LOOKAHEAD_FIRST_SHARE : SEARCH_ENGINE_SHARE, start);
-  const lookDeadline = budgetDeadline(session, SEARCH_ENGINE_SHARE, start);
-  const onPartial = onUpdate && ((list) => {
-    const shown = filterResults(list, filter, true);
-    // the look-ahead still has to run on a step's own final list
-    if (depth > 1 && shown.onlyMultislotPending) {
-      const copy = shown.slice();
-      for (const k of ['truncatedCalls', 'failedCalls', 'hiddenCount']) if (shown[k]) copy[k] = shown[k];
-      onUpdate(copy);
-    } else onUpdate(shown);
-  });
-  // a caller may hand over the step's own list (a later round of a growing look-ahead)
-  const results = options.stepResults || filterResults(await memoSearch(session, helper, onStatus, pseudoHelper, firstDeadline, onPartial, options.isCancelled || ALWAYS_WANTED), filter, true);
-  if (depth === 1 || !results.length) return results;
-
-  const known = options.bests || null;
-  const grow = typeof options.grow === 'function' ? options.grow : null;
-  const keyOf = c => `${c.rotation || ''}|${c.coreAlg}|${c.targetNodeId}`;
-  const bests = [];
-  let next = 0; // candidates [0, next) are looked at (or being looked at)
-  const planned = Math.min(breadth, results.length); // the first ones, pending from the start
-  const rerank = (final) => {
-    const done = [];
-    const pending = [];
-    const upto = Math.max(next, planned);
-    results.slice(0, upto).forEach((cand, i) => {
-      // a growing candidate still being looked at keeps its place below
-      if (bests[i] === undefined) { if (i < breadth) pending.push({ ...cand, lookaheadPending: true }); return; }
-      done.push({
-        ...cand,
-        lookaheadTpp: bests[i] ? bests[i].tpp : cand.tpp,
-        lookaheadAlgs: bests[i] ? bests[i].algs : [],
-        // The time budget cut a follow-up search short: the best sequence is
-        // the best one found in time, not necessarily the best one there is.
-        ...(bests[i] && bests[i].truncated ? { lookaheadTruncated: true } : {}),
-      });
-    });
-    done.sort((a, b) => a.lookaheadTpp - b.lookaheadTpp); // stable: ties keep single-step order
-    const rest = results.slice(0, upto).filter((c, i) => bests[i] === undefined && i >= breadth).concat(results.slice(upto));
-    const out = done.concat(pending, rest);
-    if (results.hiddenCount) out.hiddenCount = results.hiddenCount;
-    if (results.truncatedCalls) out.truncatedCalls = results.truncatedCalls;
-    if (results.failedCalls) out.failedCalls = results.failedCalls;
-    if (done.some(r => r.lookaheadTruncated)) out.lookaheadTruncated = true;
-    if (!final) out.lookaheadPending = pending.length;
-    out.lookaheadCount = done.length;
-    if (upto < results.length) out.lookaheadMore = true;
-    // the step's own list, for a later round (not enumerable: copies leave it)
-    Object.defineProperty(out, 'stepResults', { value: results, enumerable: false });
-    return out;
-  };
-  const follow = options.lookaheadMultislot === undefined ? session : session.withSettings({ multislot: options.lookaheadMultislot });
-  const cancelled = () => !!(options.isCancelled && options.isCancelled());
-  const look = (i) => {
-    const cand = results[i];
-    const k = keyOf(cand);
-    if (known && known.has(k)) { bests[i] = known.get(k); return Promise.resolve(); }
-    const status = onStatus && (msg => onStatus(`look-ahead ${i + 1} (depth ${depth}): ${msg}`));
-    return bestContinuation(lookaheadFork(follow, cand, i), depth - 1, helper, status, pseudoHelper, lookDeadline, filter, options.isCancelled || null)
-      .then((best) => {
-        bests[i] = best;
-        if (known && best && !best.cancelled) known.set(k, best);
-        if (onUpdate) onUpdate(rerank(false));
-      });
-  };
-  // the step's list first, its first candidates pending: a caller that is
-  // done with the step once it has the list starts no follow-up search
-  if (onUpdate) onUpdate(rerank(false));
-  await new Promise((resolve, reject) => {
-    let running = 0;
-    const pump = () => {
-      // (a candidate an earlier round looked at costs nothing: always taken)
-      while (next < results.length && !cancelled()
-        && (next < breadth || (known && known.has(keyOf(results[next]))) || (grow && running < LOOKAHEAD_GROW_PARALLEL && grow()))) {
-        const i = next++;
-        running++;
-        look(i).then(() => { running--; pump(); }, reject);
-      }
-      if (!running) resolve();
-    };
-    pump();
-  });
-  return rerank(true);
+  const onPartial = typeof options.onUpdate === 'function' ? list => options.onUpdate(filterResults(list, filter, true)) : null;
+  return filterResults(await memoSearch(session, helper, onStatus, pseudoHelper, budgetDeadline(session, SEARCH_ENGINE_SHARE, Date.now()), onPartial, options.isCancelled || ALWAYS_WANTED), filter, true);
 }
-// look-aheads of growing candidates run side by side (an engine pool serves them by rank)
-const LOOKAHEAD_GROW_PARALLEL = 2;
 
 function rootTargetByLabels(session, corners, edges) {
   if (!session._rootTargetsByLabels) {
@@ -1949,10 +1822,10 @@ if (typeof module !== 'undefined' && module.exports) {
     stripLeadingRotation, composeRotations, checkCandidateAgainstRealCubeState,
     relabelSlotsForRotation, CORNER_CYCLE, alignPseudoAlg, replayFacelets, rootTargetByLabels, POSTALG_BOUNDARY,
     proEngineOptions, nodeByLabels, NOOP_MOVES,
-    memoSearch, searchWithLookahead, filterResults, SEARCH_MEMO_LIMIT, SEARCH_MEMO_CANDIDATES, rankCandidates, LOOKAHEAD_MAX_DEPTH, DEFAULT_LOOKAHEAD_BREADTH, LOOKAHEAD_INNER_BREADTH,
-    postProcessCall, postProcessContext, stepsPathCost, lookaheadFork,
+    memoSearch, searchStep, filterResults, SEARCH_MEMO_LIMIT, SEARCH_MEMO_CANDIDATES, rankCandidates,
+    postProcessCall, postProcessContext, stepsPathCost,
     isWideAlg, hasWideB, isUnorthodox, withoutWide, dedupeSolutions, mergeRanked, searchMemoKey, splitByFirstMove,
-    SEARCH_ENGINE_SHARE, LOOKAHEAD_FIRST_SHARE, budgetDeadline, callCostRank, MOVE_RESTRICT, PRO_MOVE_RESTRICT,
+    SEARCH_ENGINE_SHARE, budgetDeadline, callCostRank, MOVE_RESTRICT, PRO_MOVE_RESTRICT,
     solutionLines, solutionText, moveCounts, cubedbUrl, corpusSolutions,
     cancelBoundary, cancelledSteps, candidateCancellation,
     lookWeightsFor, planCost, edgeTypeLabel, F2L_SLOTS,

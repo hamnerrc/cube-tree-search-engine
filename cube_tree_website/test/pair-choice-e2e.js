@@ -20,7 +20,7 @@ const fs = require('fs');
 const root = path.join(__dirname, '..');
 const jsRoot = path.join(root, 'js');
 for (const f of ['script.js', 'facelet-cube.js', 'facelet-flags.js', 'cross-optimization.js', 'pro-steps.js']) Object.assign(global, require(path.join(jsRoot, f)));
-const { SolveSession, searchWithLookahead } = require(path.join(jsRoot, 'solver-bridge.js'));
+const { SolveSession, searchStep } = require(path.join(jsRoot, 'solver-bridge.js'));
 const { createEnginePool } = require(path.join(root, 'tools', 'node-engine-pool.js'));
 
 const SCRAMBLE = "U' F2 U' B2 D' L2 B2 R2 U2 F2 U F R2 D2 B' U L R U R B' F'";
@@ -71,14 +71,14 @@ function checkList(s, list, n) {
     s.planning = planning;
     s.maxSolutions = 300;
     fastLimits(s);
-    const rootList = await searchWithLookahead(s, h, null, null, { depth: 1 });
+    const rootList = await searchStep(s, h, null, null, { depth: 1 });
     await test(`${label}: first-step TPPs include the pair-choice terms`, () => {
       const [nz, open] = checkList(s, rootList, 400);
       if (label.startsWith('test weights')) assert.ok(nz > open / 2, `${nz} of ${open} with a nonzero term`);
       if (!planning) assert.strictEqual(nz, 0);
     });
     s.commit(rootList.find(r => r.type === 'XCross'));
-    const later = await searchWithLookahead(s, h, null, null, { depth: 1 });
+    const later = await searchStep(s, h, null, null, { depth: 1 });
     await test(`${label}: later-step TPPs include them, spellings included`, () => {
       const [nz, open] = checkList(s, later, 600);
       if (label.startsWith('test weights')) assert.ok(open >= 200 && nz > open / 2, `${nz} of ${open} with a nonzero term`);

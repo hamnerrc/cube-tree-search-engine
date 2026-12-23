@@ -7,7 +7,7 @@ const SESSION_STATE_KEY = 'cubetree.session';
 
 // Always on (no checkbox): the pro move set and cross optimisation.
 const ALWAYS_ON_OPTIONS = ['cross_opt', 'pro_moves'];
-// Results-page view settings (look-ahead, multislot, wide moves, filters,
+// Results-page view settings (multislot, wide moves, filters,
 // filter, page size).
 const VIEW_PREFS_KEY = 'cubetree.view';
 const RETIRED_OPTIONS = ['simplified_pseudo', 'multislotting'];
@@ -117,8 +117,6 @@ function normalizeCriteria(criteria) {
     delete out.maxSolutions;
     delete out.timeLimit;
     delete out.searchConfig;
-    if (criteria.lookaheadDepth > 1) legacy.lookaheadDepth = criteria.lookaheadDepth;
-    if (criteria.lookaheadBreadth) legacy.lookaheadBreadth = criteria.lookaheadBreadth;
     delete out.lookaheadDepth;
     delete out.lookaheadBreadth;
     if (Object.keys(legacy).length) out.legacyView = legacy;

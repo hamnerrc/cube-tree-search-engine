@@ -27,7 +27,7 @@ const fs = require('fs');
 const root = path.join(__dirname, '..');
 const jsRoot = path.join(root, 'js');
 for (const f of ['script.js', 'facelet-cube.js', 'facelet-flags.js', 'cross-optimization.js']) Object.assign(global, require(path.join(jsRoot, f)));
-const { SolveSession, searchWithLookahead } = require(path.join(jsRoot, 'solver-bridge.js'));
+const { SolveSession, searchStep } = require(path.join(jsRoot, 'solver-bridge.js'));
 const { createEnginePool } = require(path.join(root, 'tools', 'node-engine-pool.js'));
 
 const SCRAMBLE = "R2 U2 L D' R' F' B' R F' R F2 D2 R F2 D2 B2 D2 L F2 D2";
@@ -55,7 +55,7 @@ function checkPhysically(session, r) {
     const s = new SolveSession(SCRAMBLE, pruneGraph(tree, { advanced: [...advanced, 'multislotting'], colors: ['white'] }), ['white'], advanced);
     s.maxSolutions = 500;
     fastLimits(s);
-    const results = await searchWithLookahead(s, h, null, null, { depth: 1 });
+    const results = await searchStep(s, h, null, null, { depth: 1 });
     const label = steps.length ? steps.join(' + ') : 'default config';
     const wide = results.filter(r => WIDE_RL.test(r.coreAlg));
     await test(`${label}: r/l first steps are generated`, () => {

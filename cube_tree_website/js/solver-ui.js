@@ -580,7 +580,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   const view = {
-    lookaheadDepth: 1, multislot: false, simplePseudo: false, planning: true,
+    multislot: false, simplePseudo: false, planning: true,
     llSets: null, // of coll, zbll, 1lll
     lsSets: null, // last-slot sets; with any on, the last two pairs are solved one at a time
   };
@@ -602,8 +602,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     try { saved = JSON.parse(localStorage.getItem(scopedKey(VIEW_PREFS_KEY)) || 'null'); } catch (err) { saved = null; }
     // nothing saved yet: what the solver's average suggests
     Object.assign(view, saved ? {} : settingsFromAnswers(answers()).view, (crit && crit.legacyView) || {}, saved || {});
-    view.lookaheadDepth = Math.max(1, Math.min(LOOKAHEAD_MAX_DEPTH, parseInt(view.lookaheadDepth, 10) || 1));
     // keys saved by older versions
+    delete view.lookaheadDepth;
     delete view.lookaheadBreadth;
     delete view.noR2L2;
     delete view.pageSize;
@@ -648,7 +648,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   function syncViewControls() {
     const set = (id, prop, value) => { const el = $(id); if (el) el[prop] = value; };
-    set('lookahead-depth', 'value', String(view.lookaheadDepth));
     const wrap = $('simple-pseudo-wrap');
     if (wrap) wrap.hidden = !pseudoOn();
     set('multislot', 'checked', view.multislot);
@@ -662,7 +661,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
     const research = () => { saveViewPrefs(); syncViewControls(); runSearch(); };
     const refine = () => { saveViewPrefs(); syncViewControls(); runSearch({ keepRows: true }); };
-    on('lookahead-depth', 'change', (e) => { view.lookaheadDepth = parseInt(e.target.value, 10) || 1; research(); });
     on('simple-pseudo', 'change', (e) => { view.simplePseudo = e.target.checked; refine(); });
     on('multislot', 'change', (e) => { view.multislot = e.target.checked; refine(); });
     let applyTimer = 0;
@@ -725,8 +723,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     shownResults = results;
     shownOwner = activeStepKey();
     shownPartial = partial;
-    const final = !partial || results.lookaheadPending === 0
-      || (results.onlyMultislotPending && !view.multislot && !results.lookaheadPending);
+    const final = !partial || (results.onlyMultislotPending && !view.multislot);
     shownFinal = final;
     if (results.failedCalls) setStatus(caption('solve.someFailed'), 'error');
     else if (final && !results.length) setStatus(caption('solve.noResults'), 'done');
@@ -761,28 +758,25 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     };
   }
 
-  function searchOptions(priority) {
-    const lookahead = priority === ACTIVE ? view.lookaheadDepth : 1;
+  function searchOptions() {
     const filter = resultFilter();
     return {
-      depth: lookahead,
       filter: filter.fn,
       filterKey: filter.key,
       multislot: true,
       wideMoves: true,
       planning: view.planning,
-      lookaheadMultislot: view.multislot,
     };
   }
 
   function resultsFor(session, h, ph, priority) {
-    const opts = searchOptions(priority);
-    const key = [session.currentNodeId, session.scoredPath, opts.depth, opts.filterKey, opts.planning ? '' : 'noplan', session.mirrored ? 'mirrored' : ''].join('|');
+    const opts = searchOptions();
+    const key = [session.currentNodeId, session.scoredPath, opts.filterKey, opts.planning ? '' : 'noplan', session.mirrored ? 'mirrored' : ''].join('|');
     if (!session.resultsCache || session.resultsCache.key !== key) {
       if (session.resultsCache && session.resultsCache.job) scheduler.setStale(session.resultsCache.job);
       session._status = 'searching';
       renderScrambleStatusIfActive(session);
-      const cache = { key, live: null, bests: new Map() };
+      const cache = { key, live: null };
       session.resultsCache = cache;
       const isShown = () => sessions.get(activeIndex) === session && session.resultsCache === cache;
       const onStatus = () => { if (isShown() && !cache.live) setStatus('', 'busy'); };
@@ -793,17 +787,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         if (isShown()) renderActiveResults(list, true);
       };
       const isCancelled = () => session.resultsCache !== cache;
-      const job = submitLookahead(session, cache, h, ph, opts, priority, { onUpdate, onStatus, isCancelled, isShown });
+      const job = submitSearch(session, h, ph, opts, priority, { onUpdate, onStatus, isCancelled });
       const promise = job.promise;
       cache.job = job;
       cache.promise = promise;
-      promise.then((list) => {
+      promise.then(() => {
         cache.live = null;
         if (session.resultsCache !== cache) return;
         session._status = 'done';
         renderScrambleStatusIfActive(session);
-        if (list && list.stepResults) cache.stepResults = list.stepResults;
-        if (list && list.lookaheadMore) growLater(session, cache, h, ph, opts, { onUpdate, onStatus, isCancelled, isShown });
       }).catch(() => {
         if (session.resultsCache !== cache) return;
         session._status = 'error';
@@ -818,32 +810,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   const treeFor = colors => window.treeFor({ ...criteria, colors });
-  const searchFor = session => (session.mirrored ? MirrorSearch.search : searchWithLookahead);
-  function submitLookahead(session, cache, h, ph, opts, priority, { onUpdate, onStatus, isCancelled, isShown }, stepResults = null) {
+  const searchFor = session => (session.mirrored ? MirrorSearch.search : searchStep);
+  function submitSearch(session, h, ph, opts, priority, { onUpdate, onStatus, isCancelled }) {
     let job = null;
-    const grow = () => isShown() && !isCancelled() && !document.hidden && !!job && !scheduler.busyBesides(job)
-      && !continuationPending();
     job = scheduler.submit((wrap) => {
       if (session.postProcessor && session.postProcessor.forJob) session.postProcessor = session.postProcessor.forJob(job);
-      return searchFor(session)(session, wrap(h), onStatus, wrap(ph), { ...opts, treeFor, onUpdate, isCancelled, grow, bests: cache.bests, stepResults });
+      return searchFor(session)(session, wrap(h), onStatus, wrap(ph), { ...opts, treeFor, onUpdate, isCancelled });
     }, priority);
     trackJob(session, job, priority);
     return job;
-  }
-
-  function growLater(session, cache, h, ph, opts, hooks) {
-    const stepResults = session.resultsCache === cache ? cache.stepResults : null;
-    scheduler.whenIdle(() => {
-      if (session.resultsCache !== cache || !hooks.isShown()) return;
-      if (document.hidden) { document.addEventListener('visibilitychange', () => growLater(session, cache, h, ph, opts, hooks), { once: true }); return; }
-      const job = submitLookahead(session, cache, h, ph, opts, ACTIVE, hooks, stepResults);
-      cache.job = job;
-      job.promise.then((list) => {
-        if (session.resultsCache !== cache || !list) return;
-        renderActiveResults(list);
-        if (list.lookaheadMore) growLater(session, cache, h, ph, opts, hooks);
-      }, () => {});
-    });
   }
 
   function trackJob(session, job, priority) {
@@ -1422,7 +1397,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       fork.stepAlgs = [...session.stepAlgs, typed.join(' ')];
     }
     const job = scheduler.submit(wrap => searchFor(fork)(fork, wrap(h), () => {}, wrap(ph), {
-      ...searchOptions(ACTIVE), treeFor, depth: 1, isCancelled: () => continuation !== mine,
+      ...searchOptions(), treeFor, isCancelled: () => continuation !== mine,
     }), ACTIVE);
     mine.job = job;
     let results = [];
@@ -1638,7 +1613,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const a = answers();
     // what is switched on in Options counts as chosen, whatever the average
     const on = view.multislot ? ['multislot'] : [];
-    return { answers: { ...a, goals: [...(a.goals || []), ...on] }, isRoot: session.isAtRoot, lookahead: view.lookaheadDepth > 1 };
+    return { answers: { ...a, goals: [...(a.goals || []), ...on] }, isRoot: session.isAtRoot };
   }
 
   function drawProfileChip() {

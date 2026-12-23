@@ -8,7 +8,7 @@
  *    on a worker pool (session.postProcessor, tools/node-postprocess-pool.js,
  *    the Node twin of js/postprocess-worker.js) give exactly the lists of the
  *    same searches post-processed in-thread: root (xcross + xxcross, pseudo
- *    on), a later step, a depth-2 look-ahead, and the no-r2/l2 option.
+ *    on), a later step, and the no-r2/l2 option.
  *  - Prune-table sharing: tables exported from one engine (tableCacheKeys /
  *    tableCacheGet) and handed to a fresh one (tableCachePut) give that engine
  *    exactly the solutions it finds building its own; a wrong key or size,
@@ -24,13 +24,13 @@ const fs = require('fs');
 const root = path.join(__dirname, '..');
 const jsRoot = path.join(root, 'js');
 for (const f of ['script.js', 'facelet-cube.js', 'facelet-flags.js', 'cross-optimization.js']) Object.assign(global, require(path.join(jsRoot, f)));
-const { SolveSession, searchWithLookahead, PRO_MOVE_RESTRICT, NOOP_MOVES, proEngineOptions } = require(path.join(jsRoot, 'solver-bridge.js'));
+const { SolveSession, searchStep, PRO_MOVE_RESTRICT, NOOP_MOVES, proEngineOptions } = require(path.join(jsRoot, 'solver-bridge.js'));
 const { createEnginePool } = require(path.join(root, 'tools', 'node-engine-pool.js'));
 const { createPostProcessPool } = require(path.join(root, 'tools', 'node-postprocess-pool.js'));
 const CrossSolverHelperNode = require(path.join(root, 'crossSolver', 'solver-helper-node.js'));
 
 const SCRAMBLE = "R2 D' F2 D L2 B2 U R2 D2 R2 B2 L2 U' R2 B' D' R U B' U R D'";
-const ser = list => JSON.stringify(list.map(r => [r.color, r.type, r.rotation, r.edges, r.corners, r.coreAlg, r.tpp, r.targetNodeId, r.fullPseudoOnly, r.lookaheadTpp, r.lookaheadAlgs]));
+const ser = list => JSON.stringify(list.map(r => [r.color, r.type, r.rotation, r.edges, r.corners, r.coreAlg, r.tpp, r.targetNodeId, r.fullPseudoOnly]));
 
 let failures = 0;
 async function test(name, fn) {
@@ -53,8 +53,8 @@ async function test(name, fn) {
     return s;
   };
   const both = async (committed, opts) => {
-    const inThread = await searchWithLookahead(session(false, committed), h, null, ph, opts);
-    const pooled = await searchWithLookahead(session(true, committed), h, null, ph, opts);
+    const inThread = await searchStep(session(false, committed), h, null, ph, opts);
+    const pooled = await searchStep(session(true, committed), h, null, ph, opts);
     return [inThread, pooled];
   };
 
@@ -67,13 +67,10 @@ async function test(name, fn) {
   });
 
   const cross = () => rootList.find(r => r.type === 'Cross');
-  await test('post-processing workers == in-thread: later step and depth-2 look-ahead', async () => {
+  await test('post-processing workers == in-thread: later step', async () => {
     const [a, b] = await both([cross()], {});
     assert.ok(a.length > 50);
     assert.strictEqual(ser(b), ser(a));
-    const [c, d] = await both([cross()], { depth: 2, breadth: 3 });
-    assert.ok(c.some(r => r.lookaheadAlgs && r.lookaheadAlgs.length));
-    assert.strictEqual(ser(d), ser(c));
   });
 
   await test('post-processing workers == in-thread: multislot, wide moves off', async () => {

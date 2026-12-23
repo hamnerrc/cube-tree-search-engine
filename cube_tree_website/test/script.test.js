@@ -306,7 +306,7 @@ test('normalizeCriteria: pro move set + cross optimisation always on, retired op
   assert.strictEqual(fresh.legacyView, undefined);
   const old = normalizeCriteria({ advanced: ['pro_moves', 'full_pseudo', 'simplified_pseudo'], lookaheadDepth: 3, lookaheadBreadth: 7 });
   assert.deepStrictEqual(old.advanced, ['full_pseudo', ...ALWAYS_ON_OPTIONS]);
-  assert.deepStrictEqual(old.legacyView, { simplePseudo: true, lookaheadDepth: 3, lookaheadBreadth: 7 });
+  assert.deepStrictEqual(old.legacyView, { simplePseudo: true });
   assert.strictEqual(old.lookaheadDepth, undefined);
   assert.deepStrictEqual(normalizeCriteria(old), old, 'idempotent');
 });

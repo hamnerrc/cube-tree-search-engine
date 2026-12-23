@@ -29,7 +29,7 @@ const COLOUR = { W: 'white', Y: 'yellow', G: 'green', B: 'blue', R: 'red', O: 'o
   }
   // a cube and its mirror image: the same steps, mirrored, at the same cost
   const scr = "L D2 B2 U' F2 R2 U B2 L2 D2 F R' B2 U L B' D' F2 R U2", a = new SolveSession(scr, treeFor(['red']), ['red'], adv), b = new SolveSession(AlgTools.mirrorAlg(scr), treeFor(['orange']), ['orange'], adv); b.mirrored = true; [a, b].forEach((x) => { x.maxSolutions = 100; fastLimits(x); });
-  const la = await searchWithLookahead(a, h, null, null, {}), lb = await MirrorSearch.search(b, h, null, null, { treeFor });
+  const la = await searchStep(a, h, null, null, {}), lb = await MirrorSearch.search(b, h, null, null, { treeFor });
   assert.deepStrictEqual(lb.map(r => [AlgTools.mirrorAlg(r.coreAlg), r.tpp]), la.map(r => [r.coreAlg, r.tpp])); console.log(`PASS: a cube and its mirror image: ${la.length} steps the same`);
   await h.terminate(); process.exit(0);
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

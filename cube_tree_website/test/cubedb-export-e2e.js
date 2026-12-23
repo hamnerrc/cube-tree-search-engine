@@ -19,7 +19,7 @@ const fs = require('fs');
 const root = path.join(__dirname, '..');
 const jsRoot = path.join(root, 'js');
 for (const f of ['script.js', 'facelet-cube.js', 'facelet-flags.js', 'cross-optimization.js']) Object.assign(global, require(path.join(jsRoot, f)));
-const { SolveSession, searchWithLookahead, solutionLines, cubedbUrl } = require(path.join(jsRoot, 'solver-bridge.js'));
+const { SolveSession, searchStep, solutionLines, cubedbUrl } = require(path.join(jsRoot, 'solver-bridge.js'));
 const { createEnginePool } = require(path.join(root, 'tools', 'node-engine-pool.js'));
 
 let failures = 0;
@@ -44,7 +44,7 @@ async function solve(scramble, advanced, colors, opts, pick, h, ph) {
   fastLimits(s);
   for (let step = 0; !s.isComplete; step++) {
     assert.ok(step < 8, 'solve did not finish');
-    const list = await searchWithLookahead(s, h, null, ph, opts);
+    const list = await searchStep(s, h, null, ph, opts);
     assert.ok(list.length, `no results at step ${step + 1}`);
     s.commit(pick(list, step));
   }

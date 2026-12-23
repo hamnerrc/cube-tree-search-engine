@@ -31,7 +31,7 @@ const fs = require('fs');
 const root = path.join(__dirname, '..');
 const jsRoot = path.join(root, 'js');
 for (const f of ['script.js', 'facelet-cube.js', 'facelet-flags.js', 'cross-optimization.js']) Object.assign(global, require(path.join(jsRoot, f)));
-const { SolveSession, searchCurrentNode, searchWithLookahead, memoSearch } = require(path.join(jsRoot, 'solver-bridge.js'));
+const { SolveSession, searchCurrentNode, searchStep, memoSearch } = require(path.join(jsRoot, 'solver-bridge.js'));
 const { createEnginePool } = require(path.join(root, 'tools', 'node-engine-pool.js'));
 const { createPostProcessPool } = require(path.join(root, 'tools', 'node-postprocess-pool.js'));
 
@@ -144,8 +144,8 @@ async function test(name, fn) {
   await test('live look-ahead: pending top block first, final list as without updates', async () => {
     const updates = [];
     const opts = { depth: 2, breadth: 4 };
-    const res = await searchWithLookahead(newSession(), h, null, null, { ...opts, onUpdate: list => updates.push(list) });
-    const ref = await searchWithLookahead(newSession(), h, null, null, opts);
+    const res = await searchStep(newSession(), h, null, null, { ...opts, onUpdate: list => updates.push(list) });
+    const ref = await searchStep(newSession(), h, null, null, opts);
     assert.strictEqual(ser(res), ser(ref));
     const firstLa = updates.find(u => u.lookaheadPending !== undefined);
     assert.ok(firstLa, 'an update with pending look-ahead');
@@ -165,8 +165,8 @@ async function test(name, fn) {
     let simpleS = mk(simple);
     let sawFullOnly = false;
     for (let step = 0; step < 3; step++) {
-      const a = await searchWithLookahead(fullS, h, null, ph, { filter: r => !r.fullPseudoOnly });
-      const b = await searchWithLookahead(simpleS, h, null, ph, {});
+      const a = await searchStep(fullS, h, null, ph, { filter: r => !r.fullPseudoOnly });
+      const b = await searchStep(simpleS, h, null, ph, {});
       const unfiltered = await memoSearch(fullS, h, null, ph);
       if (unfiltered.some(r => r.fullPseudoOnly)) sawFullOnly = true;
       assert.strictEqual(ser(a), ser(b), `step ${step + 1}: filtered full == simplified`);

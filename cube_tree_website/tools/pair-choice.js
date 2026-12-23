@@ -90,7 +90,7 @@ async function collect() {
     s.maxSolutions = maxSolutions;
     let step = 0;
     while (!s.isComplete) {
-      const list = await B.searchWithLookahead(s, h, null, null, { depth: 1 });
+      const list = await B.searchStep(s, h, null, null, { depth: 1 });
       if (!list.length) break;
       const picked = new Set(list.slice(0, 10));
       const perNode = new Map();
@@ -107,7 +107,7 @@ async function collect() {
         let label = c.tpp;
         let nextPieces = pieces;
         if (!f.isComplete) {
-          const next = await B.searchWithLookahead(f, h, null, null, { depth: 1 });
+          const next = await B.searchStep(f, h, null, null, { depth: 1 });
           label = next.length ? next[0].tpp : Infinity;
           nextPieces = next.length ? calculateSolvedPieces(s.rootNode, s.nodeMap.get(next[0].targetNodeId)) : pieces;
         }
@@ -169,7 +169,7 @@ async function collectPro() {
       const rot = s.isAtRoot ? solve.inspection : s.rotation;
       const after = alg => applyAlgorithm(SOLVED_FACELETS, [solve.scramble, rot, s.scoredPath, alg].filter(Boolean).join(' '));
       const proKey = pairKey(after(seg.alg));
-      const list = await B.searchWithLookahead(s, h, null, null, { depth: 1 });
+      const list = await B.searchStep(s, h, null, null, { depth: 1 });
       const perKey = new Map();
       const cands = [];
       for (const c of list) {
