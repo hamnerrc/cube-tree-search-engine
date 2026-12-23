@@ -3,7 +3,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path');
 const { METHOD_LIST } = require('../js/methods.js'), { CAPTIONS } = require('../js/captions.js'), { MethodsPage } = require('../js/methods-ui.js');
 const D = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/methods.json'), 'utf8')), M = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/algs/manifest.json'), 'utf8'));
 const cfop = D.methods.find(m => m.id === 'CFOP');
-assert.deepStrictEqual(D.methods.map(m => m.id).sort(), METHOD_LIST.map(m => m.id).sort());
+assert.deepStrictEqual(D.methods.map(m => m.id).sort(), METHOD_LIST.filter(m => !m.unranked).map(m => m.id).sort());
 for (const m of D.methods) {
   assert.ok(CAPTIONS[`methods.group.${m.group}`] && CAPTIONS[`methods.sure.${m.sure}`], m.id);
   assert.ok(m.cases > 0 && m.moves > 30 && m.steps.length > 2 && m.steps.every(s => s[1] >= 3), m.id);

@@ -244,8 +244,17 @@ function applyProfileLook(profile) {
   let theme = profile && profile.prefs && profile.prefs.theme;
   theme = LEGACY_THEMES[theme] || theme;
   if (!PROFILE_THEMES.includes(theme)) theme = PROFILE_THEMES[0];
+  document.documentElement.dataset.look = simpleLook(profile) ? 'simple' : 'full';
   document.documentElement.dataset.themeChoice = theme;
   document.documentElement.dataset.theme = theme === 'system' ? (DARK_SYSTEM && DARK_SYSTEM.matches ? 'dark' : 'light') : theme;
+}
+
+// fewer numbers and a line about every step: for whoever averages 30 seconds or more, unless they chose otherwise
+const SIMPLE_FROM = 30;
+function simpleLook(profile) {
+  const choice = profile && profile.prefs && profile.prefs.look, a = (profile && profile.answers) || {};
+  if (choice === 'simple' || choice === 'full') return choice === 'simple';
+  return Number(a.hands === 'oh' ? a.speedOh : a.speed) >= SIMPLE_FROM;
 }
 
 if (cubeProfiles) applyProfileLook(cubeProfiles.active());
@@ -254,6 +263,6 @@ if (DARK_SYSTEM && DARK_SYSTEM.addEventListener) DARK_SYSTEM.addEventListener('c
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     createProfileStore, memoryStorage, profileKey, encodeProfileCode, decodeProfileCode,
-    PROFILE_STORE_KEY, LEGACY_PROFILE_KEYS, PROFILE_DEFAULT_PREFS, PROFILE_THEMES,
+    simpleLook, SIMPLE_FROM, PROFILE_STORE_KEY, LEGACY_PROFILE_KEYS, PROFILE_DEFAULT_PREFS, PROFILE_THEMES,
   };
 }

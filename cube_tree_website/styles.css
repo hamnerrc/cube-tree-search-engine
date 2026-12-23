@@ -251,6 +251,10 @@ a.btn { color: var(--ink); }
 /* suggestions */
 .suggest-note { color: var(--dim); }
 .suggest-note:empty { display: none; }
+.step-hint { padding: 0 2px 6px; color: var(--dim); }
+/* the simple page: the time of an alg, not its parts or its moves */
+[data-look="simple"] :is(.pick .cnt, .move-count, #copy-all-btn, .alg-move .time small, .alg-move .stm, .alg-list-head span:nth-child(4), .case-tools label) { display: none; }
+[data-look="simple"] .all-sets { margin: 10px 12px; }
 .suggestions.thinking .suggest-note::after { content: " …"; }
 #suggest-title:empty { display: none; }
 .picks { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); }

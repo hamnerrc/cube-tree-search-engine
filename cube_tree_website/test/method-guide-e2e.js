@@ -24,7 +24,7 @@ const SCRAMBLES = ["L2 F2 R F' U' B R' U' D' B' D2 F2 R' D2 R B2 R' L2 U2", "D' 
     await g.load();
     const lines = [], start = applyAlgorithm(SOLVED_FACELETS, scramble);
     let ok = true, total = 0;
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 18; k++) {
       const read = g.readSteps(start, lines.map(l => ({ tokens: l })));
       assert.ok(!read.tail.tokens.length, `${id}: a suggestion that finishes no step: ${lines[lines.length - 1]}`);
       if (read.stage.state === 'done') break;

@@ -31,6 +31,7 @@ const METHOD_LIST = [
   {"id":"Mehta-JTLE","name":"Mehta","variant":"JTLE + PLL","sets":["eole","dcal","jtle","pll-m"]},
   {"id":"Mehta-TDR","name":"Mehta","variant":"TDR + ZBLL","sets":["eole","zbll-m"]},
   {"id":"Mehta-OS","name":"Mehta","variant":"Whichever is fastest","sets":["eole","6co","6cp","l5ep","apdr","pll-m","dcal","cdrll","jtle","zbll-m"]},
+  {"id":"LBL","name":"Layer by layer","sets":["eoll","ocll","cpll","epll"],"unranked":true},
 ];
 const methodById = id => METHOD_LIST.find(m => m.id === id) || null;
 if (typeof module !== 'undefined' && module.exports) module.exports = { METHOD_LIST, methodById };

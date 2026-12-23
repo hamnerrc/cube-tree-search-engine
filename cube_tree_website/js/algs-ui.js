@@ -31,6 +31,9 @@
 
   const profile = () => (cubeProfiles ? cubeProfiles.active() : null);
   function loadView() {
+    // (the first time: a set of the solver's own method)
+    const mine = mySets();
+    if (mine.length && !mine.includes(view.set)) view.set = mine[0];
     try { Object.assign(view, JSON.parse(localStorage.getItem(profileKey(VIEW_KEY)) || '{}')); } catch (e) { /* defaults */ }
     if (!AlgData.set(view.set)) view.set = 'oll';
     if (!view.sub || typeof view.sub !== 'object') view.sub = {};
@@ -128,6 +131,14 @@
         b.append(el('span', 'set-name', s.name), el('span', 'set-count'));
         b.addEventListener('click', () => { $('alg-search').value = ''; setHash(s.id); openSet(s.id); });
         list.appendChild(el('li')).appendChild(b);
+      }
+      // the simple page starts with the sets of the method alone
+      if (mine.length && simpleLook(profile()) && mine.includes(view.set)) {
+        const rest = [...box.children].slice(2), all = el('button', 'link-btn all-sets', caption('algs.allSets'));
+        for (const x of rest) x.hidden = true;
+        all.type = 'button';
+        all.addEventListener('click', () => { for (const x of rest) x.hidden = false; all.remove(); });
+        box.appendChild(all);
       }
     }
     box.querySelectorAll('.set-item').forEach((b) => {
@@ -402,7 +413,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29966904');
+      worker = new Worker('js/alg-search-worker.js?v=29966929');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -518,7 +529,7 @@
     const two = Hand.get() === '2h';
     $('fingertricks-row').hidden = !two;
     $('grip-key').hidden = !two || !pref('fingertricks', false);
-    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29966904').then(() => { if (shown) renderAlgs(); }, () => {});
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29966929').then(() => { if (shown) renderAlgs(); }, () => {});
   }
   function bindTools() {
     document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); renderSet(); }));
@@ -718,7 +729,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29966904');
+    await script('js/time-model.js?v=29966929');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), own = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -827,7 +838,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29966904');
+        await script('js/sheet.js?v=29966929');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');

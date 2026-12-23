@@ -151,7 +151,14 @@
         // an exact average from before stays as it is
         if (own && !AVERAGE_RANGES.some(r => r[0] === own)) s.add(new Option(`${own} s`, own), 1);
         s.value = own ? String(own) : '';
-        s.addEventListener('change', () => { draft.answers[key] = s.value ? Number(s.value) : ''; });
+        s.addEventListener('change', () => {
+          draft.answers[key] = s.value ? Number(s.value) : '';
+          // who is still learning starts layer by layer, unless a method was chosen
+          if (!draft.methodChosen && !draft.editingId) {
+            draft.answers.method = { ...draft.answers.method, [key === 'speed' ? '2h' : 'oh']: draft.answers[key] >= 45 ? 'LBL' : 'CFOP' };
+            rerender('method');
+          }
+        });
         return s;
       };
       const hands = el('select', { class: 'select', 'aria-label': 'hands' });
@@ -183,8 +190,8 @@
           if (more) more.hidden = !usesCfop();
         };
         m.value = chosen.name;
-        m.addEventListener('change', () => fill(m.value));
-        v.addEventListener('change', () => { draft.answers.method = { ...draft.answers.method, [hand]: v.value }; });
+        m.addEventListener('change', () => { draft.methodChosen = true; fill(m.value); });
+        v.addEventListener('change', () => { draft.methodChosen = true; draft.answers.method = { ...draft.answers.method, [hand]: v.value }; });
         fill(chosen.name, chosen.id);
         return el('label', { class: 'pair' }, h === 'both' ? hand.toUpperCase() : null, m, v);
       };

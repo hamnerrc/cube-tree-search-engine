@@ -1650,7 +1650,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   const pickHtml = (tokens, label, time, counted) => `<span class="alg">${esc(tokens)}${comment(label)}</span><span class="cnt">${countText(counted)}</span><span class="time">${esc(time)}</span>`;
 
+  // what the next step is, in a sentence, on the simple page
+  function showHint(step) {
+    const box = $('step-hint'), key = `hint.${step || ''}`;
+    if (!box) return;
+    const text = step && simpleLook(profile()) && CAPTIONS[key] ? caption(key) : '';
+    box.hidden = !text;
+    box.textContent = text;
+  }
+
   function renderSearcher() {
+    showHint('');
     renderSearcherInner();
     if (!previewing || !previewEl) return;
     if (previewEl.isConnected) return;
@@ -1680,7 +1690,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       return;
     }
     if (inGuide(session)) {
-      say.textContent = caption(llRead && isStage(llRead.stage, 'auf') ? 'suggest.ll.auf' : 'suggest.solved');
+      const auf = llRead && isStage(llRead.stage, 'auf');
+      say.textContent = caption(auf ? 'suggest.ll.auf' : 'suggest.solved');
+      if (auf) showHint('auf');
       return;
     }
     let pickList = list;
@@ -1699,6 +1711,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (!pickList || !pickList.length) { say.textContent = caption(list ? 'solve.noResults' : 'suggest.thinking'); return; }
     const stepKey = activeStepKey();
     if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: PICKS };
+    showHint(session.isAtRoot ? 'cross' : 'pair');
     const every = searcherPicks(pickList, pickContext(session), morePicks.n + 1);
     let picks = every.slice(0, morePicks.n);
     if (reading && reading.tail.tokens.length) {
@@ -1748,7 +1761,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // a searched step of another method: like the pairs', without the options that are theirs
   function renderSearchedPicks({ rows, busy, failed }, say, picksEl, title, actions) {
     setThinking(busy);
-    if (rows.length) title.textContent = caseName(rows[0].label);
+    if (rows.length) { title.textContent = caseName(rows[0].label); showHint(rows[0].step.replace(/^eo-pair/, 'pair').replace(/(corner|edge|pair)\d$/, '$1')); }
     if (llRead.finished) { say.textContent = caption('suggest.stepDone', { label: caseName(llRead.finished.label) }); return; }
     if (!rows.length) { say.textContent = caption(failed ? 'solve.searchFailed' : busy ? 'suggest.thinking' : 'suggest.none'); return; }
     const { tokens, partial } = typedTail(), fits = tokenPrefixMatches(rows, tokens, partial), stepKey = `${activeIndex}|${llRead.cube}`;
@@ -1784,6 +1797,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (!pool.length) { say.textContent = caption('suggest.ll.unknown'); return; }
     if (!fits.length) { say.textContent = caption('suggest.keepGoing'); return; }
     const firstSet = fits[0].setId;
+    showHint(firstSet);
     const own = fits.filter(m => m.setId === firstSet);
     const cid = own[0].caseId;
     if (llMore.caseId !== cid) llMore = { caseId: cid, page: 0 };
@@ -1941,6 +1955,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
     const theme = $('theme-select');
     if (theme) theme.addEventListener('change', () => setPref({ theme: theme.value }));
+    $('look-select').addEventListener('change', (e) => { setPref({ look: e.target.value }); applyLook(); renderSearcher(); });
     // the solver's own step names
     StepNames.set(prefs().stepNames);
     for (const [k, usual] of Object.entries(StepNames.USUAL)) {
@@ -2013,6 +2028,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (theme) theme.value = document.documentElement.dataset.themeChoice;
     const metricSelect = $('metric-select');
     if (metricSelect) metricSelect.value = metric();
+    $('look-select').value = ['simple', 'full'].includes(p.look) ? p.look : 'auto';
     $('stickers-select').value = p.stickers === 'blind' ? 'blind' : 'usual';
     $('plastic-select').value = PC_PLASTIC[p.plastic] ? p.plastic : 'black';
     const ghost = $('ghost-text');
