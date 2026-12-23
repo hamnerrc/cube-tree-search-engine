@@ -93,5 +93,5 @@ const AlgData = (() => {
   const rec = (set, hand) => byId[set].rec[base2(hand)];
   const seconds = (set, a, hand) => rec(set, hand) + a.cs / 100;
 
-  return { manifest, names, subset, whole, loaded, seconds, rec, set: id => byId[id], stm, sources: a => a.src.map(i => man.sources[i]), AUF, getJSON };
+  return { manifest, names, subset, whole, loaded, seconds, rec, set: id => byId[id], sets: () => (man ? man.sets : []), stm, sources: a => a.src.map(i => man.sources[i]), AUF, getJSON };
 })();

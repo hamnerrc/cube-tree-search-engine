@@ -81,9 +81,9 @@ const StepGoals = (() => {
 class MethodGuide {
   /**
    * data: steps.json; algs: AlgData; search(step, args, onUpdate): StepClient's solve, for the hand in use; holds(step): the ways to
-   * hold the cube for the first step; after: the id of a step that is done elsewhere (the guide starts after it); onUpdate(): there is more to show
+   * hold the cube for the first step; after: the id of a step that is done elsewhere (the guide starts after it); leaps: see below; onUpdate(): there is more to show
    */
-  constructor(method, { data, algs, search, holds, hand, prefs = {}, after = null, onUpdate = () => {} }) {
+  constructor(method, { data, algs, search, holds, hand, prefs = {}, after = null, leaps = [], onUpdate = () => {} }) {
     const flow = data.flows.find(f => f.id === method);
     if (!flow) throw new Error(`no steps for ${method}`);
     const steps = new Map([...data.steps, ...data.later].map(s => [s.id, s]));
@@ -91,6 +91,8 @@ class MethodGuide {
     const node = n => ({ ...n, ...MethodGuide.goals(steps.get(n.step)) });
     const from = after ? flow.steps.findIndex(n => n.step === after) + 1 : 0, common = flow.steps.slice(from).map(node);
     this.paths = (flow.paths || [[]]).map(p => [...common, ...p.map(node)]);
+    // leaps: steps that may be done as one: [the steps, ..., the one step for all of them]
+    for (const p of this.paths.slice()) for (const l of leaps) { const n = l.length - 1; if (l.slice(0, n).every((s, i) => p[i] && p[i].step === s)) this.paths.push([{ ...node({ step: l[n] }), leap: true }, ...p.slice(n)]); }
     this.whole = !from;
     this.sets = [...new Set(this.paths.flat().map(n => n.set).filter(Boolean))];
     this.lists = {};          // set -> its cases, once loaded
@@ -230,11 +232,15 @@ class MethodGuide {
     const entry = { rows: [], done: false }, views = this.views(path, k, f), first = !views;
     this.remember(key, entry);
     const rows = list => list.map(x => ({ step: node.step, label: node.name, hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, score: x.cost, searched: true }));
-    this.search({ step: node.step, scramble: moves, topN: 20, margin: 1, ...(first ? { holds: this.holds(node.step) } : MethodGuide.after(views)) }, (l) => { entry.rows = rows(l); this.onUpdate(); }).then((r) => {
-      if (!r) { this.found.delete(key); return; }      // (another search took its place)
+    const start = () => this.search({ step: node.step, scramble: moves, topN: 20, margin: 1, ...(node.leap ? { nodeCap: 4e6 } : {}), ...(first ? { holds: this.holds(node.step) } : MethodGuide.after(views)) }, (l) => { entry.rows = rows(l); this.onUpdate(); }).then((r) => {
+      if (!r) { this.found.delete(key); return; }      // (the search of another cube took its place)
       entry.rows = rows(r.list); entry.done = true;
       this.onUpdate();
     }, () => { entry.done = true; entry.failed = true; this.onUpdate(); });
+    // one search at a time: the steps that may come next on this cube one after the other; another cube drops them
+    if (this.cube !== f) { for (const w of this.queue || []) this.found.delete(w.key); this.queue = []; this.cube = f; this.running = null; }
+    const run = (w) => { const token = this.running = {}; w.start().then(() => { if (this.running !== token) return; this.running = null; if (this.queue.length) run(this.queue.shift()); }); };
+    if (this.running) this.queue.push({ key, start }); else run({ start });
     return entry;
   }
   /**
@@ -250,7 +256,7 @@ class MethodGuide {
       const k = stage.at[i], node = path[k + 1];
       if (!node) return;
       let rest = 0;
-      for (const n of path.slice(k + 2)) rest += n.set && this.lists[n.set] ? this.lists[n.set].mean : 0;
+      for (const n of path.slice(k + 2)) rest += n.set ? (this.lists[n.set] ? this.lists[n.set].mean : 0) : MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)][n.step] || 0;
       const old = groups.get(node.step);
       if (old) { old.rest = Math.min(old.rest, rest); return; }
       let rows;
@@ -264,5 +270,8 @@ class MethodGuide {
     return { rows: order.flatMap(g => g.rows), busy, failed };
   }
 }
+
+// what a pair takes on average in pros' solves, by the time model: to weigh a longer first step against a shorter one
+MethodGuide.PAIRS = { '2h': { pair1: 0.39, pair2: 0.47, pair3: 0.5, pair4: 0.51 }, oh: { pair1: 0.72, pair2: 0.88, pair3: 0.88, pair4: 0.92 } };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StepGoals, MethodGuide };

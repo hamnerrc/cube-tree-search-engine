@@ -84,6 +84,9 @@ const CAPTIONS = {
 
   // suggestions
   'suggest.thinking': 'Searching',
+  'solve.time': 'Estimated time: {t}',
+  'solve.time.sofar': '{t} so far',
+  'solve.time.title': 'Turning, recognition and pauses at the pace in Options, the inspection not counted. Real solves of the same moves are typically within 7% of it.',
   'suggest.solved': 'Solved.',
   'suggest.none': 'Nothing found for this step.',
   'suggest.offNode': 'No suggestion starts like that.',

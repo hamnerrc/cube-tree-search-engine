@@ -298,9 +298,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; null: none needed; { waiting } until its data is here
   function guideOf(session) {
-    const id = methodOf(session);
-    if (id === 'CFOP') return null;
-    const key = `${id}|${Hand.key()}`, cfop = methodById(id).name === 'CFOP';
+    // (the searches below rank by two hands: one-handed, CFOP goes by a guide from the cross on, with the variant's own last layer)
+    const oh = hand() === 'oh', plain = methodOf(session);
+    if (plain === 'CFOP' && !oh) return null;
+    const id = plain === 'CFOP' ? [session._method, (answers().method || {}).oh].find(m => OWN_LAST_LAYER.includes(m)) || 'CFOP' : plain;
+    const key = `${id}|${Hand.key()}`, cfop = !oh && methodById(id).name === 'CFOP';
     if (session._guide && session._guide.key === key) return session._guide;
     if (!stepData || !stepData.data) {
       if (!stepData) loadStepData().then(() => syncEditor(), () => setStatus(caption('solve.loadFailed'), 'error'));
@@ -309,6 +311,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let shown = 0;
     session._guide = new MethodGuide(id, {
       data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, after: cfop ? 'pair4' : null, search: stepSearch,
+      leaps: [['cross', 'pair1', 'xcross'], ['cross', 'pair1', 'pair2', 'xxcross']],
       holds: step => Train.holdsFor(stepData.data.steps.find(s => s.id === step).holds, getCheckedColors()),
       onUpdate: () => { if (shown || sessions.get(activeIndex) !== session) return; shown = requestAnimationFrame(() => { shown = 0; readAgain(); }); },
     });
@@ -418,6 +421,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return countText(algs.join(' '));
   }
 
+  // the time of what is written so far: { seconds } of the fastest solver, or null
+  function solutionTime(session) {
+    if (typeof SolveTime === 'undefined') return null;
+    if (!AlgData.sets().length) { AlgData.manifest().then(() => renderPath(session), () => {}); return null; }
+    const M = Hand.mirrored() ? MirrorSearch.alg : a => a, bare = (toks, first) => { let n = 0; while (first && n < toks.length && SE_ROTATION.test(toks[n])) n++; return toks.slice(n).join(' '); };
+    const steps = cancelledSteps(session.committedRows.map(row => row.coreAlg || '')).map(st => ({ moves: st.alg, label: '' }));
+    if (llRead) llRead.steps.forEach((st, i) => steps.push({ moves: bare(st.toks, i === 0 && llRead.whole), label: st.label || '' }));
+    try { return SolveTime.of(steps.map(s => ({ ...s, moves: s.moves && M(s.moves) })), AlgData.sets(), hand()); } catch (e) { return null; }
+  }
+  const isSolved = () => !!llRead && !!llRead.stage && isStage(llRead.stage, 'done');
+
   const metric = () => (['stm', 'htm', 'etm'].includes(prefs().metric) ? prefs().metric : 'stm');
   const countText = alg => `${countMoves(alg, metric())} ${metric().toUpperCase()}`;
   const hand = () => (typeof Hand !== 'undefined' ? Hand.get() : '2h');
@@ -448,7 +462,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const share = $('share-btn');
     if (share) share.disabled = !lines.length && !tailText();
     const count = $('move-count');
-    if (count) count.textContent = lines.length || (llRead && llRead.steps.length) ? solutionCounts(session) : '';
+    const any = lines.length || (llRead && llRead.steps.length);
+    if (count) count.textContent = any ? solutionCounts(session) : '';
+    const time = $('solve-time'), t = any ? solutionTime(session) : null;
+    if (time) { time.textContent = t ? caption(isSolved() ? 'solve.time' : 'solve.time.sofar', { t: Pace.text(t.seconds, hand()) }) : ''; time.classList.toggle('done', isSolved()); time.title = t ? caption('solve.time.title') : ''; }
   }
 
   function allSolutionsText() {
