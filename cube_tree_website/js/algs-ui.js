@@ -583,7 +583,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29967616');
+      worker = new Worker('js/alg-search-worker.js?v=29967635');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -700,7 +700,7 @@
     const two = Hand.get() === '2h';
     $('fingertricks-row').hidden = !two;
     $('grip-key').hidden = !two || !pref('fingertricks', false);
-    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29967616').then(() => { if (shown) renderAlgs(); }, () => {});
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29967635').then(() => { if (shown) renderAlgs(); }, () => {});
   }
   function bindTools() {
     const menus = [...document.querySelectorAll('#grid-tools .menu')], shut = (but = null) => { for (const m of menus) if (m !== but) m.open = false; };
@@ -996,7 +996,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29967616');
+    await script('js/time-model.js?v=29967635');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), own = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -1105,7 +1105,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29967616');
+        await script('js/sheet.js?v=29967635');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
