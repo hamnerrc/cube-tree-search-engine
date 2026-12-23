@@ -583,7 +583,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29967604');
+      worker = new Worker('js/alg-search-worker.js?v=29967616');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -700,7 +700,7 @@
     const two = Hand.get() === '2h';
     $('fingertricks-row').hidden = !two;
     $('grip-key').hidden = !two || !pref('fingertricks', false);
-    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29967604').then(() => { if (shown) renderAlgs(); }, () => {});
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29967616').then(() => { if (shown) renderAlgs(); }, () => {});
   }
   function bindTools() {
     const menus = [...document.querySelectorAll('#grid-tools .menu')], shut = (but = null) => { for (const m of menus) if (m !== but) m.open = false; };
@@ -790,6 +790,16 @@
     const groups = byTurns(algsOf(shown.id, shown.c));
     return { n: groups.findIndex(g => g.some(a => a.alg === alg)) + 1, total: groups.length };
   }
+  // the chance of every different alg to be the fastest of the case: Map(alg -> 0..1), or null (one-handed)
+  function chancesOf(id, c) {
+    const groups = byTurns(algsOf(id, c)), p = Confidence.chances(groups.map(g => Math.min(...g.map(a => a.cs)) / 100), Hand.get()), of = new Map();
+    if (!p) return null;
+    groups.forEach((g, i) => g.forEach(a => of.set(a.alg, p[i])));
+    of.first = p[0];
+    of.n = groups.length;
+    return of;
+  }
+  const percent = p => (p < 0.01 ? '<1' : p > 0.99 ? '>99' : String(Math.round(100 * p)));
   function renderAlgs() {
     const { set, id, c } = shown, list = $('alg-list'), main = mainsOf(id);
     list.innerHTML = '';
@@ -797,6 +807,9 @@
     $('case-mark').replaceChildren(markButtons(() => markOf(set, id), (m) => { setMark(set, [id], m); freshen(); }));
     // (proven for the alg by itself: the order also counts how it fits into a solve)
     const proven = c.proven ? c.algs.reduce((x, y) => (y.cost < x.cost ? y : x)) : null;
+    const sure = chancesOf(id, c);
+    $('case-sure').textContent = sure && sure.n > 1 ? caption('algs.sure', { p: percent(sure.first), s: (Confidence.SIGMA[Hand.get()] * Pace.factor(hand())).toFixed(2) }) : '';
+    $('case-sure').title = caption('algs.sure.title');
     const rows = grouped(id, c, sortBy()).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg || a.own || a === proven || main.includes(a.alg)); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
     for (const [a, more, open] of rows) {
       const li = el('li', `alg-move${main.includes(a.alg) ? ' main' : ''}${a === proven ? ' proven' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
@@ -804,7 +817,7 @@
       li.tabIndex = 0;
       const from = sourceText(a);
       li.innerHTML = `<span class="alg">${algHtml(a, 0, true)}${a === proven ? ` <span class="proven-mark" title="${esc(caption('algs.proven.alg'))}">◆</span>` : ''}${from ? ` <span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(from)}</span>` : ''}</span><span class="more"></span>`
-        + `<span class="time">${secs(set, a)}</span><span class="stm">${a.stm}</span>`;
+        + `<span class="time"${sure ? ` title="${esc(caption('algs.sure.alg', { p: percent(sure.get(a.alg)) }))}"` : ''}>${secs(set, a)}</span><span class="stm">${a.stm}</span>`;
       if (more > 0) {
         const b = el('button', 'link-btn grips', caption(open ? 'algs.grips.less' : 'algs.grips.short', { n: more }));
         b.type = 'button';
@@ -983,7 +996,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29967604');
+    await script('js/time-model.js?v=29967616');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), own = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -1092,7 +1105,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29967604');
+        await script('js/sheet.js?v=29967616');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
