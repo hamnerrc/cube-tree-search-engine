@@ -1,4 +1,4 @@
-// The algs page in headless Chrome: marks, sorting, other grips, triggers, an alg of one's own, the spreadsheet.
+// The algs page in headless Chrome: marks, sorting, alternate executions, triggers, an alg of one's own, the spreadsheet.
 // Not in the default run (it needs Chrome):  node test/algs-page-browser.js [screenshot dir]
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
 require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
@@ -20,7 +20,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await click('[data-show=learn]'); await sleep(300); assert.strictEqual(await ev("document.querySelectorAll('.case-tile').length"), 53); await click('[data-show=all]');
   console.log('marks: known, learning, not known');
 
-  // sorting and other grips
+  // sorting and alternate executions
   await open('oll', 'oll-28'); const ranked = await algs();
   const nums = (q) => ev(`[...document.querySelectorAll('.alg-move:not(.sub)')].map(l=>parseFloat(l.querySelector('${q}').lastChild.textContent))`);
   const sorted = a => a.every((x, i) => !i || a[i - 1] <= x);
@@ -28,7 +28,10 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await choose('#alg-sort', 'rank'); assert.deepStrictEqual(await algs(), ranked);
   const grips = await ev("[...document.querySelectorAll('.grips')].map(b=>parseInt(b.textContent))"); assert.ok(grips.length); 
   await click('.grips'); assert.strictEqual((await algs()).length, ranked.length + grips[0]); await shot('algs-grips'); await click('.grips');
-  console.log(`sorted by time, moves, ranking; ${ranked.length} algs, ${grips.reduce((a, b) => a + b, 0)} more in other grips`);
+  // the best ranked execution is the one on top, whatever the sort
+  const heads = () => ev("[...document.querySelectorAll('.alg-move:not(.sub)')].map(l=>l.dataset.alg).sort()"), top = await heads();
+  for (const s of ['moves', 'time', 'az', 'rank']) { await choose('#alg-sort', s); assert.deepStrictEqual(await heads(), top, s); }
+  console.log(`sorted by time, moves, ranking; ${ranked.length} algs, ${grips.reduce((a, b) => a + b, 0)} alternate executions`);
   await click('#triggers'); assert.ok(/\(R U R' U'\)|\(R U' R'\)|\(R' U' R\)|\(R U R'\)/i.test(await text('#alg-list'))); await shot('algs-triggers'); await click('#triggers');
 
   // an alg of one's own: a listed one, a wrong one, a typing mistake, a new one (2H and OH), made mine, removed

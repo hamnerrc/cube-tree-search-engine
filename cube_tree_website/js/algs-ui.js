@@ -402,7 +402,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29966733');
+      worker = new Worker('js/alg-search-worker.js?v=29966764');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -518,7 +518,7 @@
     const two = Hand.get() === '2h';
     $('fingertricks-row').hidden = !two;
     $('grip-key').hidden = !two || !pref('fingertricks', false);
-    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29966733').then(() => { if (shown) renderAlgs(); }, () => {});
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29966764').then(() => { if (shown) renderAlgs(); }, () => {});
   }
   function bindTools() {
     document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); renderSet(); }));
@@ -584,14 +584,21 @@
     if (play) holdTimer = setTimeout(() => { if (shown && shown.alg === a.alg && $('case-dialog').open) player.play(); }, HOLD_MS);
     [...$('alg-list').children].forEach(li => li.classList.toggle('active', li.dataset.alg === a.alg));
   }
-  // the same turns in another grip go under the first of them
+  // alternate executions of the same turns go under the best ranked of them
   function byTurns(list) {
     const seen = new Map();
     for (const a of list) {
-      const key = a.own ? a.alg : AlgTools.sameTurnsKey(a.alg);
+      const key = AlgTools.sameTurnsKey(a.alg);
       if (seen.has(key)) seen.get(key).push(a); else seen.set(key, [a]);
     }
     return [...seen.values()];
+  }
+  // the solver's algs first, then by the best execution of each, as sorted
+  function grouped(id, c, sort) {
+    const main = mainsOf(id), by = (SORTS[sort] || SORTS.rank)[1], groups = byTurns(Moves.order(algsOf(id, c), costOf));
+    if (by) groups.sort((x, y) => by(x[0], y[0]));
+    const mine = g => g.some(a => main.includes(a.alg));
+    return main.length ? [...groups.filter(mine), ...groups.filter(g => !mine(g))] : groups;
   }
   // where an alg ranks among a case's different ones
   function rankOf(alg) {
@@ -602,7 +609,7 @@
     const { set, id, c } = shown, list = $('alg-list'), main = mainsOf(id);
     list.innerHTML = '';
     $('case-mark').replaceChildren(markButtons(() => markOf(set, id), m => setMark(set, [id], m)));
-    const rows = byTurns(ordered(id, c, $('alg-sort').value)).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg || main.includes(a.alg)); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
+    const rows = grouped(id, c, $('alg-sort').value).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg || a.own || main.includes(a.alg)); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
     for (const [a, more, open] of rows) {
       const li = el('li', `alg-move${main.includes(a.alg) ? ' main' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
       li.dataset.alg = a.alg;
@@ -711,7 +718,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29966733');
+    await script('js/time-model.js?v=29966764');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), own = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -820,7 +827,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29966733');
+        await script('js/sheet.js?v=29966764');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
