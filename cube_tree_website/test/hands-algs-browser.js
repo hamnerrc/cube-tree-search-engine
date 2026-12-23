@@ -7,7 +7,7 @@ require('./browser-page')(async ({ ev, until, shot, go }) => {
   await go('algs.html');
   const count = (l, set) => l.join(' ').split(' ').filter(t => set.includes(t[0])).length;
   await ev("(()=>{const p=cubeProfiles.active();cubeProfiles.update(p.id,{answers:{leftHanded:false,ohHand:'right'},prefs:{never:[]}});Hand.set('oh');return 1})()");
-  const first = async (id) => { await go(`algs.html?${Math.random()}#oll/${id}`); await until("document.getElementById('case-dialog').open && document.querySelectorAll('.alg-move').length > 1"); return ev("[...document.querySelectorAll('.alg-move')].map(l=>l.dataset.alg)"); };
+  const first = async (id) => { await go(`algs.html?${Math.random()}#oll/${id}`); await until("!document.getElementById('case-panel').hidden && document.querySelectorAll('.alg-move').length > 1"); return ev("[...document.querySelectorAll('.alg-move')].map(l=>l.dataset.alg)"); };
   const oh = await first('oll-27'); assert.ok(count(oh.slice(0, 1), 'L') > 2, oh[0]); await shot('algs-right-hand'); console.log('OLL 27, right hand:', oh[0]);
   // (typing it finds its case; adding it says it is there)
   await ev(`(()=>{document.getElementById('own-alg').value=${JSON.stringify(oh[1])};document.getElementById('own-form').requestSubmit();return 1})()`); await until("/^Already/.test(document.getElementById('own-note').textContent)");

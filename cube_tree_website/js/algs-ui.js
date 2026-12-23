@@ -94,7 +94,7 @@
   }
   // cost of an alg in 1/100 s, as ranked
   const costOf = a => a.cost;
-  const SORTS = { rank: ['Our ranking', null], time: ['Time', (a, b) => a.cs - b.cs], moves: ['Moves', (a, b) => a.stm - b.stm], az: ['A to Z', (a, b) => (a.alg < b.alg ? -1 : 1)] };
+  const SORTS = { rank: ['Our ranking', null], time: ['Time', (a, b) => a.cs - b.cs], moves: ['Moves', (a, b) => a.stm - b.stm] };
   const mainsOf = id => marks.main[id] || [];
   // the solver's algs first, then as sorted
   function ordered(id, c, sort = 'rank') {
@@ -129,7 +129,9 @@
         b.dataset.set = s.id;
         b.title = s.title;
         b.append(el('span', 'set-name', s.name), el('span', 'set-count'));
-        b.addEventListener('click', () => { $('alg-search').value = ''; setHash(s.id); openSet(s.id); });
+        b.addEventListener('click', () => { $('alg-search').value = ''; if (s.id !== view.set) pushHash(s.id); if (sel) sel.linked = false; openSet(s.id); if (wide.matches) window.scrollTo(0, 0); });
+        // (its cases are on their way before the click)
+        b.addEventListener('pointerenter', () => { loadNames(s.id).catch(() => null); const S = AlgData.set(s.id); if (S.whole) AlgData.subset(s.id, 0, hand()).catch(() => null); });
         list.appendChild(el('li')).appendChild(b);
       }
       // the simple page starts with the sets of the method alone
@@ -194,7 +196,8 @@
   const TILE = (() => {
     const t = el('button', 'case-tile');
     t.type = 'button';
-    t.innerHTML = '<canvas aria-hidden="true"></canvas><span class="case-name"></span><span class="case-time"></span><span class="marks"><i class="m-known" title="known">✓</i><i class="m-learning" title="learning">●</i><i class="m-main" title="your main alg">★</i></span>';
+    t.tabIndex = -1;
+    t.innerHTML = '<canvas aria-hidden="true"></canvas><span class="case-name"></span><span class="case-time"></span><span class="marks"><i class="m-known" title="known">✓</i><i class="m-learning" title="learning">●</i><i class="m-main" title="your main alg">★</i></span><i class="m-proven" hidden>◆</i>';
     return t;
   })();
   function tile(set, k, i, c, withSet = false) {
@@ -210,10 +213,11 @@
     label.textContent = withSet ? caseTitle(set, name) : name;
     if (NICKNAMES[id]) label.after(el('span', 'case-nick', NICKNAMES[id]));
     b.setAttribute('aria-label', `${label.textContent}${mark ? `, ${mark}` : ''}`);
-    const fill = (x) => { const a = marks.main[id] || Moves.any() ? ordered(id, x)[0] : x.top; time.textContent = a ? secs(set, a) : ''; picture(canvas, set, x.state); };
+    const fill = (x) => { time.textContent = timeOf(set, id, x); if (x.proven) { const p = b.lastChild; p.hidden = false; p.title = caption('algs.proven.title'); } picture(canvas, set, x.state); };
     if (c) fill(c); else AlgData.subset(set, k, hand()).then(cs => fill(cs[i]), () => null);
     return b;
   }
+  const timeOf = (set, id, c) => { const a = marks.main[id] || Moves.any() ? ordered(id, c)[0] : c.top; return a ? secs(set, a) : ''; };
   const tileOf = t => (t.closest ? t.closest('.case-tile') : null);
   const place = b => ({ set: b.dataset.set, k: +b.dataset.k, i: +b.dataset.i });
   function paintMark(b, mark) { b.classList.toggle('known', mark === 'known'); b.classList.toggle('in-progress', mark === 'learning'); }
@@ -230,36 +234,113 @@
   const strokeOn = (b) => { const { set, k, i } = place(b); return markOf(set, NAMES[set][k][i][0]) === brush ? '' : brush; };
   function bindGrid() {
     const grid = $('case-grid');
-    grid.addEventListener('click', (e) => { const b = tileOf(e.target); if (b && !learnMode) { const p = place(b); openCase(p.set, p.k, p.i); } });
+    grid.addEventListener('click', (e) => { const b = tileOf(e.target); if (b && !learnMode) { const p = place(b); select(at(p.set, p.k, p.i), { open: true }); } });
     grid.addEventListener('pointerdown', (e) => { const b = tileOf(e.target); if (!b || !learnMode) return; e.preventDefault(); paint = { mark: strokeOn(b) }; flip(b, paint.mark); });
     grid.addEventListener('pointerover', (e) => {
       const b = tileOf(e.target);
-      if (!b) { hideCard(); return; }
-      if (learnMode) { if (paint && e.buttons) flip(b, paint.mark); } else if (e.pointerType === 'mouse') showCard(b);
+      if (b && learnMode && paint && e.buttons) flip(b, paint.mark);
     });
-    grid.addEventListener('pointerleave', hideCard);
-    grid.addEventListener('focusin', (e) => { const b = tileOf(e.target); if (b && !learnMode && b.matches(':focus-visible')) showCard(b); });
-    grid.addEventListener('focusout', hideCard);
-    grid.addEventListener('keydown', (e) => { const b = tileOf(e.target); if (b && learnMode && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flip(b, strokeOn(b)); } });
     document.addEventListener('pointerup', () => { paint = null; });
   }
 
-  function showCard(anchor) {
-    const card = $('case-card');
-    const { set, k, i } = place(anchor), cs = AlgData.loaded(set, k, hand());
-    if (!cs || !cs[i].algs.length) { card.hidden = true; return; }
-    const [id, name] = NAMES[set][k][i], all = ordered(id, cs[i]), a = all[0], n = all.length - 1;
-    card.innerHTML = `<div class="card-head"><span>${esc(caseTitle(set, name))}</span>${mainsOf(id).includes(a.alg) ? `<span class="card-tag">${esc(caption('algs.main'))}</span>` : ''}</div>`
-      + `<div class="alg">${algHtml(a)}</div><div class="card-meta"><span>${esc(sourceText(a))}</span><span>${secs(set, a)} · ${a.stm} STM</span></div>`
-      + (n ? `<div class="card-more">${esc(caption('algs.card.more', { n }))}</div>` : '');
-    card.hidden = false;
-    const r = anchor.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 24);
-    card.style.width = `${w}px`;
-    const h = card.offsetHeight, below = r.bottom + 8 + h < window.innerHeight;
-    card.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
-    card.style.top = `${below ? r.bottom + 8 : Math.max(8, r.top - h - 8)}px`;
+  // the cases on screen, in order, and the selected one of them: { set, k, i, alg }
+  let list = [], sel = null;
+  const keyOf = x => `${x.set} ${x.k} ${x.i}`;
+  const last = {};       // set -> the case selected in it last
+  const wide = matchMedia('(min-width: 861px)');   // the case beside the list; else a sheet under it
+  const at = (set, k, i) => list.findIndex(x => x.set === set && x.k === k && x.i === i);
+  const elOf = x => (x.el && x.el.isConnected ? x.el : null);
+  const isOpen = () => !$('case-panel').hidden;
+  function paintSelected(on = sel) {
+    const box = $('case-grid').hidden ? $('match-list') : $('case-grid');
+    box.querySelectorAll('[aria-current], [tabindex="0"]').forEach((b) => { b.removeAttribute('aria-current'); b.tabIndex = -1; });
+    const x = on && list[at(on.set, on.k, on.i)], b = x && elOf(x);
+    if (b) { b.setAttribute('aria-current', 'true'); b.tabIndex = 0; }
+    return b;
   }
-  function hideCard() { $('case-card').hidden = true; }
+  // case n of the list: marked at once, shown in the panel, in view. open: asked for (its link is in the address, a phone's sheet comes up)
+  function select(n, { open = false, focus = open, alg = null } = {}) {
+    const x = list[n];
+    if (!x) return;
+    column = null;
+    sel = { set: x.set, k: x.k, i: x.i };
+    last[x.set] = sel;
+    const b = paintSelected();
+    if (b && open) { b.scrollIntoView({ block: 'nearest' }); if (focus) b.focus({ preventScroll: true }); }
+    if (open || wide.matches || isOpen()) openCase(x.set, x.k, x.i, alg || x.alg || null, open);
+  }
+  // after the list has changed: the same case, else the last one of this set, else the first
+  function keepSelected() {
+    const has = x => x && at(x.set, x.k, x.i) >= 0;
+    if (sel && sel.set === view.set && sel.linked) { paintSelected(); return; }
+    const want = [sel, last[view.set]].find(has) || list[0];
+    if (!want) { closePanel(); return; }
+    if (wide.matches || isOpen()) select(at(want.set, want.k, want.i)); else if (list[0].el) list[0].el.tabIndex = 0;
+  }
+  const here = () => (sel ? at(sel.set, sel.k, sel.i) : -1);
+  // the subset before or after the one on screen, where a set is shown a subset at a time
+  function besideSub(d) {
+    const S = AlgData.set(view.set), ks = currentSubs();
+    return $('alg-search').value || ks.length > 1 || !S.subs[ks[0] + d] ? null : ks[0] + d;
+  }
+  let turning = false;
+  async function turnSub(d) {
+    const S = AlgData.set(view.set), k = besideSub(d);
+    if (turning || k === null) return;
+    turning = true;
+    const focus = !inPanel();
+    view.sub[S.id] = S.subs[k][0];
+    saveView();
+    sel = null;
+    delete last[S.id];
+    await renderSet();
+    turning = false;
+    if (list.length) select(d > 0 ? 0 : list.length - 1, { open: true, focus });
+  }
+  function move(d) {
+    const n = here(), to = n + d;
+    if (n >= 0 && Math.abs(d) === 1 && !list[to] && besideSub(d) !== null) { turnSub(d); return; }
+    select(n < 0 ? 0 : Math.max(0, Math.min(list.length - 1, to)), { open: true, focus: !inPanel() });
+  }
+  // the first case of the group before or after
+  function moveGroup(d) {
+    const n = here(), first = m => list.findIndex(x => x.head === list[m].head);
+    if (n < 0 || list[n].head === undefined) return;
+    let m = d > 0 ? list.findIndex((x, i) => i > n && x.head !== list[n].head) : first(n);
+    if (d < 0) m = m === n && n ? first(n - 1) : m;
+    if (m < 0 || m === n) { if (besideSub(d) !== null) turnSub(d); return; }
+    select(m, { open: true, focus: !inPanel() });
+  }
+  // typing a name goes to its case
+  let typedName = '', typedAt = 0;
+  function jumpTo(ch) {
+    const t = performance.now(), nameOf = x => NAMES[x.set][x.k][x.i][1].toLowerCase();
+    typedName = t - typedAt < 900 ? typedName + ch.toLowerCase() : ch.toLowerCase();
+    typedAt = t;
+    const words = list.map(x => [nameOf(x), ...nameOf(x).split(/[^a-z0-9+-]+/)]);
+    let n = words.findIndex(w => w.includes(typedName));
+    if (n < 0) n = words.findIndex(w => w.some(y => y.startsWith(typedName)));
+    if (n >= 0) select(n, { open: true, focus: !inPanel() });
+  }
+  const inPanel = () => $('case-panel').contains(document.activeElement);
+  // the case above or below: the nearest one of the next row, over group headings too; a short row on the way does not lose the column
+  let column = null;
+  function moveRow(d) {
+    const n = sel ? at(sel.set, sel.k, sel.i) : -1, b = n >= 0 && elOf(list[n]);
+    if (!b) { move(d); return; }
+    const from = b.getBoundingClientRect(), mid = r => r.left + r.width / 2, want = column === null ? mid(from) : column;
+    let best = -1, off = Infinity, top = null;
+    for (let m = n + d; list[m] && elOf(list[m]); m += d) {
+      const r = list[m].el.getBoundingClientRect();
+      if (Math.abs(r.top - from.top) < 4) continue;
+      if (top === null) top = r.top; else if (Math.abs(r.top - top) >= 4) break;
+      const o = Math.abs(mid(r) - want);
+      if (o < off) { off = o; best = m; }
+    }
+    if (best < 0) return;
+    select(best, { open: true, focus: !inPanel() });
+    column = want;
+  }
 
   // one set
   const message = (key) => { $('case-grid').innerHTML = `<p class="grid-empty">${esc(caption(key))}</p>`; };
@@ -284,7 +365,7 @@
         b.prepend(canvas);
         picture(canvas, S.id, pic);
       }
-      b.addEventListener('click', () => { view.sub[S.id] = value; saveView(); renderSet(); });
+      b.addEventListener('click', () => { view.sub[S.id] = value; saveView(); sel = null; renderSet(); });
       box.appendChild(b);
     };
     if (S.whole) add('', caption('algs.group.all'));
@@ -292,6 +373,7 @@
   }
   function renderProgress() {
     const S = AlgData.set(view.set), n = knownCount(S.id), full = Math.round(16 * n / S.n);
+    $('progress').hidden = !n;
     $('progress').innerHTML = `<span class="slots" aria-hidden="true">${Array.from({ length: 16 }, (_, k) => `<i class="${k < full ? 'on' : ''}"></i>`).join('')}</span><span class="count">${esc(caption('algs.progress', { known: n, total: S.n }))}</span>`;
   }
   async function renderDev() {
@@ -311,7 +393,6 @@
     const grid = $('case-grid');
     grid.hidden = false;
     $('grid-tools').hidden = false;
-    hideCard();
     resetPictures();
     $('set-name').textContent = S.name;
     const note = `algs.subset.${S.id}`;
@@ -333,25 +414,32 @@
       const best = Moves.any() ? ordered(NAMES[S.id][k][i][0], c)[0] : c.top;
       if (best) { sum += AlgData.seconds(S.id, best, h); n++; }
       const mark = markOf(S.id, NAMES[S.id][k][i][0]);
-      if (view.show === 'all' || mark === (view.show === 'learn' ? '' : view.show)) items.push({ k, i, c, head: [ks.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ') });
+      if (view.show === 'all' || mark === (view.show === 'learn' ? '' : view.show)) items.push({ set: S.id, k, i, c, head: [ks.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ') });
     }));
     if (n) $('subset-note').textContent = caption('algs.step', { t: (sum / n * Pace.factor(hand())).toFixed(2) });
     grid.innerHTML = '';
-    if (!items.length) { message(view.show === 'learn' ? 'algs.allKnown' : view.show === 'learning' ? 'algs.noneLearning' : 'algs.noneKnown'); return; }
-    let at = 0, last = '';
+    list = items;
+    if (!items.length) { closePanel(); message(view.show === 'learn' ? 'algs.allKnown' : view.show === 'learning' ? 'algs.noneLearning' : 'algs.noneKnown'); return; }
+    let n0 = 0, head = '';
     // a slice per frame, so that a big set never holds the page up
     const add = () => {
       if (mine !== turn) return;
       const frag = document.createDocumentFragment();
-      for (const until = performance.now() + 7; at < items.length && (at % 12 || performance.now() < until); at++) {
-        const x = items[at];
-        if (x.head !== last) { frag.appendChild(el('h3', 'grid-group', x.head)); last = x.head; }
-        frag.appendChild(tile(S.id, x.k, x.i, x.c));
+      for (const until = performance.now() + 7; n0 < items.length && (n0 % 12 || performance.now() < until); n0++) {
+        const x = items[n0];
+        if (x.head !== head) { frag.appendChild(el('h3', 'grid-group', x.head)); head = x.head; }
+        x.el = frag.appendChild(tile(S.id, x.k, x.i, x.c));
+        if (sel && x.k === sel.k && x.i === sel.i && sel.set === S.id) found = x.el;
       }
       grid.appendChild(frag);
-      if (at < items.length) requestAnimationFrame(add);
+      // (the selected case of a big set comes later than the first ones)
+      if (found && n0 > 12) { paintSelected(); found.scrollIntoView({ block: 'nearest' }); }
+      found = null;
+      if (n0 < items.length) requestAnimationFrame(add);
     };
+    let found = null;
     add();
+    keepSelected();
     performance.mark('algs-set-shown');
   }
 
@@ -364,7 +452,6 @@
     $('dev-note').hidden = true;
     $('set-name').textContent = caption('algs.searchTab');
     resetPictures();
-    hideCard();
   }
   let WORDS = null;
   // the word index of 15,000 cases, built in slices
@@ -397,8 +484,11 @@
       if (typed.every((w) => { if (x.w.includes(w)) { exact++; return true; } return x.w.some(y => y.startsWith(w)); })) hits.push({ x, exact });
     }
     hits.sort((a, b) => b.exact - a.exact || a.x.si - b.x.si || a.x.k - b.x.k || a.x.i - b.x.i);
-    for (const { x } of hits.slice(0, 60)) grid.appendChild(tile(x.set, x.k, x.i, null, true));
+    list = hits.slice(0, 60).map(({ x }) => ({ set: x.set, k: x.k, i: x.i, el: grid.appendChild(tile(x.set, x.k, x.i, null, true)) }));
+    $('search-note').textContent = hits.length > 60 ? caption('algs.matches', { shown: 60, total: hits.length }) : '';
     if (!hits.length) message('algs.empty');
+    sel = null;
+    if (list.length) select(0); else closePanel();
   }
   const isPartial = t => Object.keys(MOVE_TABLE_KEYS).some(m => m.startsWith(t));
   const MOVE_TABLE_KEYS = Object.fromEntries([...'URFDLBurfdlbMESxyz'].flatMap(f => [f, `${f}'`, `${f}2`]).map(m => [m, 1]));
@@ -413,7 +503,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29967061');
+      worker = new Worker('js/alg-search-worker.js?v=29967495');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -441,7 +531,7 @@
       solves.forEach((s, x) => {
         const b = el('button', 'link-btn', caseTitle(s.set, NAMES[s.set][s.k][s.i][1]));
         b.type = 'button';
-        b.addEventListener('click', () => openCase(s.set, s.k, s.i));
+        b.addEventListener('click', () => openCase(s.set, s.k, s.i, null, true));
         if (x) note.append(' · ');
         note.append(b);
       });
@@ -450,8 +540,9 @@
     renderGhost();
   }
   function renderMatches(complete = true) {
-    const list = $('match-list');
-    list.innerHTML = '';
+    const box = $('match-list');
+    box.innerHTML = '';
+    list = matches;
     resetPictures();
     matches.forEach((m, x) => {
       const row = el('button', `match-row${x === active ? ' active' : ''}`);
@@ -461,12 +552,13 @@
       const text = el('span', 'match-text');
       text.innerHTML = `<span class="case-name">${esc(caseTitle(m.set, NAMES[m.set][m.k][m.i][1]))}</span><span class="alg">${algHtml(m.a, typedNow.done.length)}</span>`;
       row.append(canvas, text, el('span', 'match-time', secs(m.set, m.a)));
-      row.addEventListener('click', () => openCase(m.set, m.k, m.i, m.alg));
-      list.appendChild(row);
+      row.addEventListener('click', () => pick(x, true));
+      m.el = box.appendChild(row);
       picture(canvas, m.set, m.c.state);
     });
-    if (!matches.length) list.textContent = caption(complete ? 'algs.noMatch' : 'algs.loading');
+    if (matches.length) pick(Math.max(0, active)); else { closePanel(); box.textContent = caption(complete ? 'algs.noMatch' : 'algs.loading'); }
   }
+  const pick = (n, open = false) => { sel = null; select(n, { open }); };
   function renderGhost() {
     const input = $('alg-search'), text = input.value;
     let ghost = '';
@@ -519,9 +611,8 @@
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const m = typedNow && matches[Math.max(0, active)];
-        if (m) openCase(m.set, m.k, m.i, m.alg);
-        else { const b = $('case-grid').querySelector('.case-tile'); if (b) { const p = place(b); openCase(p.set, p.k, p.i); } }
-      } else if (e.key === 'Escape') { input.value = ''; updateSearch(); }
+        if (m) pick(Math.max(0, active), true); else select(Math.max(0, sel ? at(sel.set, sel.k, sel.i) : 0), { open: true });
+      } else if (e.key === 'ArrowDown' && !typedNow) { e.preventDefault(); select(Math.max(0, sel ? at(sel.set, sel.k, sel.i) : 0), { open: true }); } else if (e.key === 'Escape') { input.value = ''; updateSearch(); }
     });
   }
   // (the marks are two-handed)
@@ -529,10 +620,10 @@
     const two = Hand.get() === '2h';
     $('fingertricks-row').hidden = !two;
     $('grip-key').hidden = !two || !pref('fingertricks', false);
-    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29967061').then(() => { if (shown) renderAlgs(); }, () => {});
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29967495').then(() => { if (shown) renderAlgs(); }, () => {});
   }
   function bindTools() {
-    document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); renderSet(); }));
+    document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); if (sel) sel.linked = false; renderSet(); }));
     const learn = $('learn-mode');
     learn.textContent = caption('algs.learn.button');
     learn.addEventListener('click', () => {
@@ -540,7 +631,6 @@
       learn.setAttribute('aria-pressed', String(learnMode));
       document.body.classList.toggle('learning', learnMode);
       $('learn-hint').hidden = !learnMode;
-      hideCard();
     });
     $('learn-hint').append(markButtons(() => brush, (m) => { brush = m; }), el('span', '', caption('algs.learn.hint')));
     const triggers = $('triggers');
@@ -557,7 +647,7 @@
     bindExport();
   }
 
-  // case dialog
+  // the open case
   let cube = null, player = null, shown = null, holdTimer = 0;
   const HOLD_MS = 700;
   function setPref(key, value) { const p = profile(); if (p) cubeProfiles.update(p.id, { prefs: { [key]: value } }); }
@@ -592,7 +682,7 @@
     clearTimeout(holdTimer);
     player.pause();
     player.setSequence([a.pre, a.alg, a.post].join(' ').split(' ').filter(Boolean), [], 0, CaseDiagram.toColours(shown.c.state), { instant: true });
-    if (play) holdTimer = setTimeout(() => { if (shown && shown.alg === a.alg && $('case-dialog').open) player.play(); }, HOLD_MS);
+    if (play) holdTimer = setTimeout(() => { if (shown && shown.alg === a.alg && isOpen()) player.play(); }, HOLD_MS);
     [...$('alg-list').children].forEach(li => li.classList.toggle('active', li.dataset.alg === a.alg));
   }
   // alternate executions of the same turns go under the best ranked of them
@@ -619,13 +709,15 @@
   function renderAlgs() {
     const { set, id, c } = shown, list = $('alg-list'), main = mainsOf(id);
     list.innerHTML = '';
-    $('case-mark').replaceChildren(markButtons(() => markOf(set, id), m => setMark(set, [id], m)));
-    const rows = grouped(id, c, $('alg-sort').value).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg || a.own || main.includes(a.alg)); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
+    $('case-mark').replaceChildren(markButtons(() => markOf(set, id), (m) => { setMark(set, [id], m); freshen(); }));
+    // (proven for the alg by itself: the order also counts how it fits into a solve)
+    const proven = c.proven ? c.algs.reduce((x, y) => (y.cost < x.cost ? y : x)) : null;
+    const rows = grouped(id, c, $('alg-sort').value).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg || a.own || a === proven || main.includes(a.alg)); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
     for (const [a, more, open] of rows) {
-      const li = el('li', `alg-move${main.includes(a.alg) ? ' main' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
+      const li = el('li', `alg-move${main.includes(a.alg) ? ' main' : ''}${a === proven ? ' proven' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
       li.dataset.alg = a.alg;
       li.tabIndex = 0;
-      li.innerHTML = `<span class="alg">${algHtml(a, 0, true)}</span><span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(main.includes(a.alg) ? caption('algs.main') : sourceText(a))}</span>`
+      li.innerHTML = `<span class="alg">${algHtml(a, 0, true)}</span><span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${a === proven ? `<span class="proven-mark" title="${esc(caption('algs.proven.alg'))}">◆ ${esc(caption('algs.proven'))}</span> ` : ''}${esc(main.includes(a.alg) ? caption('algs.main') : sourceText(a))}</span>`
         + `<span class="time" title="${caption('algs.time.title')}"><small>${split(set, a)}</small>${secs(set, a)}</span><span class="stm">${a.stm}</span>`;
       if (more > 0) {
         const b = el('button', 'link-btn grips', caption(open ? 'algs.grips.hide' : more > 1 ? 'algs.grips' : 'algs.grips.one', { n: more }));
@@ -647,7 +739,7 @@
         readMarks();
         renderAlgs();
         showAlg(a);
-        renderMenu();
+        freshen();
       });
       const copy = el('button', 'btn quiet copy', 'Copy');
       copy.type = 'button';
@@ -671,50 +763,114 @@
       list.appendChild(li);
     }
   }
-  async function openCase(set, k, i, alg = null) {
+  // the marks and the time of the open case, on its tile
+  function freshen() {
+    const x = list[at(shown.set, shown.k, shown.i)], b = x && elOf(x);
+    if (b && b.classList.contains('case-tile')) {
+      paintMark(b, markOf(shown.set, shown.id));
+      b.classList.toggle('has-main', !!marks.main[shown.id]);
+      b.querySelector('.case-time').textContent = timeOf(shown.set, shown.id, shown.c);
+    }
+    if (!$('alg-search').value) renderProgress();
+    renderMenu();
+  }
+  // the panel shows one case; asked: its link goes into the address
+  let opening = 0;
+  async function openCase(set, k, i, alg = null, asked = false) {
+    const mine = ++opening;
     let c;
     try { c = (await AlgData.subset(set, k, hand()))[i]; await loadNames(set); } catch (e) { return; }
     const [id, name] = NAMES[set][k][i], S = AlgData.set(set);
-    shown = { set, k, i, id, c, alg, open: new Set() };
-    $('own-note').textContent = '';
-    $('own-alg').value = '';
     await refreshOwn(id, set);
-    if (!shown || shown.c !== c) return;
-    hideCard();
+    if (mine !== opening) return;
+    const other = !shown || shown.id !== id || shown.set !== set;
+    shown = { set, k, i, id, c, alg, open: new Set() };
+    if (other) { $('own-note').textContent = ''; $('own-alg').value = ''; }
     $('case-title').textContent = caseTitle(set, name) + (NICKNAMES[id] ? ` · ${NICKNAMES[id]}` : '');
-    $('case-sub').textContent = [S.subs[k][1], c.sub, caption(c.proven ? 'algs.proven' : 'algs.notProven')].filter(Boolean).join(' · ');
+    $('case-sub').replaceChildren(...[S.subs[k][1], c.sub].filter(Boolean).map(t => `${t} · `), el('span', c.proven ? 'proven-mark' : '', `${c.proven ? '◆ ' : ''}${caption(c.proven ? 'algs.proven' : 'algs.notProven')}`));
     $('case-sub').title = caption(c.proven ? 'algs.proven.title' : 'algs.notProven.title');
+    const n = at(set, k, i);
+    $('case-panel').dataset.case = `${set}/${id.split('/')[1]}`;
+    $('case-count').textContent = n < 0 ? '' : `${n + 1} / ${list.length}`;
+    $('case-prev').disabled = !list.length || n === 0 && besideSub(-1) === null;
+    $('case-next').disabled = !list.length || n === list.length - 1 && besideSub(1) === null;
     renderAlgs();
-    const dlg = $('case-dialog');
-    if (!dlg.open) dlg.showModal();
-    caseCube().resize();
-    if (algsOf(id, c).length) showAlg(algsOf(id, c).find(a => a.alg === alg) || ordered(id, c)[0]);
-    setHash(`${set}/${id.split('/')[1]}`);
+    if (other) $('alg-list').scrollTop = 0;
+    if (!isOpen()) {
+      $('case-panel').hidden = false;
+      document.body.classList.add('case-open');
+      caseCube().resize();
+      const b = paintSelected();
+      if (b && asked) b.scrollIntoView({ block: 'nearest' });
+    }
+    const a = algsOf(id, c).find(x => x.alg === alg) || ordered(id, c)[0];
+    if (a) showAlg(a);
+    if (asked) setHash(`${set}/${id.split('/')[1]}`);
   }
-  function bindDialog() {
-    const dlg = $('case-dialog');
-    $('case-close').addEventListener('click', () => dlg.close());
-    dlg.addEventListener('click', (e) => {
-      const r = dlg.getBoundingClientRect();
-      if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
+  function closePanel() {
+    opening++;
+    clearTimeout(holdTimer);
+    if (player) player.pause();
+    $('case-panel').hidden = true;
+    document.body.classList.remove('case-open');
+  }
+  const replay = () => {
+    const a = shown && algsOf(shown.id, shown.c).find(x => x.alg === shown.alg);
+    if (!player.playing && player.pos >= player.length && a) showAlg(a, true); else if (player.playing) player.pause(); else player.play();
+  };
+  // up and down in the algs
+  function moveAlg(d) {
+    const rows = [...$('alg-list').children], to = rows[Math.max(0, Math.min(rows.length - 1, rows.findIndex(r => r.dataset.alg === shown.alg) + d))], a = to && algsOf(shown.id, shown.c).find(x => x.alg === to.dataset.alg);
+    if (!a) return;
+    to.focus();
+    showAlg(a);
+  }
+  function toList() {
+    const b = paintSelected();
+    if (b) b.focus({ preventScroll: true }); else if (document.activeElement) document.activeElement.blur();
+  }
+  function bindKeys() {
+    document.addEventListener('keydown', (e) => {
+      const t = e.target, field = /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && t.type !== 'checkbox';
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
+      if (field) { if (e.key === 'Escape' && t.id !== 'alg-search' && inPanel()) toList(); return; }
+      const inAlgs = $('alg-list').contains(t), b = tileOf(t), done = () => e.preventDefault();
+      if (e.key === '/') { done(); $('alg-search').focus(); $('alg-search').select(); return; }
+      if (!list.length) return;
+      switch (e.key) {
+        case 'ArrowLeft': case 'ArrowRight': { const d = e.key === 'ArrowLeft' ? -1 : 1; done(); if (e.shiftKey) moveGroup(d); else move(d); break; }
+        case 'ArrowUp': case 'ArrowDown': { const d = e.key === 'ArrowUp' ? -1 : 1; if (!isOpen() && !b) return; done(); if (inAlgs) moveAlg(d); else moveRow(d); break; }
+        case 'Home': done(); select(0, { open: true, focus: !inPanel() }); break;
+        case 'End': done(); select(list.length - 1, { open: true, focus: !inPanel() }); break;
+        case ',': case '.': if (isOpen() && player) { done(); clearTimeout(holdTimer); player.step(e.key === ',' ? -1 : 1); } break;
+        case 'Enter':
+          if (b && learnMode) { done(); flip(b, strokeOn(b)); } else if (b && isOpen() && b.hasAttribute('aria-current')) { done(); const r = $('alg-list').querySelector('.active'); if (r) r.focus(); }
+          break;
+        case ' ':
+          if (b && learnMode) { done(); flip(b, strokeOn(b)); } else if (isOpen() && (b || inAlgs || t === document.body)) { done(); clearTimeout(holdTimer); replay(); }
+          break;
+        case 'Escape': if (!isOpen()) return; done(); if (wide.matches) toList(); else { closePanel(); toList(); setHash(view.set); } break;
+        default: if (/^[a-z0-9]$/i.test(e.key)) jumpTo(e.key);
+      }
     });
-    dlg.addEventListener('close', () => {
-      clearTimeout(holdTimer);
-      if (player) player.pause();
-      setHash(view.set);
-      // the marks may have changed under the tiles
-      document.querySelectorAll('#case-grid .case-tile').forEach((b) => { const { set, k, i } = place(b), id = NAMES[set][k][i][0]; paintMark(b, markOf(set, id)); b.classList.toggle('has-main', !!marks.main[id]); });
-      if (!$('alg-search').value) renderProgress();
-      renderMenu();
-    });
+  }
+  function bindPanel() {
+    $('case-close').addEventListener('click', () => { closePanel(); toList(); setHash(view.set); });
+    // (the focus stays on the button, for the next press)
+    $('case-prev').addEventListener('click', () => move(-1));
+    $('case-next').addEventListener('click', () => move(1));
+    wide.addEventListener('change', () => { if (wide.matches && list.length && !isOpen()) keepSelected(); });
+    window.addEventListener('resize', () => { if (cube && isOpen()) cube.resize(); });
+    // a sideways swipe on the sheet: the next case
+    let from = null;
+    const panel = $('case-panel');
+    panel.addEventListener('touchstart', (e) => { from = e.touches.length === 1 && !e.target.closest('.case-stage, input, select') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+    panel.addEventListener('touchend', (e) => { if (!from) return; const x = e.changedTouches[0].clientX - from.x, y = e.changedTouches[0].clientY - from.y; from = null; if (Math.abs(x) > 50 && Math.abs(x) > 2 * Math.abs(y)) move(x < 0 ? 1 : -1); }, { passive: true });
     const go = f => () => { clearTimeout(holdTimer); if (player) f(); };
     $('case-reset').addEventListener('click', go(() => player.seek(0, false)));
     $('case-back').addEventListener('click', go(() => player.step(-1)));
     $('case-fwd').addEventListener('click', go(() => player.step(1)));
-    $('case-play').addEventListener('click', go(() => {
-      const a = shown && algsOf(shown.id, shown.c).find(x => x.alg === shown.alg);
-      if (!player.playing && player.pos >= player.length && a) showAlg(a, true); else player.play();
-    }));
+    $('case-play').addEventListener('click', go(replay));
     $('own-form').addEventListener('submit', (e) => { e.preventDefault(); addOwn($('own-alg').value); });
     let drag = null;
     const stage = $('case-stage');
@@ -730,7 +886,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29967061');
+    await script('js/time-model.js?v=29967495');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), own = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -839,7 +995,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29967061');
+        await script('js/sheet.js?v=29967495');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -869,12 +1025,20 @@
     return { name: S.name, widths: [14, 24, 52, 8, 12, 11, 8, 10], rows };
   }
 
-  function setHash(h) { try { history.replaceState(null, '', h ? `#${h}` : location.pathname + location.search); } catch (e) { /* file: */ } }
+  // (a held arrow key would write the address more often than browsers allow)
+  let hashTimer = 0;
+  function pushHash(h) { clearTimeout(hashTimer); try { history.pushState(null, '', `#${h}`); } catch (e) { /* file: */ } }
+  function setHash(h) {
+    clearTimeout(hashTimer);
+    hashTimer = setTimeout(() => { try { history.replaceState(null, '', h ? `#${h}` : location.pathname + location.search); } catch (e) { /* file: */ } }, 150);
+  }
   // #set, or #set/case; old links name a case by the set its id belongs to
   async function openHash() {
     const m = /^#([a-z0-9-]+)(?:\/(.+))?$/.exec(location.hash || '');
     if (!m || !AlgData.set(m[1])) return false;
-    if (!m[2]) { if ($('case-dialog').open) $('case-dialog').close(); openSet(m[1]); return true; }
+    clearTimeout(hashTimer);
+    $('alg-search').value = '';
+    if (!m[2]) { if (sel) sel.linked = false; if (!wide.matches) closePanel(); openSet(m[1]); return true; }
     const want = decodeURIComponent(m[2]);
     for (const set of [m[1], ...MAN.sets.map(s => s.id)]) {
       await loadNames(set).catch(() => null);
@@ -883,8 +1047,10 @@
         const i = NAMES[set][k].findIndex(([id]) => (set === m[1] ? id.split('/')[1] === want : id === `${m[1]}/${want}`));
         if (i < 0) continue;
         if (!AlgData.set(set).whole || view.sub[set]) view.sub[set] = AlgData.set(set).subs[k][0];
+        // (a filter may leave it out of the list: it is shown all the same)
+        sel = last[set] = { set, k, i, linked: true };
         openSet(set);
-        openCase(set, k, i);
+        openCase(set, k, i, null, true);
         return true;
       }
     }
@@ -909,7 +1075,8 @@
     drawChip();
     bindSearch();
     bindTools();
-    bindDialog();
+    bindPanel();
+    bindKeys();
     bindGrid();
     renderGhost();
     try { MAN = await AlgData.manifest(); } catch (e) { message('algs.loadFailed'); return; }
@@ -920,15 +1087,12 @@
     const again = () => {
       $('set-tabs').innerHTML = '';
       updateSearch();
-      if ($('case-dialog').open && shown) openCase(shown.set, shown.k, shown.i, shown.alg);
+      if (isOpen() && shown) openCase(shown.set, shown.k, shown.i, shown.alg);
     };
     Hand.onChange(again);
     Moves.onChange(again);
     Hand.onChange(syncTricks);
     Pace.onChange(again);
-    document.addEventListener('keydown', (e) => {
-      if (e.key === '/' && document.activeElement !== $('alg-search') && !$('case-dialog').open) { e.preventDefault(); $('alg-search').focus(); }
-    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

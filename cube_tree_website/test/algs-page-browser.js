@@ -6,7 +6,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   const choose = (q, v) => ev(`(()=>{const s=document.querySelector(${JSON.stringify(q)});s.value='${v}';s.dispatchEvent(new Event('change',{bubbles:true}));return s.value})()`);
   const text = q => ev(`document.querySelector(${JSON.stringify(q)}).innerText`);
   const algs = () => ev("[...document.querySelectorAll('.alg-move')].map(l=>l.dataset.alg)");
-  const open = async (set, id) => { await go('about:blank').catch(() => null); await go(`algs.html#${set}/${id}`); await until("document.getElementById('case-dialog').open && document.querySelectorAll('.alg-move').length > 1"); };
+  const open = async (set, id) => { await go('about:blank').catch(() => null); await go(`algs.html#${set}/${id}`); await until(`document.getElementById('case-panel').dataset.case === '${set}/${id}' && document.querySelectorAll('.alg-move').length > 1`); };
   await go('algs.html');
   await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);cubeProfiles.setKnown(p.id,['oll/oll-1'],true);return 1})()");
   await go('algs.html'); await until("document.querySelectorAll('.case-tile').length === 57");
@@ -30,7 +30,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await click('.grips'); assert.strictEqual((await algs()).length, ranked.length + grips[0]); await shot('algs-grips'); await click('.grips');
   // the best ranked execution is the one on top, whatever the sort
   const heads = () => ev("[...document.querySelectorAll('.alg-move:not(.sub)')].map(l=>l.dataset.alg).sort()"), top = await heads();
-  for (const s of ['moves', 'time', 'az', 'rank']) { await choose('#alg-sort', s); assert.deepStrictEqual(await heads(), top, s); }
+  for (const s of ['moves', 'time', 'rank']) { await choose('#alg-sort', s); assert.deepStrictEqual(await heads(), top, s); }
   console.log(`sorted by time, moves, ranking; ${ranked.length} algs, ${grips.reduce((a, b) => a + b, 0)} alternate executions`);
   await click('#triggers'); assert.ok(/\(R U R' U'\)|\(R U' R'\)|\(R' U' R\)|\(R U R'\)/i.test(await text('#alg-list'))); await shot('algs-triggers'); await click('#triggers');
 

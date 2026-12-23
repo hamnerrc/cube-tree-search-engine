@@ -92,7 +92,7 @@ const server = http.createServer((q, r) => {
   await type("R U R' U' R' F R2 U' R' U' R U R' F'"); await sleep(400); const t = await ev(`document.getElementById('search-note').textContent`); console.log('     ', t); res.push(/PLL T/.test(t));
   await type('zbll t'); report('case name search', await ev(`__until(()=>document.querySelectorAll('#case-grid .case-tile').length>0)`), 100); await sleep(300); await longs('search', true); await shot('names');
   await nav('algs.html?dev=1#pll/t', 1500); await shot('case'); console.log('     ', await ev(`document.getElementById('case-title').textContent+' | '+document.querySelectorAll('#alg-list li').length+' algs | '+document.getElementById('dev-note').textContent`));
-  await ev(`document.querySelector('#alg-list .star').click();document.getElementById('case-close').click();1`); res.push(await ev(`document.querySelectorAll('.case-tile.has-main.known').length===1`));
+  await ev(`document.querySelector('#alg-list .star').click();1`); res.push(await ev(`document.querySelectorAll('.case-tile.has-main.known').length===1`));
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true }); await nav('algs.html#coll', 1200); await shot('phone');
   if (errors.length) console.log('page errors:\n', [...new Set(errors)].join('\n '));
   const over = res.filter(x => !x).length;

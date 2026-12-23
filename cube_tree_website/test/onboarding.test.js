@@ -85,7 +85,7 @@ test('every caption key named by the onboarding data and the info dialog exists'
     ...INFO_SECTION_KEYS.flatMap(k => [`info.${k}.title`, `info.${k}.text`]),
   ];
   for (const k of keys) assert.ok(Object.prototype.hasOwnProperty.call(CAPTIONS, k), k);
-  assert.strictEqual(caption('algs.card.more', { n: 2 }), CAPTIONS['algs.card.more'].replace('{n}', '2'));
+  assert.strictEqual(caption('algs.grips', { n: 2 }), CAPTIONS['algs.grips'].replace('{n}', '2'));
   assert.strictEqual(caption('no.such.key'), 'no.such.key');
 });
 
