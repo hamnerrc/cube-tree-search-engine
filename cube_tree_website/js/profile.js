@@ -81,6 +81,16 @@ function createProfileStore(storage = defaultProfileStorage()) {
   }
   function save(state) { safeSet(PROFILE_STORE_KEY, JSON.stringify(state)); }
 
+  const algsOf = (p) => { const a = (p && p.algs) || {}; return { main: { ...a.main }, known: { ...a.known }, learning: { ...a.learning }, own: { ...a.own } }; };
+  function editAlgs(id, f) {
+    const s = load(), p = s.profiles[id];
+    if (!p) return null;
+    p.algs = algsOf(p);
+    f(p.algs);
+    save(s);
+    return p.algs;
+  }
+
   const scoped = (base, id) => `${base}:${id}`;
 
   const store = {
@@ -106,7 +116,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
         onboarded: !!fields.onboarded,
         answers: { ...(fields.answers || {}) },
         prefs: { ...PROFILE_DEFAULT_PREFS, ...(fields.prefs || {}) },
-        algs: { main: {}, known: {} },
+        algs: algsOf(null),
       };
       s.profiles[id] = profile;
       s.activeId = id;
@@ -138,28 +148,22 @@ function createProfileStore(storage = defaultProfileStorage()) {
       save(s);
       return true;
     },
-    algs(id) {
-      const p = load().profiles[id];
-      const a = (p && p.algs) || {};
-      return { main: { ...(a.main || {}) }, known: { ...(a.known || {}) } };
-    },
+    // main: the solver's alg of a case; known / learning: their marks; own: algs they added
+    algs(id) { return algsOf(load().profiles[id]); },
     setMainAlg(id, caseId, alg) {
-      const s = load();
-      const p = s.profiles[id];
-      if (!p) return null;
-      p.algs = { main: { ...((p.algs || {}).main || {}) }, known: { ...((p.algs || {}).known || {}) } };
-      if (alg) { p.algs.main[caseId] = alg; p.algs.known[caseId] = true; } else delete p.algs.main[caseId];
-      save(s);
-      return p.algs;
+      return editAlgs(id, (a) => {
+        if (alg) { a.main[caseId] = alg; if (!a.learning[caseId]) a.known[caseId] = true; } else delete a.main[caseId];
+      });
     },
-    setKnown(id, caseIds, on = true) {
-      const s = load();
-      const p = s.profiles[id];
-      if (!p) return null;
-      p.algs = { main: { ...((p.algs || {}).main || {}) }, known: { ...((p.algs || {}).known || {}) } };
-      for (const c of [].concat(caseIds)) { if (on) p.algs.known[c] = true; else delete p.algs.known[c]; }
-      save(s);
-      return p.algs;
+    // mark: 'known', 'learning' or '' (neither)
+    setMark(id, caseIds, mark) {
+      return editAlgs(id, (a) => {
+        for (const c of [].concat(caseIds)) { delete a.known[c]; delete a.learning[c]; if (mark === 'known' || mark === 'learning') a[mark][c] = true; }
+      });
+    },
+    setKnown(id, caseIds, on = true) { return store.setMark(id, caseIds, on ? 'known' : ''); },
+    setOwnAlgs(id, caseId, list) {
+      return editAlgs(id, (a) => { if (list && list.length) a.own[caseId] = list; else delete a.own[caseId]; });
     },
     signOut() {
       const s = load();
@@ -205,7 +209,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
         onboarded: !!p.onboarded,
         answers: { ...(p.answers || {}) },
         prefs: { ...PROFILE_DEFAULT_PREFS, ...(p.prefs || {}) },
-        algs: { main: { ...((p.algs || {}).main || {}) }, known: { ...((p.algs || {}).known || {}) } },
+        algs: algsOf(p),
       };
       s.activeId = id;
       save(s);

@@ -5,7 +5,7 @@
  */
 'use strict';
 
-importScripts('facelet-cube.js', 'alg-data.js');
+importScripts('facelet-cube.js', 'alg-data.js', 'alg-tools.js');
 
 const SKIP = new Set(['ols']); // 7,622 cases: browsed by placement, not searched
 const FIRST = ['oll', 'pll', 'coll', 'cmll', 'wv', 'zbll', 'zbls'];
@@ -17,48 +17,19 @@ const DONE = {};     // hand -> number of sets read
 const LOADING = {};
 let query = null, sent = '';
 
-const PERMS = new Map();
-function permOf(tok) {
-  if (!PERMS.has(tok)) {
-    const id = Array.from({ length: 54 }, (_, i) => String.fromCharCode(256 + i)).join('');
-    PERMS.set(tok, [...applyAlgorithm(id, tok)].map(c => c.charCodeAt(0) - 256));
-  }
-  return PERMS.get(tok);
-}
-const act = (s, toks) => toks.reduce((x, t) => (t ? permOf(t).map(i => x[i]) : x), s);
-const inverse = toks => toks.slice().reverse().map(t => (t.endsWith('2') ? t : t.endsWith("'") ? t.slice(0, -1) : `${t}'`));
-
-const CORNERS = [[8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11], [29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51]];
-const EDGES = [[5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25], [30, 43], [34, 52], [23, 12], [21, 41], [50, 39], [48, 14]];
-// what a set sees of a solved cube: roles P and S whole, O its first sticker, F nothing.
-// Turned by the inverse of an alg, it is the picture of the case the alg solves.
-const views = new Map();
-function solvedView(roles) {
-  if (!views.has(roles)) {
-    const s = [...'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'];
-    CORNERS.concat(EDGES).forEach((f, p) => f.forEach((x, k) => { if (roles[p] === 'F' || (roles[p] === 'O' && k)) s[x] = '.'; }));
-    views.set(roles, s);
-  }
-  return views.get(roles);
-}
-const U_OF = ['', 'U', 'U2', "U'"];
-const HOLDS = ['', 'x', 'x2', "x'", 'z', "z'"].flatMap(a => ['', 'y', 'y2', "y'"].map(b => [a, b].filter(Boolean)));
-const centresHome = s => [0, 1, 2, 3, 4, 5].every(f => s[9 * f + 4] === 'URFDLB'[f]);
-
 function solves(toks) {
-  const out = [];
-  const back = inverse(toks);
-  // the hold the alg ends in: undoing the alg from there brings the centres home
-  const hold = HOLDS.find(h => centresHome(act(act(solvedView('P'.repeat(20)), h), back)));
-  if (!hold) return out;
+  const { act, inverse, solvedView, ends, U_OF } = AlgTools, out = [], back = inverse(toks);
   for (const set of ORDER) {
     const map = STATES[set];
     if (!map) continue;
-    const view = solvedView(AlgData.set(set).roles);
+    const roles = AlgData.set(set).roles, view = solvedView(roles);
     let hit = null;
-    for (let b = 0; b < 4 && !hit; b++) {
-      const start = act(act(act(view, [U_OF[b]]), hold), back);
-      for (let a = 0; a < 4 && !hit; a++) hit = map.get(act(start, [U_OF[a]]).join('')) || null;
+    for (const [slice, hold] of ends(roles, back)) {
+      for (let b = 0; b < 4 && !hit; b++) {
+        const start = act(act(act(act(view, [U_OF[b]]), slice), hold), back);
+        for (let a = 0; a < 4 && !hit; a++) hit = map.get(act(start, [U_OF[a]]).join('')) || null;
+      }
+      if (hit) break;
     }
     if (hit) out.push({ set, k: hit[0], i: hit[1] });
   }

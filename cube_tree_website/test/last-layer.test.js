@@ -189,6 +189,26 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
   });
 }
 
+// an alg the solver added and made theirs: suggested first, with the U turns that make it solve the cube
+{
+  const { AlgTools: T } = require(js('alg-tools.js'));
+  const two = (a, u) => T.merged([...a.split(' '), u, ...a.split(' ')].filter(Boolean));
+  test('an added alg made the main one is suggested first and solves the case, from every U turn', () => {
+    for (const [set, found, want] of [['oll', two("R U2 R' U' R U' R'", 'U2'), 'oriented'], ['pll', two("R U' R U R U R U' R' U' R2", ''), 'done']]) {
+      const S = MANIFEST.sets.find(x => x.id === set), names = readJSON(`${set}/names.json`).flat(), cases = readJSON(`${set}/all.2h.json`).c;
+      const i = cases.findIndex(c => T.fit(S.roles, c[1], found)), id = names[i][0], f = T.fit(S.roles, cases[i][1], found), alg = found.join(' ');
+      L.setPrefs({ main: { [id]: alg }, own: { [id]: [{ alg, pre: f.pre, post: f.post, cs: { '2h': 150 }, cost: { '2h': 150 } }] } });
+      for (const a of ['', 'U', 'U2', "U'"]) for (const b of ['', 'U', 'U2', "U'"]) {
+        const cube = after([a, A.invertAlg(alg), b].filter(Boolean).join(' ')), s = L.suggestions(cube, { [set]: SETS[set] }, 'oll')[0];
+        assert.ok(s.main && s.caseId === id, `${set} ${a} ${b}`);
+        const end = L.stageOf(applyAlgorithm(cube, s.toks.join(' ')));
+        assert.ok(set === 'pll' ? end === want : ['oriented', 'epll', 'auf', 'done'].includes(end), `${set} ${a}/${b}: ${s.toks.join(' ')} -> ${end}`);
+      }
+    }
+    L.setPrefs({ main: {}, own: {} });
+  });
+}
+
 // every alg of every case, as the page writes it for a cube with U turns before and after the case
 {
   const WANT = { oll: ['oriented', 'epll', 'auf', 'done'], coll: ['epll', 'auf', 'done'], pll: ['done'], zbll: ['done'], '1lll': ['done'], ols: ['oriented', 'epll', 'auf', 'done'], zbls: ['eo', 'oriented', 'epll', 'auf', 'done'] };

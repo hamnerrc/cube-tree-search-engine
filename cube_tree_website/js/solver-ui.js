@@ -514,10 +514,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function syncLastLayerPrefs() {
     if (typeof LastLayer === 'undefined') return;
     const p = profile();
-    const algs = p && cubeProfiles ? cubeProfiles.algs(p.id) : { main: {}, known: {} };
+    const algs = p && cubeProfiles ? cubeProfiles.algs(p.id) : { main: {}, known: {}, own: {} };
     LastLayer.setPrefs({
       method: view.llMethod,
-      main: algs.main, known: algs.known, knownSets: answers().knownSets || [],
+      main: algs.main, known: algs.known, own: algs.own, knownSets: answers().knownSets || [],
       lastSlot: { ...(view.lsSets || {}) },
     });
   }

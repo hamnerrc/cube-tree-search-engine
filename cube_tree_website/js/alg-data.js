@@ -30,7 +30,7 @@ const AlgData = (() => {
   const chunks = new Map(); // "set/sub.hand" -> cases
   const chunkKey = (set, k, hand) => `${set}/${byId[set].subs[k][0]}.${hand}`;
   const stm = alg => alg.split(' ').filter(t => !/^[xyz]/.test(t)).length;
-  const expandAlg = ([alg, pre, post, cs, , , ...src]) => ({ alg, pre: AUF[pre], post: typeof post === 'string' ? post : AUF[post], cs, src, stm: stm(alg) });
+  const expandAlg = ([alg, pre, post, cs, cost, , ...src]) => ({ alg, pre: AUF[pre], post: typeof post === 'string' ? post : AUF[post], cs, cost, src, stm: stm(alg) });
   // a case's algs are unpacked when first read: a grid of cases needs only the top one's time
   class Case {
     constructor([sub, state, algs]) { this.sub = sub; this.state = state; this.raw = algs; }
@@ -57,5 +57,5 @@ const AlgData = (() => {
   // recognition + execution, in seconds
   const seconds = (set, a, hand) => byId[set].rec[hand] + a.cs / 100;
 
-  return { manifest, names, subset, whole, loaded, seconds, set: id => byId[id], sources: a => a.src.map(i => man.sources[i]), AUF, getJSON };
+  return { manifest, names, subset, whole, loaded, seconds, set: id => byId[id], stm, sources: a => a.src.map(i => man.sources[i]), AUF, getJSON };
 })();

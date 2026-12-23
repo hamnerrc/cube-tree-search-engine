@@ -66,12 +66,19 @@ const LastLayer = (() => {
 
   const caseLabel = (setId, data, kase) => AlgSets.caseTitle(data[setId] ? data[setId].data.name : setId, kase.name);
 
-  const PREFS = { method: 'oll', main: {}, known: {}, lastSlot: { zbls: true, ols: false, vls: false, hls: false, wv: true, sv: true } };
+  const PREFS = { method: 'oll', main: {}, known: {}, own: {}, lastSlot: { zbls: true, ols: false, vls: false, hls: false, wv: true, sv: true } };
   function setPrefs(p) { Object.assign(PREFS, p || {}); }
   const caseId = (setId, kase) => kase.id || `${setId}/${String(kase.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
   const stmOf = alg => String(alg).split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
   function orderedAlgs(setId, kase) {
     const main = PREFS.main[caseId(setId, kase)];
+    // the solver's alg is one they added themselves
+    const mine = main && !kase.algs.some(a => a.alg === main) && (PREFS.own[caseId(setId, kase)] || []).find(o => o.alg === main);
+    if (mine) {
+      const U = AlgSets.AUF, h = hand;
+      const added = { alg: mine.alg, pre: Math.max(0, U.indexOf(mine.pre)), post: U.includes(mine.post) ? U.indexOf(mine.post) : mine.post, cs: mine.cs[h], score: mine.cost[h], src: 'own' };
+      return [added, ...kase.algs];
+    }
     // (the files list the best first)
     return kase.algs.slice().sort((a, b) => (b.alg === main) - (a.alg === main));
   }

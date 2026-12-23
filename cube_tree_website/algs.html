@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree · Algs</title>
-    <link rel="stylesheet" href="styles.css?v=29966651">
-    <script src="js/profile.js?v=29966651"></script>
+    <link rel="stylesheet" href="styles.css?v=29966669">
+    <script src="js/profile.js?v=29966669"></script>
 </head>
 
 <body>
@@ -48,13 +48,15 @@
             <div class="grid-tools" id="grid-tools">
                 <div class="seg" role="group" aria-label="show">
                     <button type="button" class="chip" data-show="all" aria-pressed="true">All</button>
-                    <button type="button" class="chip" data-show="learn" aria-pressed="false">To learn</button>
+                    <button type="button" class="chip" data-show="learn" aria-pressed="false">Not known</button>
+                    <button type="button" class="chip" data-show="learning" aria-pressed="false">Learning</button>
                     <button type="button" class="chip" data-show="known" aria-pressed="false">Known</button>
                 </div>
                 <label class="pace">Times for <select class="select pace-select" aria-label="whose times are shown"></select></label>
-                <button type="button" class="btn learn-btn" id="learn-mode" aria-pressed="false">Mark what I know</button>
+                <span class="tool-buttons"><button type="button" class="btn" id="export-open">Export</button>
+                <button type="button" class="btn learn-btn" id="learn-mode" aria-pressed="false">Mark what I know</button></span>
             </div>
-            <p class="learn-hint" id="learn-hint" hidden></p>
+            <div class="learn-hint" id="learn-hint" hidden></div>
             <section class="case-grid" id="case-grid" aria-label="cases"></section>
             <section class="match-list" id="match-list" aria-label="matching algs" hidden></section>
         </section>
@@ -75,25 +77,47 @@
                     <button type="button" class="btn play" id="case-play" aria-label="play" title="Play">Play</button>
                     <button type="button" class="btn" id="case-fwd" aria-label="one move forward" title="Forward one move">Next &rsaquo;</button>
                 </div>
-                <button type="button" class="btn known-btn" id="case-known" aria-pressed="false">I know this case</button>
+                <div class="case-mark" id="case-mark"></div>
             </div>
             <div class="case-algs">
-                <p class="case-sub" id="case-sub"></p>
+                <div class="case-tools">
+                    <p class="case-sub" id="case-sub"></p>
+                    <label class="check"><input type="checkbox" id="triggers"> Bracket triggers</label>
+                    <label>Sort by <select class="select" id="alg-sort"></select></label>
+                </div>
                 <div class="alg-list-head" aria-hidden="true"><span>#</span><span>Alg</span><span>Time</span><span>STM</span></div>
                 <ol class="alg-list" id="alg-list"></ol>
+                <form class="own-form" id="own-form">
+                    <input type="text" class="input" id="own-alg" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Add an alg of your own" aria-label="add an alg of your own" aria-describedby="own-note">
+                    <button type="submit" class="btn">Add</button>
+                    <span class="own-note" id="own-note" role="status" aria-live="polite"></span>
+                </form>
             </div>
         </div>
     </dialog>
 
-    <script src="js/methods.js?v=29966651"></script>
-    <script src="js/hand.js?v=29966651"></script>
-    <script src="js/pace.js?v=29966651"></script>
-    <script src="js/captions.js?v=29966651"></script>
-    <script src="js/facelet-cube.js?v=29966651"></script>
-    <script src="js/pixel-cube.js?v=29966651"></script>
-    <script src="js/case-diagram.js?v=29966651"></script>
-    <script src="js/alg-data.js?v=29966651"></script>
-    <script src="js/algs-ui.js?v=29966651"></script>
+    <dialog class="popup export-dialog" id="export-dialog" aria-labelledby="export-title">
+        <div class="popup-head"><h2 id="export-title">Export</h2><button type="button" class="close-x" id="export-close" aria-label="close">&times;</button></div>
+        <div class="export-body">
+            <p class="own-note" id="export-note" role="status" aria-live="polite"></p>
+            <div class="export-sets" id="export-sets"></div>
+            <div class="export-foot">
+                <label>Per case <select class="select" id="export-count"><option value="1">my alg, or the best</option><option value="3">3 algs</option><option value="99">every alg</option></select></label>
+                <button type="button" class="btn primary" id="export-go">Download</button>
+            </div>
+        </div>
+    </dialog>
+
+    <script src="js/methods.js?v=29966669"></script>
+    <script src="js/hand.js?v=29966669"></script>
+    <script src="js/pace.js?v=29966669"></script>
+    <script src="js/captions.js?v=29966669"></script>
+    <script src="js/facelet-cube.js?v=29966669"></script>
+    <script src="js/pixel-cube.js?v=29966669"></script>
+    <script src="js/alg-tools.js?v=29966669"></script>
+    <script src="js/case-diagram.js?v=29966669"></script>
+    <script src="js/alg-data.js?v=29966669"></script>
+    <script src="js/algs-ui.js?v=29966669"></script>
 </body>
 
 </html>

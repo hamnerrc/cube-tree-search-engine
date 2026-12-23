@@ -50,7 +50,7 @@ pair at once, a multislot two pairs at once).
   critique's "longer") means **fewer moves per piece solved** (the cross's
   four edges, then a corner and an edge per pair), never a shorter step
   that only solves fewer pieces.
-- **Suggestions**: two to four picks, each with one reason. The
+- **Suggestions**: three picks (More: the rest), each with its seconds. The
   **critique** only suggests what the solver has switched on and their
   level allows, calls a step within a few percent of the best fine (pair
   choice is often taste), brings up other pieces only when they are clearly
@@ -189,6 +189,9 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
 - **Always ranked by time** (developer, 2026-12-22): no style question, and no
   setting that hides awkward algs, R2/L2 detours or wide moves. Every search
   uses every move type.
+- **Setup** (developer, 2026-12-22) asks name, average (a range) for 2H and OH,
+  method and variant for each, cross colours. One profile per device; a profile
+  that does one hand only has no 2H/OH switch. Test: `test/settings-browser.js`.
 - **The average sets the steps** (developer, 2026-12-22): XCross always;
   planning under 10 s; multislot under 8; XXCross and pseudo F2L under 6;
   XXXCross under 5 (4 of 935 professional solves start with one). All can be
@@ -203,19 +206,29 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
 - **Main and known algs**: a solver can make any alg their **main** alg for
   its case (★, on the algs page and in the suggestions); it is
   then the only suggestion ("your alg for this case") and the ghost. They
-  mark the cases they **know** (one by one, by sweeping across the case
-  grid in "mark what I know", or by answering which last layer they use);
+  mark the cases they **know** or are **learning** (one by one, by sweeping
+  across the case grid in "mark what I know", or by answering which last layer
+  they use);
   a last-layer alg they type themselves on the solving screen marks its
   case known on its own. The algs page counts what they know of each set.
 - **The algs page** (`algs.html`): every set research/ ranks, from
   `data/algs` (written by `research/tools/export-site.js`; nothing else
   writes it). A set of up to 600 cases is shown whole, a bigger one (1LLL,
-  OLS, EOLR) by subset. Filters all / to learn / known, and a hover card for
+  OLS, EOLR) by subset. Filters all / not known / learning /
+  known; the sets of the profile's method first; a hover card for
   the first alg. One search box finds cases by name ("oll 27", "t perm",
   "sune"), lists the algs that start with typed moves (Tab takes the ghost)
   and says which cases a typed alg solves; the move search runs in a worker
   (`js/alg-search-worker.js`) and leaves out OLS. A case opens with its
-  cube, which plays the chosen alg, and its algs. `algs.html?dev=1` turns on
+  cube, which plays the chosen alg, and its algs: recognition + execution, the
+  same turns in other grips under the first of them, sorted by our ranking
+  (default), time, moves or name, triggers in brackets if wished. A solver can
+  **add their own alg**: it has to solve the case on the cube
+  (`js/alg-tools.js`), then the time model ranks it among the others for each
+  hand (`js/time-model.js`, loaded when needed); made their main alg, it is
+  suggested on the solving screen too. **Export** writes a spreadsheet with a
+  tab per chosen set (`js/sheet.js`). Test: `test/algs-page-browser.js`.
+  `algs.html?dev=1` turns on
   developer mode in that browser (`?dev=0` off): the share of cases whose
   best alg we generated, from the git-ignored `data/algs/dev.json`. Users
   never see it. Speed budgets: `tools/perf-algs.js`, or
