@@ -18,8 +18,10 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await ev("[...document.querySelectorAll('#suggest-actions button')].find(b=>b.textContent==='More').click()"); assert.strictEqual((await picks()).length, 8);
   // whose times
   const set = (sel, v) => ev(`(()=>{const s=document.querySelector('${sel}');s.value='${v}';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()`);
-  await set('.pace-select', 'fastest'); const fast = await picks();
-  assert.ok(Math.abs(parseFloat(P[0].time) / parseFloat(fast[0].time) - 2) < 0.03, `${P[0].time} is twice ${fast[0].time}`);
+  // (the same alg in both: the search may still be finding better ones)
+  P = await picks(); await set('.pace-select', 'fastest'); const fast = await picks(), same = P.map(p => [p, fast.find(f => f.alg === p.alg)]).filter(x => x[1]);
+  const K = await ev("cubeProfiles.active().answers.speed / Pace.FASTEST['2h']");
+  assert.ok(same.length); for (const [p, f] of same) assert.ok(Math.abs(parseFloat(p.time) - K * parseFloat(f.time)) < 0.018, `${p.time} is not ${K.toFixed(2)} x ${f.time}`);
   await set('#metric-select', 'etm'); assert.ok((await picks()).every(p => /ETM$/.test(p.count)));
   await set('#theme-select', 'system'); assert.strictEqual(await ev('document.documentElement.dataset.theme'), await ev("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'")); await set('#theme-select', 'light');
   for (const t of ['display', 'steps', 'll', 'advanced']) { await ev(`(()=>{const d=document.getElementById('settings');if(!d.open)document.getElementById('settings-btn').click();document.querySelector('[data-tab=${t}]').click();return 1})()`); await sleep(120); await shot(`options-${t}`); }
@@ -46,5 +48,13 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await ev("navigator.clipboard.writeText = async (t) => { window.copied = t; }"); await ev("document.getElementById('share-btn').click()"); await sleep(100);
   const link = await ev('window.copied'); assert.ok(link.startsWith('https://cubedb.net/?puzzle=3x3&scramble=D2_L2_F2_U-'), link);
   assert.strictEqual(decodeURIComponent(link.split('&alg=')[1]).replace(/_/g, ' ').replace(/-/g, "'").split('\n').map(l => l.split('//')[0].trim()).filter(Boolean).join(' '), moves);
+  // the history: a new scramble with a step under the solver's own names, then the first solve opened again
+  await ev("(()=>{const i=document.querySelector('[aria-label=\"name for cross\"]');i.value='Cross!';i.dispatchEvent(new Event('change'));return 1})()");
+  await ev("document.getElementById('new-scramble-btn').click()"); await sleep(300); assert.strictEqual(await ev("document.getElementById('solution-input').value"), '');
+  await until(done, 60000); const kind = await ev("document.querySelector('#picks .pick').click(), document.getElementById('solution-input').value"); assert.match(kind, /\/\/ (Cross!|x+cross)/); await sleep(400);
+  await ev("document.getElementById('history-btn').click()"); assert.strictEqual(await ev("document.querySelectorAll('.history-solve').length"), 2); await shot('history');
+  await ev("document.querySelectorAll('.history-solve')[1].querySelector('.btn').click()"); await sleep(500);
+  assert.strictEqual((await ev("document.getElementById('solution-input').value")).trim(), solution.trim()); assert.strictEqual(await ev("document.getElementById('scramble-pos').textContent"), '1/2');
+  await ev("document.getElementById('history-btn').click()"); await ev("document.querySelectorAll('.history-solve')[0].querySelector('.quiet').click()"); assert.strictEqual(await ev("document.querySelectorAll('.history-solve').length"), 1); console.log('history: kept, opened again, deleted');
   console.log('the solve page works');
 });

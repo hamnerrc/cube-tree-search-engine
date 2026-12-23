@@ -1821,8 +1821,8 @@ function edgeLabel(pairCount, isRoot, isPseudo) {
   return edgeTypeLabel(pairCount, isRoot, isPseudo);
 }
 
+if (typeof StepNames === 'undefined' && typeof require === 'function') globalThis.StepNames = require('./step-names.js').StepNames;
 function solutionLines(session) {
-  const ordinal = n => ['1st', '2nd', '3rd', '4th'][n - 1] || `${n}th`;
   const lines = session.rotation ? [`${session.rotation} // inspection`] : [];
   const labels = [];
   let pairs = 0;
@@ -1831,10 +1831,7 @@ function solutionLines(session) {
     const node = session.nodeMap.get(row.targetNodeId);
     pairs = node ? (node.state.corners || []).length : before + (row.corners || []).length;
     const pseudo = /pseudo/i.test(row.type || '');
-    let label;
-    if (i === 0) label = ['cross', 'xcross', 'xxcross', 'xxxcross'][pairs] || `cross + ${pairs} pairs`;
-    else if (pairs - before <= 1) label = `${ordinal(pairs)} pair`;
-    else label = `${ordinal(before + 1)}/${ordinal(pairs)} pairs`;
+    let label = i === 0 ? StepNames.first(pairs) : StepNames.pair(Math.min(before + 1, pairs), pairs);
     if (pseudo) label += ' (pseudo)';
     labels.push(label);
   });

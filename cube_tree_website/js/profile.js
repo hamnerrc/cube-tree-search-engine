@@ -9,7 +9,7 @@ const LEGACY_PROFILE_KEYS = ['cubetree.criteria', 'cubetree.view', 'cubetree.ses
 const EXPORTED_PROFILE_KEYS = ['cubetree.criteria', 'cubetree.view'];
 // keys from before the rename, moved over once
 const OLD_KEY_NAMES = { 'cubecrit_search_criteria': 'cubetree.criteria', 'cubecrit_view_prefs': 'cubetree.view', 'cubecrit_session_state': 'cubetree.session' };
-const PROFILE_DEFAULT_PREFS = { theme: 'light', animSpeed: 1, ghost: true, metric: 'stm', pace: 'own' };
+const PROFILE_DEFAULT_PREFS = { theme: 'light', animSpeed: 1, ghost: true, metric: 'stm', pace: 'own', stickers: 'usual', plastic: 'black' };
 
 function memoryStorage() {
   const map = new Map();

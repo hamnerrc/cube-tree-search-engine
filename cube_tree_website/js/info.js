@@ -15,6 +15,20 @@ function installInfoDialog() {
     const keys = typeof INFO_SECTION_KEYS !== 'undefined' ? INFO_SECTION_KEYS : [];
     dialog.innerHTML = `<div class="popup-head"><h2>Help</h2><button type="button" class="close-x close-btn" aria-label="close">&times;</button></div><div class="info-body"></div>`;
     const body = dialog.querySelector('.info-body');
+    // this page's shortcuts first
+    const page = /algs\.html/.test(location.pathname) ? 'algs' : /train\.html/.test(location.pathname) ? 'train' : /solver\.html/.test(location.pathname) ? 'solve' : '';
+    if (page && matchMedia('(hover: hover)').matches) {
+        const h = document.createElement('h3'), dl = document.createElement('dl');
+        h.textContent = caption('keys.title');
+        dl.className = 'info-keys';
+        for (const [ks, what] of SHORTCUTS[page]) {
+            const dt = document.createElement('dt'), dd = document.createElement('dd');
+            for (const k of ks.split(' ')) dt.appendChild(document.createElement('kbd')).textContent = k;
+            dd.textContent = caption(`keys.${page}.${what}`);
+            dl.append(dt, dd);
+        }
+        body.append(h, dl);
+    }
     for (const k of keys) {
         const h = document.createElement('h3');
         h.textContent = caption(`info.${k}.title`);

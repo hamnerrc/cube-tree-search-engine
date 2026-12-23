@@ -76,7 +76,28 @@ const PC_COLOURS = {
   O: ['#ffb45c', '#ff8a00', '#c26400'],
   X: ['#7a7a76', '#5d5d5a', '#3f3f3d'], // a sticker that does not matter (alg-set case pictures)
 };
-const PC_BODY = ['#3a3a3a', '#1c1c1c', '#0c0c0c'];
+// told apart with any kind of colour blindness: the closest two are twice as far apart as in the usual set (CIEDE2000 19 against 9)
+const PC_COLOURS_BLIND = {
+  W: ['#ffffff', '#f4f4f0', '#b5b5b2'],
+  Y: ['#f6e352', '#f2d600', '#b39e00'],
+  G: ['#52c4ab', '#00a884', '#007c62'],
+  B: ['#5e78c9', '#1238b0', '#0d2982'],
+  R: ['#a55a5e', '#7a0c12', '#5a090d'],
+  O: ['#e59452', '#d96200', '#a14900'],
+  X: PC_COLOURS.X,
+};
+// the plastic: [body colours, half the width of a sticker]
+const PC_PLASTIC = {
+  black: [['#3a3a3a', '#1c1c1c', '#0c0c0c'], 0.41],
+  white: [['#f2f2ee', '#cfcfc9', '#a8a8a2'], 0.41],
+  stickerless: [['#3a3a3a', '#1c1c1c', '#0c0c0c'], 0.472],
+};
+// the profile's choice for every cube on the site
+function cubeLook() {
+  const p = typeof cubeProfiles !== 'undefined' && cubeProfiles ? cubeProfiles.active() : null, prefs = (p && p.prefs) || {};
+  const plastic = PC_PLASTIC[prefs.plastic] ? prefs.plastic : 'black', blind = prefs.stickers === 'blind';
+  return { key: `${plastic}${blind ? '-blind' : ''}`, colours: blind ? PC_COLOURS_BLIND : PC_COLOURS, body: PC_PLASTIC[plastic][0], half: PC_PLASTIC[plastic][1] };
+}
 
 const PC_RESOLUTIONS = { chunky: 170, fine: 400, smooth: 0 };
 
@@ -100,12 +121,20 @@ class PixelCube {
     this.zoom = 1;
     this.anim = null; // { axis, layers, angle }
     this.theme = { bg: [22, 22, 24], line: [241, 241, 238], floor: [255, 255, 255, 15] };
-    this.palette = {};
-    for (const [k, shades] of Object.entries(PC_COLOURS)) this.palette[k] = shades.map(hexToRgb);
-    this.bodyRgb = PC_BODY.map(hexToRgb);
+    this._look();
     this._raf = 0;
     this.resize();
   }
+
+  _look() {
+    const look = cubeLook();
+    this.palette = {};
+    for (const [k, shades] of Object.entries(look.colours)) this.palette[k] = shades.map(hexToRgb);
+    this.bodyRgb = look.body.map(hexToRgb);
+    this.half = look.half;
+  }
+  // the profile's stickers or plastic changed
+  refreshLook() { this._look(); this.draw(); }
 
   setFacelets(f) { this.facelets = f; this.draw(); }
   setResolution(mode) { this.resolution = PC_RESOLUTIONS[mode] !== undefined ? mode : 'chunky'; this.resize(); }
@@ -228,7 +257,7 @@ class PixelCube {
     }
     const viewDir = this._viewDirWorld();
     PC_STICKERS.forEach((s, i) => {
-      const half = 0.41;
+      const { half } = this;
       const lift = 0.5 + 0.004;
       const c = s.cubie.map((v, k) => v + s.n[k] * lift);
       const colour = this.facelets[i];

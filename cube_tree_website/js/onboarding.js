@@ -251,6 +251,20 @@
     SCREEN_RENDER[key](sec);
   }
 
+  // what the site does, for someone who has never been here
+  function renderWelcome() {
+    $('#onboard-title').textContent = caption('welcome.title');
+    const body = $('#screen'), row = (page, name, key) => el('li', {}, el('a', { href: page, text: name }), el('span', { text: caption(`welcome.${key}`) }));
+    body.innerHTML = '';
+    body.append(
+      el('p', { class: 'intro', text: caption('welcome.text') }),
+      el('ul', { class: 'welcome-list' }, row('index.html?start', 'Solve', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Train', 'train'), row('methods.html', 'Methods', 'methods')),
+      el('p', { class: 'sub', text: caption('welcome.times') }),
+      el('div', { class: 'speed-row welcome-go' }, el('button', { type: 'button', class: 'btn primary', id: 'welcome-start', onclick: () => startDraft(null) }, caption('welcome.start')), el('a', { class: 'btn', href: 'algs.html', text: caption('welcome.look') })),
+    );
+    $('#onboard-nav').hidden = true;
+  }
+
   function renderOnboarding() {
     $('#onboard-title').textContent = draft.editingId ? 'Profile setup' : 'New profile';
     const body = $('#screen');
@@ -264,7 +278,6 @@
     }
     more.hidden = !usesCfop();
     body.append(more);
-    if (!draft.editingId) body.prepend(el('p', { class: 'intro', text: caption('onboard.intro') }));
     body.append(deviceRow());
     $('#onboard-nav').hidden = false;
     $('#onboard-back').hidden = cubeProfiles.list().length < 2;
@@ -322,6 +335,6 @@
     if (active && active.onboarded && !params.has('profiles')) { location.replace('solver.html'); return; }
     if (active && (!params.has('profiles') || cubeProfiles.list().length === 1)) { startDraft(active); return; }
     // one profile per device; a device that already has more can still pick
-    if (cubeProfiles.list().length === 1) { cubeProfiles.signIn(cubeProfiles.list()[0].id); startDraft(cubeProfiles.active()); } else if (cubeProfiles.list().length) renderProfiles(); else startDraft(null);
+    if (cubeProfiles.list().length === 1) { cubeProfiles.signIn(cubeProfiles.list()[0].id); startDraft(cubeProfiles.active()); } else if (cubeProfiles.list().length) renderProfiles(); else if (params.has('start') || params.has('profiles')) startDraft(null); else renderWelcome();
   });
 })();

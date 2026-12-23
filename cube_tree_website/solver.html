@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29966791">
-    <script src="js/profile.js?v=29966791"></script>
+    <link rel="stylesheet" href="styles.css?v=29966803">
+    <script src="js/profile.js?v=29966803"></script>
     <script>
         (function () {
             var p = cubeProfiles && cubeProfiles.active();
@@ -44,6 +44,7 @@
                     <button type="button" class="btn tiny" id="scramble-prev" aria-label="previous scramble" title="Previous scramble">&lsaquo;</button>
                     <button type="button" class="btn tiny" id="scramble-next" aria-label="next scramble" title="Next scramble">&rsaquo;</button>
                     <button type="button" class="btn tiny" id="new-scramble-btn" title="New random scramble">New</button>
+                    <button type="button" class="btn tiny" id="history-btn">History</button>
                     <button type="button" class="btn tiny" id="scramble-edit-btn" aria-expanded="false" aria-controls="scramble-edit">Edit list</button>
                 </div>
             </div>
@@ -104,7 +105,6 @@
                 </div>
                 <div class="status-line" id="search-status" role="status" aria-live="polite"></div>
                 <div class="editor-foot">
-                    <p class="key-legend" id="key-legend" aria-hidden="true"></p>
                     <div class="editor-actions">
                         <button type="button" class="btn" id="undo-btn" disabled>Undo</button>
                         <button type="button" class="btn" id="copy-btn" title="Copy this scramble and its solution" disabled>Copy</button>
@@ -116,6 +116,11 @@
             </section>
         </div>
     </main>
+
+    <dialog class="popup history-dialog" id="history" aria-labelledby="history-title">
+        <div class="popup-head"><h2 id="history-title">History</h2><button type="button" class="close-x" id="history-close" aria-label="close">&times;</button></div>
+        <div class="history-body" id="history-body"></div>
+    </dialog>
 
     <dialog class="popup drawer" id="settings" aria-label="options">
         <div class="popup-head"><h2>Options</h2><button type="button" class="close-x" id="settings-close" aria-label="close">&times;</button></div>
@@ -135,6 +140,19 @@
                         <option value="system">Same as the computer</option>
                     </select>
                 </label>
+                <label class="field"><span class="name">Stickers</span>
+                    <select class="select" data-seg id="stickers-select" aria-label="stickers">
+                        <option value="usual">Usual</option>
+                        <option value="blind">Colour-blind</option>
+                    </select>
+                </label>
+                <label class="field"><span class="name">Cube</span>
+                    <select class="select" data-seg id="plastic-select" aria-label="cube">
+                        <option value="black">Black</option>
+                        <option value="white">White</option>
+                        <option value="stickerless">Stickerless</option>
+                    </select>
+                </label>
                 <label class="field"><span class="name">Animation speed <output id="anim-readout"></output></span>
                     <input type="range" class="slider" id="anim-speed" min="0" max="8" step="1" aria-label="animation speed">
                 </label>
@@ -148,6 +166,11 @@
                         <option value="etm">ETM</option>
                     </select>
                 </label>
+                <details class="field step-names" id="step-names">
+                    <summary class="name">Step names</summary>
+                    <p class="hint" data-caption="settings.names.hint"></p>
+                    <div class="row"></div>
+                </details>
                 <label class="check opt"><input type="checkbox" id="ghost-text"><span class="name">Suggestion in the solution box</span><span class="desc">The next step in grey ahead of the cursor; Tab takes it.</span></label>
             </div>
 
@@ -229,34 +252,36 @@
         </div>
     </dialog>
 
-    <script src="js/captions.js?v=29966791"></script>
-    <script src="js/info.js?v=29966791"></script>
-    <script src="js/segmented.js?v=29966791"></script>
-    <script src="js/skill-levels.js?v=29966791"></script>
-    <script src="js/pro-steps.js?v=29966791"></script>
-    <script src="js/script.js?v=29966791"></script>
-    <script src="js/facelet-cube.js?v=29966791"></script>
-    <script src="js/random-state-scramble.js?v=29966791"></script>
-    <script src="js/facelet-flags.js?v=29966791"></script>
-    <script src="js/cross-optimization.js?v=29966791"></script>
-    <script src="js/spelling-search.js?v=29966791"></script>
-    <script src="crossSolver/solver-helper.js?v=29966791"></script>
-    <script src="pseudoCrossSolver/solver-helper.js?v=29966791"></script>
-    <script src="js/search-scheduler.js?v=29966791"></script>
-    <script src="js/solver-bridge.js?v=29966791"></script>
-    <script src="js/hand.js?v=29966791"></script>
-    <script src="js/pace.js?v=29966791"></script>
-    <script src="js/time-model.js?v=29966791"></script>
-    <script src="js/moves.js?v=29966791"></script>
-    <script src="js/alg-tools.js?v=29966791"></script>
-    <script src="js/mirror-search.js?v=29966791"></script>
-    <script src="js/alg-data.js?v=29966791"></script>
-    <script src="js/alg-sets.js?v=29966791"></script>
-    <script src="js/last-layer.js?v=29966791"></script>
-    <script src="js/pixel-cube.js?v=29966791"></script>
-    <script src="js/solve-editor.js?v=29966791"></script>
-    <script src="js/suggest.js?v=29966791"></script>
-    <script src="js/solver-ui.js?v=29966791"></script>
+    <script src="js/captions.js?v=29966803"></script>
+    <script src="js/info.js?v=29966803"></script>
+    <script src="js/segmented.js?v=29966803"></script>
+    <script src="js/skill-levels.js?v=29966803"></script>
+    <script src="js/pro-steps.js?v=29966803"></script>
+    <script src="js/script.js?v=29966803"></script>
+    <script src="js/facelet-cube.js?v=29966803"></script>
+    <script src="js/random-state-scramble.js?v=29966803"></script>
+    <script src="js/facelet-flags.js?v=29966803"></script>
+    <script src="js/cross-optimization.js?v=29966803"></script>
+    <script src="js/spelling-search.js?v=29966803"></script>
+    <script src="crossSolver/solver-helper.js?v=29966803"></script>
+    <script src="pseudoCrossSolver/solver-helper.js?v=29966803"></script>
+    <script src="js/search-scheduler.js?v=29966803"></script>
+    <script src="js/solver-bridge.js?v=29966803"></script>
+    <script src="js/hand.js?v=29966803"></script>
+    <script src="js/pace.js?v=29966803"></script>
+    <script src="js/time-model.js?v=29966803"></script>
+    <script src="js/moves.js?v=29966803"></script>
+    <script src="js/alg-tools.js?v=29966803"></script>
+    <script src="js/mirror-search.js?v=29966803"></script>
+    <script src="js/alg-data.js?v=29966803"></script>
+    <script src="js/alg-sets.js?v=29966803"></script>
+    <script src="js/last-layer.js?v=29966803"></script>
+    <script src="js/pixel-cube.js?v=29966803"></script>
+    <script src="js/step-names.js?v=29966803"></script>
+    <script src="js/solve-history.js?v=29966803"></script>
+    <script src="js/solve-editor.js?v=29966803"></script>
+    <script src="js/suggest.js?v=29966803"></script>
+    <script src="js/solver-ui.js?v=29966803"></script>
 </body>
 
 </html>

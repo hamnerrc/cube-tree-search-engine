@@ -95,12 +95,9 @@ function userStepRow(session, tokens) {
   };
 }
 
+if (typeof StepNames === 'undefined' && typeof require === 'function') globalThis.StepNames = require('./step-names.js').StepNames;
 function stepLabel(isFirst, pairsBefore, pairsAfter, pseudo = false) {
-  const ordinal = n => ['1st', '2nd', '3rd', '4th'][n - 1] || `${n}th`;
-  let label;
-  if (isFirst) label = ['cross', 'xcross', 'xxcross', 'xxxcross'][pairsAfter] || `cross + ${pairsAfter} pairs`;
-  else if (pairsAfter - pairsBefore <= 1) label = `${ordinal(pairsAfter)} pair`;
-  else label = `${ordinal(pairsBefore + 1)}/${ordinal(pairsAfter)} pairs`;
+  let label = isFirst ? StepNames.first(pairsAfter) : StepNames.pair(Math.min(pairsBefore + 1, pairsAfter), pairsAfter);
   return pseudo ? `${label} (pseudo)` : label;
 }
 

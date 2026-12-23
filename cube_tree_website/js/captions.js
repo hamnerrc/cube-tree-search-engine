@@ -9,7 +9,15 @@ const CAPTIONS = {
   // index.html
   'onboard.welcome.title': 'Name',
   'onboard.welcome.text': 'Stored in this browser only.',
-  'onboard.intro': 'cubetree finds the fastest way to solve each step of a scramble, and lists the fastest algs for every case, two-handed and one-handed. Times come from a model fitted on thousands of solves by the fastest cubers.',
+  'welcome.title': 'The fastest way to solve each step',
+  'welcome.text': 'For every step of a solve, cubetree searches for the solution that is quickest to turn, not the shortest one.',
+  'welcome.solve': 'Paste a scramble or take a random one. At each step you see the fastest ways to go on, in seconds for your own speed.',
+  'welcome.algs': 'The fastest algs for every case of every common set, two-handed and one-handed. Add your own and see where they rank.',
+  'welcome.train': 'Plan a first step in 15 seconds, then see how much the fastest solution would have saved. Or drill your algs.',
+  'welcome.methods': 'Which method is fastest, and how sure that is.',
+  'welcome.times': 'The times come from a model of how hands turn a cube, fitted on thousands of reconstructed solves by the fastest cubers.',
+  'welcome.start': 'Set it up for me',
+  'welcome.look': 'Look at the algs first',
   'onboard.speed.title': 'Average',
   'onboard.speed.text': 'Sets which steps are suggested and whose times are shown. Options can change all of it.',
   'onboard.method.title': 'Method',
@@ -85,9 +93,22 @@ const CAPTIONS = {
   'suggest.greetingOne': 'One clear best step.',
   'suggest.keepGoing': 'No suggestion starts like that yet. Keep typing.',
   'suggest.title': 'Next step',
-  'keys.tab': 'take it',
-  'keys.arrows': 'other suggestions',
-  'keys.esc': 'first suggestion',
+  'settings.names.hint': 'Used in the solutions you write and copy. # is the number of the pair, #th the same as a word.',
+  'history.none': 'Solves you write here are kept, on this device.',
+  'history.open': 'Open',
+  'history.delete': 'Delete',
+  'keys.title': 'Shortcuts',
+  'keys.solve.tab': 'take the suggestion shown in grey',
+  'keys.solve.arrows': 'the other suggestions',
+  'keys.solve.esc': 'back to the first suggestion',
+  'keys.algs.slash': 'search the cases',
+  'keys.algs.tab': 'complete what you type',
+  'keys.algs.arrows': 'the matches',
+  'keys.algs.enter': 'open the case, or play the alg',
+  'keys.algs.esc': 'clear the search',
+  'keys.train.space': 'show the answer, then the next problem',
+  'keys.train.enter': 'grade the solution you typed',
+  'keys.train.m': 'mark the case as missed',
   'stage.preview': 'Preview',
   'stage.typing': 'Typing',
   'stage.scrambled': 'Scrambled',
@@ -283,8 +304,8 @@ const CAPTIONS = {
   'train.history.of': '{own}, best {best}',
   'train.history.cases': 'History: {n} cases shown, {missed} missed',
   'train.history.missed': 'missed {missed} of {seen}',
-  'info.keys.title': 'Solution bar',
-  'info.keys.text': 'One step per line. Tab takes the suggestion shown in grey, ↑/↓ cycle through the others, Esc goes back to the first. Anything after // is a comment. Typing the start of a step narrows the suggestions to ones that begin that way.',
+  'info.solution.title': 'Solution box',
+  'info.solution.text': 'One step per line. Anything after // is a comment. Typing the start of a step narrows the suggestions to ones that begin that way.',
   'info.cube.title': 'Cube',
   'info.cube.text': 'Drag to rotate, scroll or pinch to zoom, double-click to reset. The cube follows the caret; the slider under it plays the solution back.',
   'info.ranking.title': 'Ranking',
@@ -295,7 +316,13 @@ const CAPTIONS = {
   'info.profile.text': 'Stored in this browser only. Its page has a code that copies it to another device.',
 };
 
-const INFO_SECTION_KEYS = ['keys', 'cube', 'ranking', 'lastlayer', 'profile'];
+const INFO_SECTION_KEYS = ['solution', 'cube', 'ranking', 'lastlayer', 'profile'];
+// per page: [keys, what they do]
+const SHORTCUTS = {
+  solve: [['tab', 'tab'], ['↑ ↓', 'arrows'], ['esc', 'esc']],
+  algs: [['/', 'slash'], ['tab', 'tab'], ['↑ ↓', 'arrows'], ['enter', 'enter'], ['esc', 'esc']],
+  train: [['space', 'space'], ['enter', 'enter'], ['M', 'm']],
+};
 
 function caption(key, vars) {
   const text = Object.prototype.hasOwnProperty.call(CAPTIONS, key) ? CAPTIONS[key] : key;
@@ -304,5 +331,5 @@ function caption(key, vars) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CAPTIONS, INFO_SECTION_KEYS, caption };
+  module.exports = { CAPTIONS, INFO_SECTION_KEYS, SHORTCUTS, caption };
 }

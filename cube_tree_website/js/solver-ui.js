@@ -1325,14 +1325,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     renderSearcher();
   }
 
-  function renderKeyLegend() {
-    const el = $('key-legend');
-    if (!el) return;
-    el.hidden = !ghostOn();
-    const keys = k => k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join('');
-    el.innerHTML = [['tab', 'keys.tab'], ['↑ ↓', 'keys.arrows'], ['esc', 'keys.esc']]
-      .map(([k, c]) => `<span>${keys(k)} ${esc(caption(c))}</span>`).join('');
-  }
   function followLayout() {
     let t = 0;
     window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(layoutGutter, 60); });
@@ -1808,9 +1800,22 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
     const theme = $('theme-select');
     if (theme) theme.addEventListener('change', () => setPref({ theme: theme.value }));
+    // the solver's own step names
+    StepNames.set(prefs().stepNames);
+    for (const [k, usual] of Object.entries(StepNames.USUAL)) {
+      const i = document.createElement('input');
+      i.className = 'input';
+      i.placeholder = usual;
+      i.maxLength = 30;
+      i.setAttribute('aria-label', `name for ${usual}`);
+      i.value = (prefs().stepNames || {})[k] || '';
+      i.addEventListener('change', () => { setPref({ stepNames: StepNames.set({ ...prefs().stepNames, [k]: i.value }) }); again(); });
+      document.querySelector('#step-names .row').append(i);
+    }
+    for (const [id, key] of [['stickers-select', 'stickers'], ['plastic-select', 'plastic']]) $(id).addEventListener('change', (e) => { setPref({ [key]: e.target.value }); if (pixelCube) pixelCube.refreshLook(); });
     const speed = $('anim-speed');
     if (speed) speed.addEventListener('input', () => { setPref({ animSpeed: ANIM_SPEEDS[Number(speed.value)] }); syncLookControls(); });
-    const again = () => { renderEditor(); renderKeyLegend(); renderSearcher(); renderPath(getOrCreateSession(activeIndex)); };
+    const again = () => { renderEditor(); renderSearcher(); renderPath(getOrCreateSession(activeIndex)); };
     const metricSelect = $('metric-select');
     if (metricSelect) metricSelect.addEventListener('change', () => { setPref({ metric: metricSelect.value }); again(); });
     const ghost = $('ghost-text');
@@ -1866,6 +1871,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (theme) theme.value = document.documentElement.dataset.themeChoice;
     const metricSelect = $('metric-select');
     if (metricSelect) metricSelect.value = metric();
+    $('stickers-select').value = p.stickers === 'blind' ? 'blind' : 'usual';
+    $('plastic-select').value = PC_PLASTIC[p.plastic] ? p.plastic : 'black';
     const ghost = $('ghost-text');
     if (ghost) ghost.checked = ghostOn();
     const speed = $('anim-speed');
@@ -1902,24 +1909,64 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (!btn) return;
     btn.addEventListener('click', () => {
       const scr = typeof generateRandomStateScramble === 'function' ? generateRandomStateScramble() : generateScramble();
-      scrambleController.sequenceList.push(scr);
-      if (criteria) {
-        criteria.scrambles = scrambleController.sequenceList.slice();
-        try { localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...criteria, version: CRITERIA_VERSION }))); } catch (err) { /* not remembered */ }
-        const ta = $('scramble-input');
-        if (ta) ta.value = criteria.scrambles.join('\n');
-      }
+      addScramble(scr);
       scrambleController.activeIndex = scrambleController.sequenceList.length - 1;
       scrambleController.render();
     });
+    bindHistory();
+  }
+  function addScramble(scr) {
+    scrambleController.sequenceList.push(scr);
+    if (criteria) {
+      criteria.scrambles = scrambleController.sequenceList.slice();
+      try { localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...criteria, version: CRITERIA_VERSION }))); } catch (err) { /* not remembered */ }
+      const ta = $('scramble-input');
+      if (ta) ta.value = criteria.scrambles.join('\n');
+    }
   }
 
   function sameList(a, b) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
   }
 
+  // ---- history ----
+  const history_ = () => SolveHistory.open(localStorage, scopedKey(SolveHistory.KEY));
+  function renderHistory() {
+    const box = $('history-body'), list = history_().list(), node = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    box.replaceChildren();
+    if (!list.length) box.append(node('p', 'hint', caption('history.none')));
+    for (const x of list.slice(0, 300)) {
+      const row = node('article', 'history-solve'), head = node('div', 'history-head'), open = node('button', 'btn tiny', caption('history.open')), del = node('button', 'btn quiet', caption('history.delete'));
+      open.type = del.type = 'button';
+      open.addEventListener('click', () => { $('history').close(); openSolve(x); });
+      del.addEventListener('click', () => { history_().remove(x.scramble); row.remove(); });
+      head.append(node('span', 'day', new Date(x.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })), node('span', 'count', `${x.hand === 'oh' ? 'OH, ' : ''}${countText(SolveHistory.moves(x.text))}`), open, del);
+      row.append(head, node('p', 'scr', x.scramble), node('pre', '', x.text));
+      box.append(row);
+    }
+  }
+  // a solve from the history: its scramble joins the list, with what was written
+  function openSolve(x) {
+    const list = scrambleController.sequenceList;
+    let at = list.findIndex(s => cleanScramble(s) === x.scramble);
+    if (at < 0) { addScramble(x.scramble); at = list.length - 1; }
+    const session = getOrCreateSession(at);
+    if (at !== activeIndex) session._text = x.text;
+    scrambleController.activeIndex = at;
+    scrambleController.render();
+    if (editor && editor.value.trim() !== x.text) { editor.value = x.text; syncEditor(); }
+  }
+  function bindHistory() {
+    const d = $('history');
+    $('history-btn').addEventListener('click', () => { renderHistory(); d.showModal(); });
+    $('history-close').addEventListener('click', () => d.close());
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  }
+
   function persistSessionState() {
     try {
+      const here = sessions.get(activeIndex);
+      if (here && here._text !== undefined) history_().save(here.scramble, here._text, hand());
       const sessionsOut = {};
       const texts = {};
       for (const [idx, session] of sessions.entries()) {
@@ -1985,7 +2032,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     bindViewControls();
     bindSolutionActions();
     bindEditor();
-    renderKeyLegend();
     followLayout();
     bindCube();
     bindSearcher();

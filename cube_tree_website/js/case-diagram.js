@@ -9,12 +9,6 @@
 
 const CaseDiagram = (() => {
   const COLOUR_OF_FACE = { U: 'Y', D: 'W', F: 'G', B: 'B', R: 'O', L: 'R', '.': 'X' };
-  const HEX = {
-    Y: '#ffd500', W: '#e9e9e4', G: '#17c84c', B: '#1e5bff', O: '#ff8a00', R: '#e8231c', X: '#5d5d5a',
-  };
-  const LIGHT = {
-    Y: '#fff27a', W: '#ffffff', G: '#5cf58a', B: '#6f9bff', O: '#ffb45c', R: '#ff6a5c', X: '#7a7a76',
-  };
 
   const toColours = labels => [...labels].map(c => COLOUR_OF_FACE[c] || 'X').join('');
 
@@ -26,14 +20,15 @@ const CaseDiagram = (() => {
   };
 
   function topView(canvas, labels, opts = {}) {
+    const { colours } = cubeLook();
     canvas.width = SIZE;
     canvas.height = SIZE;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, SIZE, SIZE);
     const col = c => COLOUR_OF_FACE[c] || 'X';
     const fill = (key, x, y, w, h) => {
-      ctx.fillStyle = HEX[key]; ctx.fillRect(x, y, w, h);
-      if (w > 2 && h > 2) { ctx.fillStyle = LIGHT[key]; ctx.fillRect(x, y, w - 1, 1); ctx.fillRect(x, y, 1, h - 1); }
+      [ctx.fillStyle] = colours[key].slice(1); ctx.fillRect(x, y, w, h);
+      if (w > 2 && h > 2) { [ctx.fillStyle] = colours[key]; ctx.fillRect(x, y, w - 1, 1); ctx.fillRect(x, y, 1, h - 1); }
     };
     const x0 = 1 + T + G, y0 = 1 + T + G;
     if (opts.body) { ctx.fillStyle = opts.body; ctx.fillRect(x0 - 1, y0 - 1, FACE + 2, FACE + 2); }
@@ -51,8 +46,9 @@ const CaseDiagram = (() => {
   let iso = null, isoLine = '';
   const rgba = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
   function isoMap(line) {
-    if (iso && isoLine === line) return iso;
-    isoLine = line;
+    const key = `${line} ${cubeLook().key}`;
+    if (iso && isoLine === key) return iso;
+    isoLine = key;
     const c = document.createElement('canvas');
     c.width = 170; c.height = 153;
     const cube = new PixelCube(c, { resolution: 'chunky', backFaces: false });
