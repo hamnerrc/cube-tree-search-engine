@@ -21,7 +21,7 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json')
   }
   assert.deepStrictEqual([StepGoals.rotation('y y'), StepGoals.rotation("x x'"), StepGoals.rotation('')], ['y2', '', '']);
 
-  let where = '', tried = 0, rows = 0, slowest = 0; const seen = new Set();
+  let where = '', others = 0, tried = 0, rows = 0, slowest = 0; const seen = new Set();
   for (const hand of ['2h', 'oh', '2hm']) for (const flow of data.flows) {
     const g = new MethodGuide(flow.id, { data, algs: AlgData, hand, search: () => new Promise(() => {}), holds: () => [''] });
     if (g.sets.includes('1lll')) continue;
@@ -45,13 +45,17 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json')
           assert.ok(MethodGuide.further(stage, after) && after.at[g.paths.indexOf(p)] >= k, `${tag}: ${r.toks.join(' ')}`);
           if (k === p.length - 1) assert.strictEqual(after.state, 'done', `${tag}: ${r.toks.join(' ')}`);
         }
-        // (Mehta's sets: with the D layer turned it may be another, quicker case)
-        if (mine[0].caseId !== c.id) assert.ok(MethodGuide.PRES(node).length > 4 && mine[0].seconds <= g.lists[node.set].cases.find(x => x.id === c.id).raw[0][3] / 100 + 0.4, `${tag}: ${mine[0].caseId} for ${c.id}`);
+        // (Mehta's sets: with the D layer turned it may be another, quicker case. These cubes are a few moves from solved: now and then another side
+        // than the one built on so far comes out as the base, by another case's alg)
+        const bases = (goals, f) => new Set(goals.flatMap(x => StepGoals.met(x, f)).map(([r]) => applyAlgorithm(f, r)[31])), built = k ? bases(p[k - 1].goals, cube) : new Set();
+        const otherBase = () => ![...bases(node.goals, applyAlgorithm(cube, mine[0].toks.join(' ')))].some(b => built.has(b));
+        if (mine[0].caseId !== c.id && !(k && otherBase() && ++others)) assert.ok(MethodGuide.PRES(node).length > 4 && mine[0].seconds <= g.lists[node.set].cases.find(x => x.id === c.id).raw[0][3] / 100 + 0.4, `${tag}: ${mine[0].caseId} for ${c.id}`);
         const read = g.readSteps(cube, [{ tokens: mine[0].toks }]);
         assert.ok(read.steps.length === 1 && !read.tail.tokens.length, tag);
         tried++; rows += mine.length;
       }
     }
   }
-  console.log(`method-guide: ${seen.size} alg steps, ${tried} cases, ${rows} algs; slowest ${slowest} ms (${where})`);
+  assert.ok(others <= 10, `${others} of ${tried} by another base`);
+  console.log(`method-guide: ${seen.size} alg steps, ${tried} cases (${others} by another base), ${rows} algs; slowest ${slowest} ms (${where})`);
 })().catch((e) => { console.error(e); process.exit(1); });

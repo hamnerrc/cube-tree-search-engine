@@ -50,7 +50,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await ev("location.hash='set/pll'"); await until("TrainPage.state.now && TrainPage.state.now.set === 'pll'"); assert.ok(await ev("document.getElementById('train-own-row').hidden"));
   for (let i = 0; i < 12; i++) {
     const id = await ev('TrainPage.state.now.id'); await key(' '); await until("document.querySelectorAll('.train-row').length > 0");
-    const ok = await ev("[...document.querySelectorAll('.train-row .alg')].every(e=>{const s=applyAlgorithm(TrainPage.state.now.face,e.textContent.replace(/[()]/g,''));const f=[0,9,18,27,36,45].map(k=>s.slice(k,k+9));return [0,1,2,3].some(n=>{const t=applyAlgorithm(s,Array(n).fill('U').join(' '));return [0,9,18,27,36,45].every(k=>new Set(t.slice(k,k+9)).size===1)})})"); assert.ok(ok, `${id}: an alg shown does not solve it`);
+    const ok = await ev("[...document.querySelectorAll('.train-row .alg')].every(e=>{const s=applyAlgorithm(TrainPage.state.now.face,e.textContent.replace(/[()]/g,''));const f=[0,9,18,27,36,45].map(k=>s.slice(k,k+9));return [...'URFDLB'].flatMap(x=>[0,1,2,3].map(n=>Array(n).fill(x).join(' '))).some(m=>{const t=applyAlgorithm(s,m);return [0,9,18,27,36,45].every(k=>new Set(t.slice(k,k+9)).size===1)})})"); assert.ok(ok, `${id}: an alg shown does not solve it`);
     if (i === 1) { await key('m'); assert.strictEqual(await ev("document.getElementById('train-miss').getAttribute('aria-pressed')"), 'true'); await shot('train-alg'); }
     await key(' '); await until(`TrainPage.state.now && TrainPage.state.now.id !== '${id}' && !TrainPage.state.now.shown`);
   }

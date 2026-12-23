@@ -22,7 +22,7 @@ const AlgData = new Function('AlgTools', 'fetch', 'module', `${fs.readFileSync(j
         for (const a of c.algs.slice(0, 6)) {
           n++;
           const end = T.act([...c.state], [a.pre, ...a.alg.split(' '), ...String(a.post || '').split(' ')]).join(''), toks = a.alg.split(' ');
-          const good = open ? finished.has(end) || [1, 2, 3].some(u => finished.has(T.act([...end], [T.U_OF[u]]).join(''))) : T.ends(S.roles, T.inverse(toks)).some(([slice, hold]) => [0, 1, 2, 3].some(b => (S.last ? !b : true) && T.act(T.act(T.act(T.recolour(T.solvedView(S.roles).join(''), b), slice), hold), []).join('') === end));
+          const good = open ? finished.has(end) || ['', 'D', 'D2', "D'"].slice(0, S.menu === 'Mehta' ? 4 : 1).some(d => [0, 1, 2, 3].some(u => finished.has(T.act([...end], [T.U_OF[u], d]).join('')))) : T.ends(S.roles, T.inverse(toks)).some(([slice, hold]) => [0, 1, 2, 3].some(b => (S.last ? !b : true) && T.act(T.act(T.act(T.recolour(T.solvedView(S.roles).join(''), b), slice), hold), []).join('') === end));
           if (!good) turned.push(`${S.id} ${h} case ${k}/${i} ${a.pre || '-'} | ${a.alg} | ${a.post || '-'}`);
         }
         if (c.algs.length) assert.strictEqual(c.top.cs, c.algs[0].cs);

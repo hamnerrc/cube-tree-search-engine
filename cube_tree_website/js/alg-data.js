@@ -34,7 +34,7 @@ const AlgData = (() => {
   const expandAlg = ([alg, pre, post, cs, cost, , ...src]) => ({ alg, pre: AUF[pre], post: typeof post === 'string' ? post : AUF[post], cs, cost, src, stm: stm(alg) });
   // a case's algs are unpacked when first read: a grid of cases needs only the top one's time
   class Case {
-    constructor([sub, state, algs]) { this.sub = sub; this.state = state; this.raw = algs; }
+    constructor([sub, state, algs, proven = 0]) { this.sub = sub; this.state = state; this.raw = algs; this.proven = !!proven; }
     get algs() { if (!this.full) this.full = this.raw.map(expandAlg); return this.full; }
     get top() { return this.full ? this.full[0] : this.raw.length ? { alg: this.raw[0][0], cs: this.raw[0][3] } : null; }
   }
@@ -47,11 +47,16 @@ const AlgData = (() => {
     const d = post.split(' ').find(t => t[0] === 'D'), u = post.split(' ').find(t => t[0] === 'U');
     return [turnBy(u || 'U', u ? b : b - 1), d].filter(Boolean).join(' ');
   };
+  // the last turn of a mirrored alg, n quarter turns: of the side the last layer is on when the alg leaves the cube tilted
+  function lastTurn(alg, n) {
+    const f = n && 'URFDLB'[[0, 1, 2, 3, 4, 5].find(k => applyAlgorithm(SOLVED_FACELETS, alg)[9 * k + 4] === SOLVED_FACELETS[4])];
+    return !n || f === 'U' ? n : f + ['', '', '2', "'"][n];
+  }
   class MirrorCase extends Case {
-    constructor(own, from, u = 0, b = 0) { super([own.sub, own.state, null]); this.from = from; this.u = u; this.b = b; }
+    constructor(own, from, u = 0, b = 0) { super([own.sub, own.state, null, from.proven]); this.from = from; this.u = u; this.b = b; }
     get raw() {
       if (!this.turned) {
-        this.turned = this.from.raw.map(([alg, pre, post, ...rest]) => [AlgTools.mirrorAlg(alg), (4 - pre + this.u) % 4, typeof post === 'string' ? after(AlgTools.mirrorAlg(post), this.b) : this.last ? (4 - post + this.b) % 4 : 0, ...rest]);
+        this.turned = this.from.raw.map(([alg, pre, post, ...rest]) => [AlgTools.mirrorAlg(alg), (4 - pre + this.u) % 4, typeof post === 'string' ? after(AlgTools.mirrorAlg(post), this.b) : this.last ? lastTurn(AlgTools.mirrorAlg(alg), (4 - post + this.b) % 4) : 0, ...rest]);
       }
       return this.turned;
     }
