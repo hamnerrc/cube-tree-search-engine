@@ -1,0 +1,41 @@
+// The Train page in headless Chrome: a first step graded, the day's problem, an alg set, the space bar, the history.
+// Not in the default run (it needs Chrome):  node test/train-browser.js [screenshot dir]
+const assert = require('assert');
+require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
+  const click = q => ev(`(()=>{document.querySelector(${JSON.stringify(q)}).click();return 1})()`), text = q => ev(`document.querySelector(${JSON.stringify(q)}).innerText`);
+  const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k === ' ' ? 'Space' : `Key${k.toUpperCase()}`, text: type === 'keyDown' ? k : undefined }); };
+  await go('train.html'); await until("/^[URFDLB]/.test(document.getElementById('train-problem').textContent)");   // (no profile)
+  await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white','yellow'],method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);return 1})()");
+  await go('train.html?1'); await until("/^[URFDLB]/.test(document.getElementById('train-problem').textContent)");
+  assert.strictEqual(await text('#train-title'), 'Cross'); assert.match(await text('#train-menu'), /My first step\s+Cross[\s\S]*My algs\s+OLL/i);
+  assert.ok(+(await text('#train-clock')) <= 15); await shot('train-problem');
+  await key(' '); await until("document.querySelectorAll('.train-row').length === 10 && /Fastest solutions/.test(document.getElementById('train-answer').innerText)", 60000);
+  const first = await text('#train-problem'), best = await ev('TrainPage.state.now.list.map(x=>({hold:x.hold,moves:x.moves,seconds:x.seconds}))');
+  assert.ok(best.every((x, i) => !i || best[i - 1].seconds <= x.seconds)); assert.ok(best.every(x => ['', 'y', 'y2', "y'", 'x2', 'x2 y', 'x2 y2', "x2 y'"].includes(x.hold)), 'only the solver\'s colours');
+  await click('.train-play'); await sleep(300); await shot('train-best');
+  console.log(`first step: ${first} | ${best[0].hold} | ${best[0].moves}`);
+  // the day's problem, answered with its third best, typed without the hold
+  await click('#train-day'); await until("/Problem of the day/.test(document.getElementById('train-kind').textContent)"); const day = await text('#train-problem');
+  assert.strictEqual(day, await ev("Train.daily('cross')")); await until('TrainPage.state.now.done', 60000);
+  await ev("(()=>{document.getElementById('train-own').value=TrainPage.state.now.list[2].moves;document.getElementById('train-form').requestSubmit();return 1})()");
+  await until("document.querySelector('.train-row.own') && document.getElementById('train-history').hidden === false", 60000); assert.match(await text('#train-answer'), /^Yours is/); console.log(`${(await text('#train-answer')).split('\n')[0]}; ${await text('#train-history-title')}`); await shot('train-own');
+  await key(' '); await until("!/Problem of the day/.test(document.getElementById('train-kind').textContent) && !TrainPage.state.now.shown"); assert.notStrictEqual(await text('#train-problem'), day);
+  // a wrong one
+  await ev("(()=>{document.getElementById('train-own').value='R U';document.getElementById('train-form').requestSubmit();return 1})()"); await until("/finish the Cross/.test(document.getElementById('train-note').textContent)", 60000);
+  // hard
+  await ev("(()=>{const s=document.getElementById('train-level');s.value='hard';s.dispatchEvent(new Event('change'));return 1})()"); await until("/^[URFDLB]/.test(document.getElementById('train-problem').textContent) && !TrainPage.state.now.shown", 90000);
+  // algs: every answer shown solves the case shown
+  await ev("location.hash='set/pll'"); await until("TrainPage.state.now && TrainPage.state.now.set === 'pll'"); assert.ok(await ev("document.getElementById('train-own-row').hidden"));
+  for (let i = 0; i < 12; i++) {
+    const id = await ev('TrainPage.state.now.id'); await key(' '); await until("document.querySelectorAll('.train-row').length > 0");
+    const ok = await ev("[...document.querySelectorAll('.train-row .alg')].every(e=>{const s=applyAlgorithm(TrainPage.state.now.face,e.textContent.replace(/[()]/g,''));const f=[0,9,18,27,36,45].map(k=>s.slice(k,k+9));return [0,1,2,3].some(n=>{const t=applyAlgorithm(s,Array(n).fill('U').join(' '));return [0,9,18,27,36,45].every(k=>new Set(t.slice(k,k+9)).size===1)})})"); assert.ok(ok, `${id}: an alg shown does not solve it`);
+    if (i === 1) { await key('m'); assert.strictEqual(await ev("document.getElementById('train-miss').getAttribute('aria-pressed')"), 'true'); await shot('train-alg'); }
+    await key(' '); await until(`TrainPage.state.now && TrainPage.state.now.id !== '${id}' && !TrainPage.state.now.shown`);
+  }
+  assert.match(await text('#train-history-title'), /12 cases shown, 1 missed/); console.log(await text('#train-history-title'));
+  // one-handed: Roux's first block
+  await ev("location.hash=''"); await click('[data-hand=oh]'); await until("document.getElementById('train-title').textContent === 'First block'"); await until('TrainPage.state.now && TrainPage.state.now.done', 90000);
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(300); await click('#train-go'); await sleep(300); await shot('train-phone');
+  assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), 'wider than the phone');
+  console.log('train page passes');
+});

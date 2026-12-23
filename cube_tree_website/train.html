@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>cubetree · Train</title>
+    <link rel="stylesheet" href="styles.css?v=29966791">
+    <script src="js/profile.js?v=29966791"></script>
+</head>
+
+<body>
+    <header class="header">
+        <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
+        <nav class="tabs" aria-label="pages">
+            <a class="tab" href="solver.html">Solve</a>
+            <a class="tab" href="algs.html">Algs</a>
+            <a class="tab" href="train.html" aria-current="page">Train</a>
+            <a class="tab" href="methods.html">Methods</a>
+        </nav>
+        <div class="userbar">
+            <span class="hand-switch seg"></span>
+            <button type="button" class="btn" id="info-btn">Help</button>
+            <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile">
+                <span class="initial" aria-hidden="true"></span><span id="profile-name"></span>
+            </a>
+        </div>
+    </header>
+
+    <main class="algs-main train-main">
+        <nav class="set-menu" id="train-menu" aria-label="what to train"></nav>
+        <section class="set-window train-window" aria-labelledby="train-title">
+            <div class="train-head">
+                <h2 id="train-title"></h2>
+                <label id="train-level-box">Difficulty <select class="select" id="train-level"></select></label>
+                <label id="train-pool-box" hidden>Cases <select class="select" id="train-pool"></select></label>
+                <label id="train-clock-box"><input type="checkbox" id="train-inspect"> Inspection clock</label>
+                <label class="pace">Solver <select class="select pace-select" aria-label="whose speed"></select></label>
+                <button type="button" class="btn" id="train-day">Problem of the day</button>
+            </div>
+            <div class="train-body">
+                <div class="train-left">
+                    <canvas id="train-cube" class="train-cube" aria-label="the cube"></canvas>
+                    <span class="train-clock" id="train-clock" role="timer" hidden></span>
+                </div>
+                <div class="train-right">
+                    <p class="train-kind" id="train-kind"></p>
+                    <p class="train-problem" id="train-problem"></p>
+                    <form class="train-form" id="train-form">
+                        <span class="train-own-row" id="train-own-row"><input type="text" class="input" id="train-own" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Your solution, if you want it graded" aria-label="your solution" aria-describedby="train-note"></span>
+                        <span class="train-buttons"><button type="button" class="btn primary" id="train-go"></button>
+                        <button type="button" class="btn" id="train-miss" hidden>Missed it</button>
+                        <kbd>space</kbd></span>
+                    </form>
+                    <p class="own-note" id="train-note" role="status" aria-live="polite"></p>
+                    <div class="train-answer" id="train-answer" aria-live="polite"></div>
+                </div>
+            </div>
+            <details class="train-history" id="train-history" hidden>
+                <summary id="train-history-title"></summary>
+                <div id="train-history-body"></div>
+            </details>
+        </section>
+    </main>
+
+    <script src="js/methods.js?v=29966791"></script>
+    <script src="js/hand.js?v=29966791"></script>
+    <script src="js/pace.js?v=29966791"></script>
+    <script src="js/captions.js?v=29966791"></script>
+    <script src="js/info.js?v=29966791"></script>
+    <script src="js/facelet-cube.js?v=29966791"></script>
+    <script src="js/pixel-cube.js?v=29966791"></script>
+    <script src="js/alg-tools.js?v=29966791"></script>
+    <script src="js/case-diagram.js?v=29966791"></script>
+    <script src="js/alg-data.js?v=29966791"></script>
+    <script src="js/random-state-scramble.js?v=29966791"></script>
+    <script src="js/step-search.js?v=29966791"></script>
+    <script src="js/train.js?v=29966791"></script>
+    <script src="js/train-ui.js?v=29966791"></script>
+</body>
+
+</html>
