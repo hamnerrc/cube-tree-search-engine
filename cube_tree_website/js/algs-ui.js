@@ -60,13 +60,21 @@
   const secs = (set, a) => Pace.text(AlgData.seconds(set, a, hand()), hand());
   // recognition + execution
   const split = (set, a) => { const rec = AlgData.rec(set, hand()), f = Pace.factor(hand()); return `${(rec * f).toFixed(2)} + ${(a.cs / 100 * f).toFixed(2)}`; };
-  const joined = (toks, from, typed) => toks.map((t, k) => (from + k < typed ? `<b>${esc(t)}</b>` : esc(t))).join(' ');
-  function algHtml(a, typed = 0) {
-    const toks = a.alg.split(' ');
+  // the grip marks before each move; the other hand's are the mirrored alg's, sides swapped
+  function gripsOf(alg) {
+    if (!pref('fingertricks', false) || Hand.get() !== '2h' || typeof TimeModel === 'undefined') return null;
+    const other = Hand.mirrored(), l = TimeModel.marks(other ? AlgTools.mirrorAlg(alg) : alg);
+    return l && l.map(ms => ms.map(m => ({ glyph: m.glyph, left: (m.hand === 'L') !== other })));
+  }
+  // (as on the alg sheets: a right-hand mark touches its move, a left-hand one is followed by a space)
+  const gripHtml = ms => (ms || []).map(m => `<span class="grip" title="${esc(caption(m.left ? 'algs.grip.left' : 'algs.grip.right', { face: { '↑': 'U', '↓': 'D' }[m.glyph] || 'F' }))}">${m.glyph}</span>${m.left ? ' ' : ''}`).join('');
+  const joined = (toks, from, typed, grips) => toks.map((t, k) => gripHtml(grips && grips[from + k]) + (from + k < typed ? `<b>${esc(t)}</b>` : esc(t))).join(' ');
+  function algHtml(a, typed = 0, tricks = false) {
+    const toks = a.alg.split(' '), grips = tricks ? gripsOf(a.alg) : null;
     let at = 0;
     const body = pref('triggers', false)
-      ? AlgTools.triggers(toks).map(([g, is]) => { const h = joined(g, at, typed); at += g.length; return is ? `(${h})` : h; }).join(' ')
-      : joined(toks, 0, typed);
+      ? AlgTools.triggers(toks).map(([g, is]) => { const h = joined(g, at, typed, grips); at += g.length; return is ? `(${h})` : h; }).join(' ')
+      : joined(toks, 0, typed, grips);
     return `${a.pre ? `<span class="auf">(${a.pre})</span> ` : ''}${body}${a.post ? ` <span class="auf">(${esc(a.post)})</span>` : ''}`;
   }
   // a case's algs with the ones the solver added, each where its cost ranks it
@@ -394,7 +402,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29966688');
+      worker = new Worker('js/alg-search-worker.js?v=29966695');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -505,6 +513,13 @@
       } else if (e.key === 'Escape') { input.value = ''; updateSearch(); }
     });
   }
+  // (the marks are two-handed)
+  function syncTricks() {
+    const two = Hand.get() === '2h';
+    $('fingertricks-row').hidden = !two;
+    $('grip-key').hidden = !two || !pref('fingertricks', false);
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29966695').then(() => { if (shown) renderAlgs(); }, () => {});
+  }
   function bindTools() {
     document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); renderSet(); }));
     const learn = $('learn-mode');
@@ -520,6 +535,10 @@
     const triggers = $('triggers');
     triggers.checked = pref('triggers', false);
     triggers.addEventListener('change', () => { setPref('triggers', triggers.checked); if (shown) renderAlgs(); if (typedNow) renderMatches(); });
+    const tricks = $('fingertricks');
+    tricks.checked = pref('fingertricks', false);
+    tricks.addEventListener('change', () => { setPref('fingertricks', tricks.checked); syncTricks(); if (shown) renderAlgs(); });
+    syncTricks();
     const sort = $('alg-sort');
     for (const [v, [name]] of Object.entries(SORTS)) sort.add(new Option(name, v));
     sort.value = SORTS[pref('algSort', 'rank')] ? pref('algSort', 'rank') : 'rank';
@@ -588,7 +607,7 @@
       const li = el('li', `alg-move${a.alg === main ? ' main' : ''}${more < 0 ? ' sub' : ''}${Moves.allowed(a.alg) ? '' : ' never'}${a.alg === shown.alg ? ' active' : ''}`);
       li.dataset.alg = a.alg;
       li.tabIndex = 0;
-      li.innerHTML = `<span class="alg">${algHtml(a)}</span><span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(a.alg === main ? caption('algs.main') : sourceText(a))}</span>`
+      li.innerHTML = `<span class="alg">${algHtml(a, 0, true)}</span><span class="src" title="${DEV ? esc(AlgData.sources(a).join(', ')) : ''}">${esc(a.alg === main ? caption('algs.main') : sourceText(a))}</span>`
         + `<span class="time" title="${caption('algs.time.title')}"><small>${split(set, a)}</small>${secs(set, a)}</span><span class="stm">${a.stm}</span>`;
       if (more > 0) {
         const b = el('button', 'link-btn grips', caption(open ? 'algs.grips.hide' : more > 1 ? 'algs.grips' : 'algs.grips.one', { n: more }));
@@ -692,7 +711,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29966688');
+    await script('js/time-model.js?v=29966695');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), alg = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -799,7 +818,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29966688');
+        await script('js/sheet.js?v=29966695');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -884,6 +903,7 @@
     };
     Hand.onChange(again);
     Moves.onChange(again);
+    Hand.onChange(syncTricks);
     Pace.onChange(again);
     document.addEventListener('keydown', (e) => {
       if (e.key === '/' && document.activeElement !== $('alg-search') && !$('case-dialog').open) { e.preventDefault(); $('alg-search').focus(); }

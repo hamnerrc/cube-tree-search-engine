@@ -174,6 +174,8 @@ const CAPTIONS = {
   'algs.grips': '{n} more grips',
   'algs.grips.one': '1 more grip',
   'algs.grips.hide': 'hide the other grips',
+  'algs.grip.left': 'left hand: thumb on {face}',
+  'algs.grip.right': 'right hand: thumb on {face}',
   'algs.own.tag': 'Added by you',
   'algs.own.remove': 'Remove this alg',
   'algs.own.wrong': 'This alg doesn’t solve the case.',

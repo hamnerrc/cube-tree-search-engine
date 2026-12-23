@@ -6,7 +6,7 @@
 
 const Pace = (() => {
   // average of the model's fastest solver, in seconds
-  const FASTEST = { '2h': 4.61, oh: 7.9 };
+  const FASTEST = { '2h': 4.53, oh: 7.9 };
   const CHOICES = [['own', 'My average'], ['fastest', 'The fastest solver'], ...[5, 6, 8, 10, 12, 15, 20, 30].map(s => [String(s), `${s} s average`])];
   const listeners = [];
   const profile = () => (typeof cubeProfiles !== 'undefined' && cubeProfiles ? cubeProfiles.active() : null);

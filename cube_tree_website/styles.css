@@ -577,6 +577,8 @@ details summary { cursor: pointer; color: var(--link); }
 }
 .alg-move:last-child { border-bottom: none; }
 .alg-move.never .alg { opacity: 0.45; }
+.grip { color: var(--accent); font-weight: 700; }
+.grip-key { margin: 6px 0 0; font-size: 12px; color: var(--dim); }
 .alg-move.sub { counter-increment: none; }
 .alg-move.sub .alg { padding-left: 14px; }
 .alg-move .grips { margin-left: 0; font-size: 11px; }

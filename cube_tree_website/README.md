@@ -104,7 +104,10 @@ for the primary action and solved stages, blue for links, green for the
   (`test/mirror.test.js`), the searches by `js/mirror-search.js`
   (`test/mirror-search-e2e.js`, real engines, about 20 s).
 - **Moves I never do, M moves avoided** (`js/moves.js`): not suggested on Solve;
-  last in the alg lists. Browser test: `test/hands-browser.js`.
+  last in the alg lists. Browser tests: `test/hands-browser.js`,
+  `test/hands-algs-browser.js`.
+- **Fingertricks** (Algs, a case): the grip marks of CubeRoot's sheets, from the time
+  model's own trace (`TimeModel.marks`). Two-handed only.
 - **The cube** is smooth by default (pixel art is an option) with dark
   plastic outlines in both themes.
 

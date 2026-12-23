@@ -535,7 +535,9 @@ module.exports = { instrumentedSource, trace };
       if (!cache[key]) { cache[key] = { exports: {} }; MODULES[key](cache[key], cache[key].exports, need(key.split('/')[0]), process, key.split('/')[0]); }
       return cache[key].exports;
     };
-    return need('model')('./score.js');
+    const M = need('model')('./score.js');
+    M.trace = alg => need('model')('../tools/fingertricks.js').trace(alg);
+    return M;
   }
   const models = {}, model = hand => models[hand] || (models[hand] = load(hand));
   // seconds of execution for the fastest solver; alg: a memorised alg, else a step found while solving
@@ -543,6 +545,12 @@ module.exports = { instrumentedSource, trace };
     const M = model(hand), v = M.M_ALL * (alg ? M.timeAlg(moves) : M.score(moves));
     return Number.isFinite(v) ? v : null;
   }
-  return { model, seconds };
+  // two-handed: the grip marks before each move, [[{ glyph, hand }], ...]; null when the alg cannot be traced
+  const grips = new Map();
+  function marks(alg) {
+    if (!grips.has(alg)) { const r = model('2h').trace(alg); grips.set(alg, r && alg.split(' ').map((t, i) => (r.marks[i] || []).map(m => ({ glyph: m.glyph, hand: m.hand })))); }
+    return grips.get(alg);
+  }
+  return { model, seconds, marks };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { TimeModel };

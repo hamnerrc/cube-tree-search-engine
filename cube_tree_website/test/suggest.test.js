@@ -62,9 +62,9 @@ test('move counts: STM, HTM (a slice is two), ETM (rotations count)', () => {
 
 test('whose times: the own average, the OH average for OH, a picked speed, the fastest', () => {
   assert.strictEqual(Pace.factorOf('fastest', { speed: 20 }, '2h'), 1);
-  assert.ok(Math.abs(Pace.factorOf('own', { speed: 9.22 }, '2h') - 2) < 1e-9);
+  assert.ok(Math.abs(Pace.factorOf('own', { speed: 2 * Pace.FASTEST['2h'] }, '2h') - 2) < 1e-9);
   assert.ok(Math.abs(Pace.factorOf('own', { speed: 9.22, speedOh: 23.7 }, 'oh') - 3) < 1e-9);
-  assert.ok(Math.abs(Pace.factorOf('own', { speed: 9.22 }, 'oh') - 2) < 1e-9, 'no OH average: as slow as with two hands');
+  assert.ok(Math.abs(Pace.factorOf('own', { speed: 2 * Pace.FASTEST['2h'] }, 'oh') - 2) < 1e-9, 'no OH average: as slow as with two hands');
   assert.strictEqual(Pace.factorOf('own', {}, '2h'), 1);
   assert.ok(Pace.factorOf('10', {}, '2h') > 2);
 });

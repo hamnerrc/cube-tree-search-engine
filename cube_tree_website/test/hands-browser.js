@@ -1,5 +1,5 @@
-// Options > Hands in headless Chrome: a left-hander's whole solve, one-handed with the right hand on both pages,
-// moves never done, M moves avoided. Not in the default run (it needs Chrome):  node test/hands-browser.js [screenshot dir]
+// Options > Hands in headless Chrome: a left-hander's whole solve, moves never done.
+// (the algs page: hands-algs-browser.js) Not in the default run (it needs Chrome):  node test/hands-browser.js [screenshot dir]
 const assert = require('assert'), path = require('path');
 const C = require(path.join(__dirname, '..', 'js', 'facelet-cube.js')), SCRAMBLE = "R2 U2 L D' R' F' B' R F' R F2 D2 R2 F D2 B2 D2 L F2 D2";
 require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
@@ -21,16 +21,5 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await ev("(()=>{const t=document.getElementById('solution-input');t.value='';t.dispatchEvent(new Event('input',{bubbles:true}));return 1})()"); await sleep(600); await until(done, 60000);
   await open('hands'); await ev("['B','D','fb','ud','S','E'].forEach(v=>{const i=document.querySelector('#never-moves input[value='+v+']');if(!i.checked)i.click()})"); await close(); await sleep(300); await until(done, 60000);
   const plain = await picks(); assert.ok(plain.length > 1 && !count(plain, 'BDfbudSE'), plain.join(' / ')); console.log('without B, D, S, E, f, b, u, d:', plain);
-  // the algs page: one-handed with the right hand, M avoided
-  await ev("(()=>{const p=cubeProfiles.active();cubeProfiles.update(p.id,{answers:{leftHanded:false,ohHand:'right'},prefs:{never:[]}});Hand.set('oh');return 1})()");
-  const first = async (id) => { await go(`algs.html?${Math.random()}#oll/${id}`); await until("document.getElementById('case-dialog').open && document.querySelectorAll('.alg-move').length > 1"); return ev("[...document.querySelectorAll('.alg-move')].map(l=>l.dataset.alg)"); };
-  const oh = await first('oll-27'); assert.ok(count(oh.slice(0, 1), 'L') > 2, oh[0]); await shot('algs-right-hand'); console.log('OLL 27, right hand:', oh[0]);
-  // (typing it finds its case; adding it says it is there)
-  await ev(`(()=>{document.getElementById('own-alg').value=${JSON.stringify(oh[1])};document.getElementById('own-form').requestSubmit();return 1})()`); await until("/^Already/.test(document.getElementById('own-note').textContent)");
-  await go('algs.html?s'); await until("document.querySelectorAll('.case-tile').length > 20"); await ev(`(()=>{const i=document.getElementById('alg-search');i.value=${JSON.stringify(`${oh[0]} `)};i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
-  await until("/OLL 27/.test(document.getElementById('search-note').textContent)"); console.log(await ev("document.getElementById('search-note').textContent"));
-  await ev("(()=>{const p=cubeProfiles.active();cubeProfiles.update(p.id,{answers:{ohHand:'left'},prefs:{avoidM:true}});Hand.set('2h');return 1})()");
-  const with0 = await first('oll-57'); console.log('OLL 57 with M avoided:', with0[0]);
-  await ev("(()=>{const p=cubeProfiles.active();cubeProfiles.update(p.id,{prefs:{avoidM:false,never:['M']}});return 1})()"); const no = await first('oll-57'), firstM = no.findIndex(a => a.includes('M'));
-  assert.ok(firstM !== 0 && no.slice(firstM < 0 ? no.length : firstM).every(a => a.includes('M'))); assert.ok(firstM < 0 || await ev("document.querySelectorAll('.alg-move.never').length > 0")); console.log('hands and moves work');
+  console.log('hands and moves work on Solve');
 });
