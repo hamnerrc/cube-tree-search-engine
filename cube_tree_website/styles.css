@@ -713,6 +713,9 @@ details summary { cursor: pointer; color: var(--link); }
 .train-play .n, .train-play .stm { color: var(--dim); font-variant-numeric: tabular-nums; }
 .train-play .time, .train-past .time { font-variant-numeric: tabular-nums; }
 .train-took, .train-wait { font-size: 13px; color: var(--dim); }
+.train-play.looked { grid-template-columns: 22px minmax(0, 1fr) auto auto 22px; }
+.train-play .after { color: var(--dim); font-size: 12px; }
+.train-look { margin-top: 8px; }
 .train-history { padding: 8px 12px 10px; border-top: 1px solid var(--line); font-size: 13px; }
 .train-history summary { cursor: pointer; }
 .train-history .train-list { margin-top: 8px; max-height: 320px; overflow-y: auto; }

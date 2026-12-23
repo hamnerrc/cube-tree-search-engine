@@ -34,6 +34,17 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
     await until("document.querySelector('.train-row.own')", 60000); assert.match(await text('#train-answer'), /^Yours is/);
     console.log(`${name}: ${await text('#train-kind')} | ${(await ev('TrainPage.state.now.list[0]')).moves} | first answer after ${shownAfter} ms, all after ${Date.now() - t} ms`);
   }
+  // the next step: a time for it after each solution, in the order of both together
+  for (const [id, next] of [['cross', '1st pair'], ['xcross', '2nd pair'], ['pair3', '4th pair'], ['pair4', 'oll ']]) {
+    await ev(`location.hash='step/${id}'`); await until(`TrainPage.state.now && TrainPage.state.now.step === '${id}' && /^[URFDLB]/.test(document.getElementById('train-problem').textContent)`);
+    if (!await ev('TrainPage.state.now.shown')) await click('#train-go');
+    await until("document.querySelector('.train-look')", 120000); const t = Date.now(); await click('.train-look'); await until("TrainPage.state.now.look === 'done'", 180000);
+    const l = await ev("TrainPage.state.now.list.slice(0,10).map(x=>[x.seconds,x.next&&x.next.name,x.next&&x.next.seconds])"), shown = await ev("[...document.querySelectorAll('.train-row:not(.own) .time')].map(e=>e.textContent)");
+    const sums = shown.filter(x => x.includes('+')).map(x => x.split('+').reduce((a, b) => a + parseFloat(b), 0));
+    assert.ok(sums.length >= 5, shown.join()); assert.ok(sums.every((x, i) => !i || sums[i - 1] <= x + 0.021), sums.join()); assert.ok(l.some(x => x[1] && x[1].startsWith(next)), JSON.stringify(l));
+    assert.ok(!l.some(x => /oll oll/.test(x[1])), JSON.stringify(l)); if (id !== 'pair3') await shot(`train-look-${id}`);
+    console.log(`${id}, next: ${l.map(x => (x[1] ? `${x[1]} ${x[2].toFixed(2)}` : '-')).join(', ')} | ${Date.now() - t} ms`);
+  }
   await shot('train-later'); await click('#train-day'); await until("/Problem of the day/.test(document.getElementById('train-kind').textContent)"); { const a = await text('#train-problem'); await click('#train-day'); await sleep(300); assert.strictEqual(await text('#train-problem'), a); }
   // algs: every answer shown solves the case shown
   await ev("location.hash='set/pll'"); await until("TrainPage.state.now && TrainPage.state.now.set === 'pll'"); assert.ok(await ev("document.getElementById('train-own-row').hidden"));
@@ -48,5 +59,8 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await ev("location.hash=''"); await click('[data-hand=oh]'); await until("document.getElementById('train-title').textContent === 'First block'"); await until('TrainPage.state.now && TrainPage.state.now.done', 90000);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(300); await click('#train-go'); await sleep(300); await shot('train-phone');
   assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), 'wider than the phone');
+  await ev("location.hash='step/cross'"); await click('[data-hand="2h"]'); await until("TrainPage.state.now && TrainPage.state.now.step === 'cross'"); if (!await ev('TrainPage.state.now.shown')) await click('#train-go');
+  await until("document.querySelector('.train-look')", 120000); await click('.train-look'); await until("TrainPage.state.now.look === 'done'", 180000); await sleep(200); await shot('train-look-phone');
+  assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), 'wider than the phone (next step)');
   console.log('train page passes');
 });

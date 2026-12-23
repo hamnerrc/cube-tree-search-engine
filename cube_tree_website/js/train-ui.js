@@ -55,6 +55,43 @@ const TrainPage = (() => {
     chain = job.catch(() => null);
     return job.then(r => (r ? back(r.list) : []));
   }
+  // the quickest next step after a solution: { name, seconds } (nothing: the cube is solved, or the step is not known)
+  const looking = new Map();
+  function lookingGuide(step) {
+    const starts = f => f.steps[0].step === step, flow = (STEPS.some(s => s.id === step)
+      ? DATA.flows.find(f => f.id === method().id && STEPS.some(s => s.id === step && s.methods.includes(f.id))) || DATA.flows.find(starts)
+      : DATA.flows.find(f => f.id === laterStep(step).guide.method)), key = flow && `${flow.id} ${Hand.key()}`;
+    if (flow && !looking.has(key)) looking.set(key, new MethodGuide(flow.id, { data: DATA, algs: AlgData, hand: Hand.key() }));
+    return flow ? looking.get(key) : null;
+  }
+  async function nextStep(it, x) {
+    const guide = lookingGuide(it.step), f = applyAlgorithm(faceOf(it), full(x));
+    if (!guide) return null;
+    const { at, state } = guide.stageOf(f), i = at.indexOf(Math.max(...at)), k = at[i], path = guide.paths[i], node = path[k + 1];
+    if (state === 'done' || k < 0 || !node) return null;
+    if (node.set) {
+      await guide.load();
+      const r = guide.algRows(node, path, k, f)[0];
+      return r ? { name: r.label, seconds: r.seconds } : null;
+    }
+    const { holds, views } = MethodGuide.after(guide.views(path, k, f)), mine = era;
+    const job = chain.then(() => mine === era && now === it && client.solve({ step: node.step, hand: it.hand, scramble: M(`${startOf(it)} ${full(x)}`), holds, views: views.map(v => v.map(M)), nodeCap: 3e6, topN: 1, margin: 0 }));
+    chain = job.catch(() => null);
+    const r = await job;
+    return r && r.list[0] ? { name: node.name, seconds: r.list[0].seconds } : null;
+  }
+  async function look(it) {
+    it.look = 'busy';
+    renderBest(it);
+    for (const x of [...(it.own ? [it.own] : []), ...it.list.slice(0, 10)]) {
+      const n = await nextStep(it, x).catch(() => null);
+      if (now !== it) return;
+      x.next = n;
+      renderBest(it);
+    }
+    it.look = 'done';
+    renderBest(it);
+  }
   // another drill: what the last one still had to search is dropped (the running search stops at its next part)
   function drop() { era++; chain = Promise.resolve(); ahead = null; }
   const keyOf = () => [drill.id, Hand.key(), level(), (answers().colours || []).join()].join('|');
@@ -170,9 +207,9 @@ const TrainPage = (() => {
     if (now === it) renderHistory();
   }
   function row(x, n, mine) {
-    const li = el('li', `train-row${mine ? ' own' : ''}`), b = el('button', 'train-play');
+    const li = el('li', `train-row${mine ? ' own' : ''}`), b = el('button', `train-play${x.next ? ' looked' : ''}`);
     b.type = 'button';
-    b.append(el('span', 'n', n), el('span', 'alg', `${x.hold ? `(${x.hold}) ` : ''}${x.moves}`), el('span', 'time', secs(x.seconds)), el('span', 'stm', String(count(x.moves))));
+    b.append(el('span', 'n', n), el('span', 'alg', `${x.hold ? `(${x.hold}) ` : ''}${x.moves}`), ...(x.next ? [el('span', 'after', x.next.name)] : []), el('span', 'time', x.next ? `${secs(x.seconds).replace(/ s$/, '')} + ${secs(x.next.seconds)}` : secs(x.seconds)), el('span', 'stm', String(count(x.moves))));
     b.title = caption('train.play');
     b.addEventListener('click', () => show(faceOf(now), full(x), true));
     li.append(b);
@@ -188,9 +225,17 @@ const TrainPage = (() => {
       ol.append(row(it.own, at < 0 ? '–' : String(at + 1), true));
     }
     if (!l.length) { box.append(el('p', 'train-wait', caption(it.done ? 'train.none' : 'train.searching'))); return; }
-    box.append(el('h3', '', caption(it.done ? 'train.best' : 'train.best.sofar')));
+    const ten = l.slice(0, 10), known = it.look === 'done' && ten.some(x => x.next), both = x => x.seconds + (x.next ? x.next.seconds : Infinity);
+    if (known) ten.sort((a, b) => both(a) - both(b));
+    box.append(el('h3', '', caption(known ? 'train.best.next' : it.done ? 'train.best' : 'train.best.sofar')));
     const ol = box.appendChild(el('ol', 'train-list'));
-    l.slice(0, 10).forEach((x, i) => ol.append(row(x, String(i + 1), false)));
+    ten.forEach((x, i) => ol.append(row(x, String(i + 1), false)));
+    if (it.look === 'done' && !known) box.append(el('p', 'train-took', caption('train.look.none')));
+    else if (it.done && it.look !== 'done') {
+      const b = box.appendChild(el('button', 'train-look', caption(it.look ? 'train.look.busy' : 'train.look')));
+      b.type = 'button'; b.disabled = !!it.look;
+      b.addEventListener('click', () => look(it));
+    }
     if (clockOn() || it.own) box.append(el('p', 'train-took', caption('train.took', { t: it.took.toFixed(1) })));
   }
 

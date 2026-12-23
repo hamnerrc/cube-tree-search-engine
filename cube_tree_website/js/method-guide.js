@@ -136,7 +136,8 @@ class MethodGuide {
     if (steps[0].set) { const c = this.caseOf(steps[0], a, before); return c ? MethodGuide.caseLabel(this.algs, c) : steps[0].name; }
     return steps.filter((s, i) => !s.set || i === 0).map(s => s.name).join(' + ');
   }
-  static caseLabel(algs, c) { return `${algs.set(c.set).name} ${c.name}`.toLowerCase(); }
+  // (some cases have the set in their name: OLL 35)
+  static caseLabel(algs, c) { const set = algs.set(c.set).name; return (c.name.startsWith(`${set} `) ? c.name : `${set} ${c.name}`).toLowerCase(); }
   /** lines: [{ tokens }]. The finished steps, what is left over, and the cube after them. */
   readSteps(start, lines) {
     const steps = [];
