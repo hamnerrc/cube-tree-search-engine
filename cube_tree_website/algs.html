@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree · Algs</title>
-    <link rel="stylesheet" href="styles.css?v=29967495">
-    <script src="js/profile.js?v=29967495"></script>
+    <link rel="stylesheet" href="styles.css?v=29967518">
+    <script src="js/profile.js?v=29967518"></script>
 </head>
 
 <body>
@@ -40,22 +40,28 @@
                 </div>
             </div>
             <div class="search-note" id="search-note" role="status" aria-live="polite"></div>
-            <div class="set-bar" id="set-bar">
-                <p class="set-title"><span id="set-title"></span> <span id="subset-note"></span></p>
-                <div class="progress" id="progress" aria-live="polite"></div>
-            </div>
-            <div class="slot-bar" id="group-chips" role="group" aria-label="subsets"></div>
             <p class="dev-note" id="dev-note" hidden></p>
             <div class="grid-tools" id="grid-tools">
-                <div class="seg" role="group" aria-label="show">
-                    <button type="button" class="chip" data-show="all" aria-pressed="true">All</button>
-                    <button type="button" class="chip" data-show="learn" aria-pressed="false">Not known</button>
-                    <button type="button" class="chip" data-show="learning" aria-pressed="false">Learning</button>
-                    <button type="button" class="chip" data-show="known" aria-pressed="false">Known</button>
+                <div class="seg" role="group" aria-label="view">
+                    <button type="button" class="chip" data-look="cases" aria-pressed="true">Cases</button>
+                    <button type="button" class="chip" data-look="review" aria-pressed="false" title="Every case with its best algs, to choose yours">Choose my algs</button>
                 </div>
-                <label class="pace">Times for <select class="select pace-select" aria-label="whose times are shown"></select></label>
-                <span class="tool-buttons"><button type="button" class="btn" id="export-open">Export</button>
-                <button type="button" class="btn learn-btn" id="learn-mode" aria-pressed="false">Mark what I know</button></span>
+                <details class="menu" id="group-menu"><summary class="btn" id="group-now"></summary><div class="menu-body slot-bar" id="group-chips" role="group" aria-label="groups"></div></details>
+                <details class="menu" id="show-menu"><summary class="btn" id="show-now"></summary><div class="menu-body menu-list" role="group" aria-label="show">
+                    <button type="button" class="chip" data-show="all">Every case</button>
+                    <button type="button" class="chip" data-show="learn">Not known</button>
+                    <button type="button" class="chip" data-show="learning">Learning</button>
+                    <button type="button" class="chip" data-show="known">Known</button>
+                    <button type="button" class="chip" data-show="better" hidden></button>
+                </div></details>
+                <details class="menu" id="more-menu"><summary class="btn">More</summary><div class="menu-body menu-list">
+                    <button type="button" class="chip" id="learn-mode" aria-pressed="false">Mark what I know</button>
+                    <button type="button" class="chip" id="export-open">Export</button>
+                    <label class="check"><input type="checkbox" id="triggers"> Bracket triggers</label>
+                    <label class="check" id="fingertricks-row"><input type="checkbox" id="fingertricks"> CubeRoot-style fingertricks</label>
+                    <label class="pace">Times for <select class="select pace-select" aria-label="whose times are shown"></select></label>
+                </div></details>
+                <span class="set-note"><span id="progress" aria-live="polite"></span> <span id="subset-note"></span></span>
             </div>
             <div class="learn-hint" id="learn-hint" hidden></div>
             <section class="case-grid" id="case-grid" aria-label="cases"></section>
@@ -75,6 +81,7 @@
                 </div>
                 <div class="case-side">
                     <p class="case-sub" id="case-sub"></p>
+                    <p class="case-rec" id="case-rec"></p>
                     <div class="case-mark" id="case-mark"></div>
                     <div class="playback">
                         <button type="button" class="btn" id="case-reset" aria-label="back to the case" title="Back to the case">&laquo;</button>
@@ -84,18 +91,16 @@
                     </div>
                 </div>
             </div>
-            <div class="case-tools">
-                <label>Sort by <select class="select" id="alg-sort"></select></label>
-                <label class="check"><input type="checkbox" id="triggers"> Bracket triggers</label>
-                <label class="check" id="fingertricks-row"><input type="checkbox" id="fingertricks"> CubeRoot-style fingertricks</label>
-            </div>
+            <div class="alg-heads" role="group" aria-label="sort the algs"><button type="button" data-sort="rank" title="Our ranking">#</button><span>Alg</span><button type="button" data-sort="time">Time</button><button type="button" data-sort="moves" title="Slice turn metric">Moves</button></div>
             <ol class="alg-list" id="alg-list" aria-label="algs"></ol>
             <p class="grip-key" id="grip-key" hidden>&uarr; thumb on U, &darr; thumb on D, &middot; regrip with the thumb on F. A mark with a space after it is the left hand.</p>
+            <details class="own-add"><summary>Add an alg of your own</summary>
             <form class="own-form" id="own-form">
-                <input type="text" class="input" id="own-alg" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Add an alg of your own" aria-label="add an alg of your own" aria-describedby="own-note">
+                <input type="text" class="input" id="own-alg" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="add an alg of your own" aria-describedby="own-note">
                 <button type="submit" class="btn">Add</button>
                 <span class="own-note" id="own-note" role="status" aria-live="polite"></span>
             </form>
+            </details>
         </aside>
     </main>
 
@@ -111,18 +116,18 @@
         </div>
     </dialog>
 
-    <script src="js/methods.js?v=29967495"></script>
-    <script src="js/hand.js?v=29967495"></script>
-    <script src="js/pace.js?v=29967495"></script>
-    <script src="js/moves.js?v=29967495"></script>
-    <script src="js/captions.js?v=29967495"></script>
-    <script src="js/info.js?v=29967495"></script>
-    <script src="js/facelet-cube.js?v=29967495"></script>
-    <script src="js/pixel-cube.js?v=29967495"></script>
-    <script src="js/alg-tools.js?v=29967495"></script>
-    <script src="js/case-diagram.js?v=29967495"></script>
-    <script src="js/alg-data.js?v=29967495"></script>
-    <script src="js/algs-ui.js?v=29967495"></script>
+    <script src="js/methods.js?v=29967518"></script>
+    <script src="js/hand.js?v=29967518"></script>
+    <script src="js/pace.js?v=29967518"></script>
+    <script src="js/moves.js?v=29967518"></script>
+    <script src="js/captions.js?v=29967518"></script>
+    <script src="js/info.js?v=29967518"></script>
+    <script src="js/facelet-cube.js?v=29967518"></script>
+    <script src="js/pixel-cube.js?v=29967518"></script>
+    <script src="js/alg-tools.js?v=29967518"></script>
+    <script src="js/case-diagram.js?v=29967518"></script>
+    <script src="js/alg-data.js?v=29967518"></script>
+    <script src="js/algs-ui.js?v=29967518"></script>
 </body>
 
 </html>

@@ -11,13 +11,9 @@ assert.deepStrictEqual(Train.parse("x2 y R' (U F) // cross"), { hold: 'x2 y', mo
 const l = [{ seconds: 3 }, { seconds: 1 }, { seconds: 2 }]; assert.deepStrictEqual(['easy', 'medium', 'hard'].map(d => Train.pick(d, l).seconds), [1, 2, 3]);
 const a = Train.daily('cross', '2026-12-22'); assert.strictEqual(a, Train.daily('cross', '2026-12-22')); assert.notStrictEqual(a, Train.daily('cross', '2026-12-23')); assert.notStrictEqual(a, Train.daily('fb', '2026-12-22'));
 assert.ok(a.split(' ').length >= 15 && a.split(' ').every(isMoveToken));
-// cases: all come, a missed one more often, none twice in a row
-const ids = ['a', 'b', 'c', 'd', 'e', 'f'], stats = { a: { seen: 2, missed: 2, last: 0 } }, n = {}, recent = []; const rand = Train.seeded('x');
-for (let i = 0; i < 3000; i++) { const id = Train.nextCase(ids, stats, recent, rand); assert.notStrictEqual(id, recent[recent.length - 1]); recent.push(id); n[id] = (n[id] || 0) + 1; }
-assert.strictEqual(Object.keys(n).length, 6); assert.ok(n.a > 1.2 * n.b, JSON.stringify(n)); assert.strictEqual(Train.nextCase(['a'], {}, ['a']), 'a');
 const mem = { v: {}, getItem: k => mem.v[k] || null, setItem: (k, v) => { mem.v[k] = v; } }, s = Train.store(mem, 'k');
-s.addStep({ step: 'cross', hand: '2h', own: 1.5, best: 1.2 }); s.addStep({ step: 'cross', hand: '2h', own: null, best: 1 }); s.addCase('oll/1', false); s.addCase('oll/1', true);
-const t = Train.store(mem, 'k').data; assert.deepStrictEqual(t.cases['oll/1'], { seen: 2, missed: 1, last: 1 }); assert.ok(Math.abs(Train.lately(t.steps, 'cross', '2h').lost - 0.3) < 1e-9); assert.strictEqual(Train.lately(t.steps, 'fb', '2h'), null);
+s.addStep({ step: 'cross', hand: '2h', own: 1.5, best: 1.2 }); s.addStep({ step: 'cross', hand: '2h', own: null, best: 1 });
+const t = Train.store(mem, 'k').data; assert.ok(Math.abs(Train.lately(t.steps, 'cross', '2h').lost - 0.3) < 1e-9); assert.strictEqual(Train.lately(t.steps, 'fb', '2h'), null);
 // steps after the first: the step before is done, the step itself is not, the solver's colour is at the bottom; the same for a day
 const { StepGoals, MethodGuide } = require(J('method-guide.js')), D = require('../data/train/steps.json'); global.StepGoals = StepGoals;
 let made = 0, slowest = 0; const tried = new Set();

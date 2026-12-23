@@ -30,7 +30,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await ev("document.querySelector('[data-hand=oh]').click()"); await sleep(500); assert.match(await first(), /^CMLL 42/); console.log('OH with Roux: CMLL first');
   await until("document.querySelectorAll('.case-tile').length > 50"); await ev("document.querySelector('.case-tile').click()"); await until("document.querySelectorAll('.alg-move').length > 3"); await sleep(400); await shot('case');
   assert.ok(await ev("document.querySelector('.alg-move').scrollWidth <= document.querySelector('.alg-move').clientWidth"));
-  const [a, b, t] = await ev("(()=>{const t=document.querySelector('.alg-move .time');return [...t.firstChild.textContent.split(' + '), t.lastChild.textContent].map(parseFloat)})()"); assert.ok(Math.abs(a + b - t) < 0.011, `${a} + ${b} = ${t}`);
+  const [rec, t] = await ev("[document.getElementById('case-rec').textContent.match(/[\\d.]+/)[0],document.querySelector('.alg-move .time').textContent].map(parseFloat)"); assert.ok(rec > 0.05 && rec < t, `${rec} of ${t}`);
   // one hand only: no switch, and that hand's algs
   await go('index.html?profiles'); await until("!!document.querySelector('[aria-label=hands]')"); await set('hands', '2h'); await sleep(100);
   assert.ok(await ev("!document.querySelector('[aria-label=\"one-handed average\"]')")); await next();

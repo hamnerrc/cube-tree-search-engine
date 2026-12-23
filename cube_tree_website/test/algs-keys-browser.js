@@ -19,7 +19,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await key('ArrowDown'); const down = await now(); assert.notStrictEqual(down, c0); await key('ArrowUp'); await sleep(40); assert.ok(Math.abs(await x() - x0) < 120); 
   await key('End'); await is(56, 'end'); assert.ok(await ev("document.getElementById('case-next').disabled")); await key('ArrowRight'); await is(56, 'stops at the end'); await key('Home'); await is(0, 'home');
   await key('ArrowRight', true); const g = await ev("document.querySelector('.case-tile[aria-current]').previousElementSibling.className"); assert.strictEqual(g, 'grid-group', 'the first case of the next group');
-  await key('2'); await key('8'); await sleep(40); assert.match(await name(), /28/); console.log('left, right, up, down, home, end, groups, names');
+  await ev("[...document.querySelectorAll('.case-tile')].find(b=>/ 28$/.test(b.querySelector('.case-name').textContent)).click()"); await sleep(40); assert.match(await name(), /28/); console.log('left, right, up, down, home, end, groups, names');
 
   // the algs of the case: in, up and down, back
   await key('Enter'); assert.ok(await ev("document.getElementById('alg-list').contains(document.activeElement)")); const a0 = await ev("document.activeElement.dataset.alg"); await key('ArrowDown'); const a1 = await ev("document.activeElement.dataset.alg"); assert.notStrictEqual(a1, a0); assert.strictEqual(await ev("document.querySelector('.alg-move.active').dataset.alg"), a1);
@@ -27,7 +27,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   // the marks show on the tile at once
   await ev("document.querySelector('#case-mark [data-mark=known]').click()"); assert.ok(await ev("document.querySelector('.case-tile[aria-current]').classList.contains('known')"));
   // typing is typing
-  await ev("document.getElementById('own-alg').focus()"); const c1 = await now(); await key('ArrowRight'); await key('7'); await sleep(40); assert.strictEqual(await now(), c1, 'arrows in a text field are its own'); await key('Escape');
+  await ev("document.querySelector('.own-add').open=true;document.getElementById('own-alg').focus()"); const c1 = await now(); await key('ArrowRight'); await key('p'); await sleep(40); assert.strictEqual(await now(), c1, 'arrows in a text field are its own'); await key('Escape');
 
   // a held key
   await key('Home'); const slow = await ev("(async()=>{let worst=0;for(let i=0;i<40;i++){const t=performance.now();(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));await new Promise(r=>requestAnimationFrame(()=>setTimeout(r)));if(i)worst=Math.max(worst,performance.now()-t)}return worst})()"); await is(40, 'forty presses'); console.log(`slowest of 40 presses: ${slow.toFixed(0)} ms`);
@@ -46,6 +46,21 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   const type = t => ev(`(()=>{const i=document.getElementById('alg-search');i.focus();i.value=${JSON.stringify(t)};i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
   await type('sune'); await until("/une/.test(document.getElementById('case-title').textContent)"); await key('ArrowDown'); assert.ok(await ev("document.activeElement.classList.contains('case-tile')")); await key('ArrowRight'); await sleep(60); await one();
   await type("R U R' U R U2 R'"); await until("document.querySelectorAll('.match-row').length && document.querySelector('.alg-move.active').dataset.alg.startsWith(\"R U R' U R U2 R'\")"); await shot('split-search'); await type(''); console.log('search');
+
+  // no sideways scrolling, two scrolls at most, more than a dozen algs in view
+  await go('algs.html?c#pll'); await until("document.querySelectorAll('.case-tile').length === 21"); await ev("[...document.querySelectorAll('.case-tile')].find(b=>b.querySelector('.case-name').textContent==='F').click()"); await sleep(80);
+  const boxes = await ev("[...document.querySelectorAll('body *')].filter(e=>e.offsetParent&&/auto|scroll/.test(getComputedStyle(e).overflowY)&&e.scrollHeight>e.clientHeight+1).map(e=>e.id||e.className)"); assert.ok(boxes.every(b => b === 'case-panel'), `scrolls: ${boxes}`); assert.ok(await ev("[...document.querySelectorAll('.case-panel, .alg-list, .set-menu')].every(e=>e.scrollWidth<=e.clientWidth||getComputedStyle(e).overflowX==='hidden')"), 'sideways');
+  const inView = await ev("(()=>{const b=Math.min(innerHeight,document.getElementById('case-panel').getBoundingClientRect().bottom);return [[...document.querySelectorAll('.alg-move')].filter(l=>l.getBoundingClientRect().bottom<=b).length,document.querySelectorAll('.alg-move').length]})()"); console.log(`PLL F: ${inView[0]} of ${inView[1]} algs in view`); assert.ok(inView[0] >= Math.min(12, inView[1])); await shot('panel-algs');
+  await ev("document.querySelector('#more-menu').open=true"); await shot('menu-more'); await ev("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); assert.ok(!await ev("document.querySelector('#more-menu').open"));
+
+  // choosing algs: every case with its best ones; a press or a number changes mine, and the list keeps its order
+  await go('algs.html?r#pll'); await until("document.querySelectorAll('.case-tile').length === 21"); await ev("document.querySelector('[data-look=review]').click()"); await until("document.querySelectorAll('.review-row').length === 21");
+  const row = n => `document.querySelectorAll('.review-row')[${n}]`, algsOf = n => ev(`[...${row(n)}.querySelectorAll('.review-alg')].map(b=>b.dataset.alg)`), mineOf = n => ev(`[...${row(n)}.querySelectorAll('.review-alg.mine')].map(b=>b.dataset.alg)`), press = (n, m) => ev(`${row(n)}.querySelectorAll('.review-alg')[${m}].click()`);
+  const l3 = await algsOf(3); assert.ok(l3.length >= 3); await press(3, 2); assert.deepStrictEqual(await mineOf(3), [l3[2]]); assert.deepStrictEqual(await algsOf(3), l3, 'the order stays'); assert.ok(await ev(`${row(3)}.hasAttribute('aria-current')`));
+  await press(3, 1); assert.deepStrictEqual(await mineOf(3), [l3[1]], 'one press changes it'); await sleep(60); assert.strictEqual(await ev("document.querySelector('.alg-move.main').dataset.alg"), l3[1], 'the panel shows it too');
+  await key('ArrowDown'); await sleep(40); const l4 = await algsOf(4); await key('3'); assert.deepStrictEqual(await mineOf(4), [l4[2]]); await key('1'); assert.deepStrictEqual(await mineOf(4), [l4[0]]); await key('1'); assert.deepStrictEqual(await mineOf(4), [l4[0]], 'the same number again keeps it');
+  assert.match(await ev("document.querySelector('[data-show=better]').textContent"), /\(1\)/); await shot('review'); await ev("document.querySelector('[data-show=better]').click()"); await until("document.querySelectorAll('.review-row').length === 1"); await key('1'); assert.deepStrictEqual(await mineOf(0), [l3[0]], 'the case stays while it is on screen');
+  await ev("document.querySelector('[data-show=all]').click()"); await until("document.querySelectorAll('.review-row').length === 21"); assert.ok(await ev("document.querySelector('[data-show=better]').hidden")); await go('algs.html?r2#pll'); await until("document.querySelectorAll('.review-row').length === 21"); await ev("document.querySelector('[data-look=cases]').click()"); console.log('choosing algs');
 
   // a phone: a sheet, the list stays above it
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });

@@ -1,0 +1,46 @@
+// The alg drill in headless Chrome: known, done, next, by tap and by space; the answer solves the case; a miss; the solver's cube; what is kept.
+// Needs Chrome:  node test/drill-browser.js [screenshot dir]
+const assert = require('assert');
+require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
+  const click = q => ev(`(()=>{document.querySelector(${JSON.stringify(q)}).click();return 1})()`), text = q => ev(`document.querySelector(${JSON.stringify(q)}).innerText`);
+  const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k === ' ' ? 'Space' : `Key${k.toUpperCase()}`, text: type === 'keyDown' ? k : undefined }); };
+  const phase = () => ev("document.getElementById('drill-field').dataset.phase"), S = x => ev(`DrillPage.state.${x}`), tap = () => ev("(()=>{document.getElementById('drill-field').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));return 1})()");
+  const FIN = "(s)=>{const same=(x)=>[0,9,18,27,36,45].every(k=>x.slice(k,k+9).split('').filter(c=>c!=='X').every((c,_,a)=>c===a[0]));return ['','U','U2',\"U'\"].flatMap(u=>[...'URFDLB'].flatMap(f=>['','2',\"'\"].map(m=>u+' '+f+m)).concat(u)).some(m=>same(applyAlgorithm(s,m.trim())))}";
+  await go('train.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white'],method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);return 1})()");
+  await go('train.html?1'); await until("DrillPage.state.cases.length === 78"); assert.strictEqual(await text('#train-title'), 'My algs'); assert.strictEqual(await phase(), 'start'); await shot('drill-start');
+  const sum = await ev("DrillPage.state.cases.reduce((n,x)=>n+x.chance,0)"); assert.ok(Math.abs(sum - 2) < 1e-9, 'an OLL and a PLL a solve');
+
+  for (let i = 0; i < 24; i++) {
+    if (i === 0) await key(' '); assert.strictEqual(await phase(), 'see'); if (i === 0) { await sleep(150); await shot('drill-see'); }
+    await sleep(60); if (i % 2) { assert.strictEqual(await ev("(()=>{const f=document.getElementById('drill-field'),p=()=>f.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));p();p();return f.dataset.phase})()"), 'do', 'a bounce is no answer'); } else await key(' ');
+    assert.strictEqual(await phase(), 'do'); assert.strictEqual(await ev("getComputedStyle(document.getElementById('drill-cube')).visibility"), 'hidden', 'the picture is gone while turning'); if (i === 1) await shot('drill-do');
+    await sleep(170); if (i % 2) await key(' '); else await tap();
+    assert.strictEqual(await phase(), 'done'); const pic = await ev("DrillPage.state.now.x.set === 'pll'");
+    assert.ok(await ev(`(${FIN})(applyAlgorithm(DrillPage.state.now.face, DrillPage.state.turns))`) || !pic, `the alg shown solves the case: ${await S('now.x.id')} ${await S('turns')}`);
+    if (!pic) assert.ok(await ev("(()=>{const s=applyAlgorithm(DrillPage.state.now.face,DrillPage.state.turns);return [0,9,18,27,36,45].some(k=>[...s.slice(k,k+9)].every(c=>c==='Y'))})()"), `the top is done: ${await S('now.x.id')} ${await S('turns')}`);
+    if (i === 2) { await shot('drill-done'); await key('m'); assert.strictEqual(await ev("document.getElementById('drill-miss').getAttribute('aria-pressed')"), 'true'); }
+    // the solver's cube: the turns so far on a solved one, the first two layers whole
+    if (i > 3) { const m = await S('mine'), t = await S('turns'), b = await ev("[...document.querySelectorAll('.drill-buttons .btn')].length"); assert.strictEqual(b, 2); await ev("document.querySelectorAll('.drill-buttons .btn')[1].click()"); assert.ok(m && t); assert.strictEqual(m[4] === 'Y' || 'ROGBW'.includes(m[4]), true); { const r = await ev("(()=>{const c=document.getElementById('drill-cube'),b=c.getBoundingClientRect();return (c.width/c.height)/(b.width/b.height)})()"); assert.ok(Math.abs(r - 1) < 0.03, `the picture is not squashed: ${r}`); } if (i === 5) await shot('drill-check'); }
+    await sleep(170); await key(' ');
+  }
+  assert.deepStrictEqual([await S('done'), await S('missed')], [24, 1]); const reps = await S('log.data.reps'); assert.strictEqual(reps.length, 24); assert.strictEqual(reps.filter(r => !r[6]).length, 1); assert.ok(reps.every(r => r[4] > 0 && r[5] > 0.1 && r[7]));
+  const first = reps.findIndex(r => !r[6]), back = reps.findIndex((r, i) => i > first && r[1] === reps[first][1]); assert.ok(back > first && back - first <= 5, `the missed case came back after ${back - first}`);
+  await shot('drill-lists'); console.log(`24 repetitions, the missed case back after ${back - first}: ${(await text('#drill-lists')).split('\n').slice(0, 6).join(' | ')}`);
+  // the cube followed through every alg, against a replay of all of them
+  assert.ok(await ev("(()=>{let s=SOLVED_FACELETS;const F=x=>StepGoals.ROTATIONS.map(r=>applyAlgorithm(x,r)).find(y=>[0,1,2,3,4,5].every(k=>y[9*k+4]===S[9*k+4]));const S=CaseDiagram.toColours([...'URFDLB'].map(f=>f.repeat(9)).join(''));const m=F(DrillPage.state.mine);return m&&[...Array(9).keys()].every(i=>m[27+i]==='W')})()"));
+
+  // the reload keeps it; one set, a subset, learning, nothing to drill
+  await go('train.html?2#set/zbll'); await until("DrillPage.state.cases.length === 493", 60000); assert.strictEqual((await S('log.data.reps')).length, 24);
+  const choose = v => ev(`(()=>{const s=document.getElementById('drill-scope');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'));return s.value})()`);
+  const sub = await ev("[...document.querySelectorAll('#drill-scope optgroup option')][0].value"); await choose(sub); await until("DrillPage.state.cases.length > 20 && DrillPage.state.cases.length < 100"); console.log(`ZBLL subset: ${await S('cases.length')} cases`);
+  await choose('learning'); await until("/marked as learning/.test(document.getElementById('drill-hint').textContent)"); await key(' '); assert.strictEqual(await phase(), 'start');
+  await ev("AlgData.names('zbll').then(n=>cubeProfiles.setMark(cubeProfiles.active().id,n[0].slice(0,3).map(c=>c[0]),'learning'))"); await choose('every'); await sleep(200); await choose('learning'); await until("DrillPage.state.cases.length === 3");
+  await choose('mine'); await until("/Learn next/.test(document.getElementById('drill-lists').innerText)"); await shot('drill-learn');
+  // every set starts, both hands
+  for (const h of ['2h', 'oh']) { await click(`[data-hand="${h}"]`); for (const s of ['cmll', 'zbls', 'eolr', 'l5e', 'pll-m']) { await ev(`location.hash='set/${s}'`); await until(`DrillPage.state.cases.length && DrillPage.state.cases[0].set === '${s}'`, 60000); await sleep(60); await tap(); assert.strictEqual(await phase(), 'see', s); } }
+  // from here to a step and back; space belongs to the one on screen
+  await ev("location.hash='step/fb'"); await until("document.getElementById('drill').hidden && /^[URFDLB]/.test(document.getElementById('train-problem').textContent)"); await ev("location.hash='algs'"); await until("!document.getElementById('drill').hidden && DrillPage.state.cases.length");
+  // a phone
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await go('train.html?p#set/pll'); await until("DrillPage.state.cases.length === 21"); await sleep(200); await tap(); await sleep(200); await shot('drill-phone-see'); await tap(); await sleep(200); await tap(); await sleep(200); await shot('drill-phone');
+  assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), 'wider than the phone'); console.log('drill page passes');
+});

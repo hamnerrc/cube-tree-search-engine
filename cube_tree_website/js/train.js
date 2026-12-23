@@ -76,25 +76,16 @@ const Train = (() => {
     while (n < toks.length && /^[xyz]/.test(toks[n])) n++;
     return { hold: toks.slice(0, n).join(' '), moves: toks.slice(n).join(' ') };
   }
-  // the next case: missed ones come back after a few others, the rest at random, seldom seen ones more often
-  function nextCase(ids, stats, recent, rand = Math.random) {
-    const fresh = ids.filter(id => !recent.slice(-Math.min(3, ids.length - 1)).includes(id)), pool = fresh.length ? fresh : ids;
-    const weight = (id) => { const s = stats[id]; return !s ? 2 : (s.last === 0 ? 6 : 1) + 2 * (s.missed / Math.max(1, s.seen)); };
-    let x = rand() * pool.reduce((n, id) => n + weight(id), 0);
-    for (const id of pool) { x -= weight(id); if (x < 0) return id; }
-    return pool[pool.length - 1];
-  }
   function store(storage, key) {
     let d = null;
     try { d = JSON.parse(storage.getItem(key) || 'null'); } catch (e) { d = null; }
     if (!d || typeof d !== 'object') d = {};
-    d = { steps: d.steps || [], cases: d.cases || {}, prefs: d.prefs || {} };
+    d = { steps: d.steps || [], prefs: d.prefs || {} };
     const save = () => { try { storage.setItem(key, JSON.stringify(d)); } catch (e) { /* full: kept until the page closes */ } };
     return {
       data: d,
       pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save(); return v; },
       addStep(r) { d.steps.push(r); if (d.steps.length > HISTORY_MAX) d.steps.splice(0, d.steps.length - HISTORY_MAX); save(); },
-      addCase(id, ok) { const s = d.cases[id] || { seen: 0, missed: 0, last: 1 }; s.seen++; if (!ok) s.missed++; s.last = ok ? 1 : 0; d.cases[id] = s; save(); },
     };
   }
   // seconds lost against the best, the last n answers of a step
@@ -102,6 +93,6 @@ const Train = (() => {
     const l = steps.filter(r => r.step === step && r.hand === hand && r.own !== null).slice(-n);
     return l.length ? { n: l.length, lost: l.reduce((s, r) => s + Math.max(0, r.own - r.best), 0) / l.length } : null;
   }
-  return { bottomOf, holdsFor, seeded, dayOf, scramble, daily, position, distinct, DRAWS, pick, parse, nextCase, store, lately };
+  return { bottomOf, holdsFor, seeded, dayOf, scramble, daily, position, distinct, DRAWS, pick, parse, store, lately };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Train };

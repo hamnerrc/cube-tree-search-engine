@@ -1,6 +1,6 @@
 /**
- * The Train page: a step of a method on a scramble (a later one with the steps before it done), graded against the best solutions (step-search.js), and the cases of an
- * alg set. Space shows the answer, then the next problem.
+ * The Train page: a step of a method on a scramble (a later one with the steps before it done), graded against the best solutions (step-search.js).
+ * Space shows the answer, then the next problem. The algs are drilled by drill-ui.js.
  */
 'use strict';
 
@@ -11,7 +11,6 @@ const TrainPage = (() => {
   const profile = () => (cubeProfiles ? cubeProfiles.active() : null), answers = () => (profile() || {}).answers || {};
   const method = () => methodById((answers().method || {})[Hand.get()]) || methodById('CFOP');
   const LEVELS = [['any', 'Any'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
-  const POOLS = [['all', 'Every case'], ['learning', 'Learning'], ['known', 'Known'], ['missed', 'Missed before']];
   const INSPECT = 15;
   let STEPS = [], DATA = null, MAN = null, client = null, log = null, cube = null, player = null;
   let drill = null;       // { kind: 'step' | 'set', id }
@@ -131,7 +130,7 @@ const TrainPage = (() => {
       $('train-clock').textContent = left > 0 ? String(left) : caption('train.over');
       $('train-clock').className = `train-clock${left <= 3 ? ' late' : left <= 7 ? ' soon' : ''}`;
     };
-    $('train-clock').hidden = !clockOn() || drill.kind !== 'step';
+    $('train-clock').hidden = !clockOn();
     if (!$('train-clock').hidden) { tick(); clock = setInterval(tick, 200); }
   }
   function stopClock() { clearInterval(clock); if (now && !now.took) now.took = (performance.now() - now.t0) / 1000; }
@@ -142,7 +141,6 @@ const TrainPage = (() => {
     clearInterval(clock);
     $('train-answer').replaceChildren();
     $('train-note').textContent = '';
-    if (drill.kind === 'set') return nextCase(mine);
     const step = drill.id, key = keyOf();
     $('train-own').value = '';
     let p;
@@ -173,7 +171,6 @@ const TrainPage = (() => {
     it.shown = true;
     stopClock();
     buttons();
-    if (drill.kind === 'set') return revealCase(it);
     $('train-own').blur();
     if (it.list) renderBest(it); else $('train-answer').replaceChildren(el('p', 'train-wait', caption('train.searching')));
     if (it.done) finish(it);
@@ -239,76 +236,16 @@ const TrainPage = (() => {
     if (clockOn() || it.own) box.append(el('p', 'train-took', caption('train.took', { t: it.took.toFixed(1) })));
   }
 
-  // ---- alg sets --------------------------------------------------------------------------------------------------------------------------
-  const recent = [];
-  async function nextCase(mine) {
-    const set = drill.id, names = await AlgData.names(set), marks = profile() ? cubeProfiles.algs(profile().id) : { main: {}, known: {}, learning: {}, own: {} };
-    if (mine !== turn) return;
-    const which = log.pref('pool') || 'all', where = new Map();
-    names.forEach((sub, k) => sub.forEach(([id, name], i) => where.set(id, { k, i, name })));
-    const ids = [...where.keys()].filter(id => which === 'all' || (which === 'missed' ? (log.data.cases[id] || {}).last === 0 : marks[which][id]));
-    now = null;
-    if (!ids.length) { $('train-problem').textContent = ''; $('train-kind').textContent = ''; $('train-note').textContent = caption(`train.pool.none.${which}`); show(SOLVED_FACELETS); buttons(); return; }
-    const id = Train.nextCase(ids, log.data.cases, recent), w = where.get(id), c = (await AlgData.subset(set, w.k, Hand.key()))[w.i];
-    if (mine !== turn) return;
-    recent.push(id);
-    // any side in front, any turn of the last layer
-    const side = Math.floor(Math.random() * 4), auf = AlgData.AUF[Math.floor(Math.random() * 4)], ring = 'GOBR';
-    const colours = [...CaseDiagram.toColours(c.state)].map(x => (ring.includes(x) ? ring[(ring.indexOf(x) + side) % 4] : x)).join('');
-    now = { set, id, name: w.name, c, auf, face: applyAlgorithm(colours, auf), mains: marks.main[id] || [], shown: false };
-    $('train-problem').textContent = '';
-    $('train-kind').textContent = '';
-    show(now.face);
-    buttons();
-    startClock();
-  }
-  const AUF_N = { '': 0, U: 1, U2: 2, "U'": 3 };
-  function revealCase(it) {
-    const box = $('train-answer'), list = it.c.algs, chosen = it.mains.map(a => list.find(x => x.alg === a) || (cubeProfiles.algs(profile().id).own[it.id] || []).map(o => ({ ...o, cs: o.cs[Hand.key()] })).find(o => o.alg === a)).filter(Boolean);
-    box.replaceChildren(el('h3', '', `${AlgData.set(it.set).name} ${it.name}`));
-    const ol = box.appendChild(el('ol', 'train-list'));
-    (chosen.length ? chosen : list.slice(0, 3)).forEach((a, i) => {
-      const pre = AlgData.AUF[(AUF_N[a.pre] + 4 - AUF_N[it.auf]) % 4], li = el('li', 'train-row'), b = el('button', 'train-play');
-      b.type = 'button';
-      b.title = caption('train.play');
-      b.append(el('span', 'n', chosen.length ? '★' : String(i + 1)), el('span', 'alg', `${pre ? `(${pre}) ` : ''}${a.alg}`), el('span', 'time', secs(AlgData.seconds(it.set, a, Hand.get()))), el('span', 'stm', String(count(a.alg))));
-      b.addEventListener('click', () => show(it.face, [pre, a.alg, a.post].filter(Boolean).join(' '), true));
-      li.append(b);
-      ol.append(li);
-    });
-    const p = el('p', 'train-took', caption('train.took', { t: it.took.toFixed(1) })), a = el('a', '', caption('train.all'));
-    a.href = `algs.html#${it.id}`;
-    p.append(' ', a);
-    box.append(p);
-    it.ok = true;
-  }
-  function closeCase() { if (drill.kind === 'set' && now && now.shown && !now.kept) { now.kept = true; log.addCase(now.id, now.ok); renderHistory(); } }
-
   // ---- the page --------------------------------------------------------------------------------------------------------------------------
   function buttons() {
-    const set = drill.kind === 'set', shown = !!(now && now.shown);
-    $('train-go').textContent = caption(shown || !now ? 'train.next' : set ? 'train.showAlg' : 'train.show');
-    $('train-go').disabled = !now && set;
-    $('train-miss').hidden = !(set && shown);
-    $('train-miss').setAttribute('aria-pressed', String(!!(now && now.ok === false)));
-    $('train-own-row').hidden = set;
+    const shown = !!(now && now.shown);
+    $('train-go').textContent = caption(shown || !now ? 'train.next' : 'train.show');
     $('train-own').disabled = shown;
-    $('train-day').hidden = set;
-    $('train-level-box').hidden = $('train-clock-box').hidden = set;
-    $('train-pool-box').hidden = !set;
   }
-  function go() { if (now && !now.shown) reveal(); else { closeCase(); next(); } }
+  function go() { if (now && !now.shown) reveal(); else next(); }
   function renderHistory() {
     const box = $('train-history'), body = $('train-history-body');
     body.replaceChildren();
-    if (drill.kind === 'set') {
-      const ids = Object.entries(log.data.cases).filter(([id]) => id.startsWith(`${drill.id}/`)), seen = ids.reduce((n, [, s]) => n + s.seen, 0), missed = ids.reduce((n, [, s]) => n + s.missed, 0);
-      box.hidden = !seen;
-      $('train-history-title').textContent = caption('train.history.cases', { n: seen, missed });
-      const worst = ids.filter(([, s]) => s.missed).sort((a, b) => b[1].missed / b[1].seen - a[1].missed / a[1].seen).slice(0, 30), ol = body.appendChild(el('ol', 'train-list'));
-      AlgData.names(drill.id).then((N) => { const nm = new Map(N.flat()); for (const [id, s] of worst) { const li = el('li', 'train-past'), a = el('a', '', nm.get(id) || id); a.href = `algs.html#${id}`; li.append(a, el('span', '', caption('train.history.missed', { missed: s.missed, seen: s.seen }))); ol.append(li); } });
-      return;
-    }
     const l = log.data.steps.filter(r => r.step === drill.id && r.hand === Hand.get()), late = Train.lately(log.data.steps, drill.id, Hand.get());
     box.hidden = !l.length;
     $('train-history-title').textContent = late ? caption('train.history.lost', { n: late.n, t: (late.lost * Pace.factor(Hand.get())).toFixed(2) }) : caption('train.history.steps', { n: l.length });
@@ -322,33 +259,43 @@ const TrainPage = (() => {
   function renderMenu() {
     const box = $('train-menu'), m = method();
     box.replaceChildren();
-    const group = (title, items) => {
+    const group = (title, items, open = false) => {
       if (!items.length) return;
-      box.append(el('h3', 'menu-head', title));
-      const ul = box.appendChild(el('ul', 'set-list'));
+      const g = box.appendChild(el('details', 'menu-group'));
+      g.append(el('summary', 'menu-head', title));
+      g.open = open || !matchMedia('(min-width: 861px)').matches;
+      const ul = g.appendChild(el('ul', 'set-list'));
       for (const [kind, id, name, n] of items) {
         const b = el('button', 'set-item');
         b.type = 'button';
-        b.dataset.drill = `${kind}/${id}`;
+        b.dataset.drill = id ? `${kind}/${id}` : kind;
         b.append(el('span', 'set-name', name), el('span', 'set-count', n || ''));
-        if (drill && drill.kind === kind && drill.id === id) b.setAttribute('aria-current', 'true');
-        b.addEventListener('click', () => { location.hash = `${kind}/${id}`; });
+        if (drill && drill.kind === kind && drill.id === id) { b.setAttribute('aria-current', 'true'); g.open = true; }
+        b.addEventListener('click', () => { location.hash = id ? `${kind}/${id}` : kind; });
         ul.appendChild(el('li')).append(b);
       }
     };
     const step = s => ['step', s.id, s.name], set = s => ['set', s.id, s.name, String(s.n)], own = STEPS.filter(s => s.methods.includes(m.id)), sets = m.sets.map(id => AlgData.set(id)).filter(Boolean);
-    group(caption('train.menu.steps'), [...own.map(step), ...laterOf(m).map(id => ['step', id, stepName(id)])]);
-    group(caption('train.menu.sets'), sets.map(set));
+    group(caption('train.menu.sets'), [['algs', '', caption('drill.menu.all')], ...sets.map(set)], true);
+    group(caption('train.menu.steps'), [...own.map(step), ...laterOf(m).map(id => ['step', id, stepName(id)])], true);
     group(caption('train.menu.otherSteps'), STEPS.filter(s => !own.includes(s)).map(step));
     group(caption('train.menu.otherSets'), MAN.sets.filter(s => !sets.includes(s)).map(set));
   }
   function open() {
     const [kind, id] = location.hash.slice(1).split('/');
-    const first = STEPS.find(s => s.methods.includes(method().id)) || STEPS[0];
-    drill = kind === 'step' && (STEPS.some(s => s.id === id) || laterStep(id)) ? { kind, id } : kind === 'set' && AlgData.set(id) ? { kind, id } : { kind: 'step', id: first.id };
-    $('train-title').textContent = drill.kind === 'set' ? AlgData.set(drill.id).name : stepName(drill.id);
+    const mine = method().sets.filter(x => AlgData.set(x)), set = kind === 'set' && AlgData.set(id);
+    drill = kind === 'step' && (STEPS.some(s => s.id === id) || laterStep(id)) ? { kind, id } : set ? { kind, id } : { kind: 'algs', id: '' };
+    const algs = drill.kind !== 'step';
+    $('train-title').textContent = set ? set.name : algs ? caption('drill.title') : stepName(drill.id);
+    $('drill').hidden = $('drill-scope-box').hidden = !algs;
+    $('train-body').hidden = $('train-level-box').hidden = $('train-clock-box').hidden = $('train-day').hidden = algs;
     drop();
     renderMenu();
+    clearInterval(clock);
+    turn++;
+    now = null;
+    if (algs) { $('train-history').hidden = true; DrillPage.start(set ? [id] : mine); return; }
+    DrillPage.stop();
     renderHistory();
     next();
   }
@@ -363,28 +310,24 @@ const TrainPage = (() => {
     const p = profile(), name = $('profile-name');
     if (p && name) { name.textContent = p.name; document.querySelector('.profile-chip .initial').textContent = p.name[0].toUpperCase(); }
     for (const [v, t] of LEVELS) $('train-level').add(new Option(t, v));
-    for (const [v, t] of POOLS) $('train-pool').add(new Option(t, v));
     $('train-level').value = level();
-    $('train-pool').value = log.pref('pool') || 'all';
     $('train-inspect').checked = clockOn();
     $('train-level').addEventListener('change', (e) => { log.pref('level', e.target.value); drop(); next(); });
-    $('train-pool').addEventListener('change', (e) => { log.pref('pool', e.target.value); next(); });
     $('train-inspect').addEventListener('change', (e) => { log.pref('clock', e.target.checked); $('train-clock').hidden = !e.target.checked; if (now && !now.shown) startClock(); });
     $('train-go').addEventListener('click', go);
     $('train-day').addEventListener('click', () => next({ day: Train.dayOf() }));
-    $('train-miss').addEventListener('click', () => { if (now && now.shown) { now.ok = !now.ok; buttons(); } });
     $('train-form').addEventListener('submit', (e) => { e.preventDefault(); if (now && !now.shown) reveal(); });
     document.addEventListener('keydown', (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA|BUTTON|A|SUMMARY)$/.test(e.target.tagName) && !(e.target.id === 'train-go') && !(e.target.type === 'checkbox' && e.key !== ' ') && !e.target.classList.contains('train-play')) return;
-      if (e.key === ' ') { e.preventDefault(); go(); } else if (e.key.toLowerCase() === 'm' && drill.kind === 'set' && now && now.shown) $('train-miss').click();
+      if (drill.kind !== 'step' || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA|BUTTON|A|SUMMARY)$/.test(e.target.tagName) && !(e.target.id === 'train-go') && !(e.target.type === 'checkbox' && e.key !== ' ') && !e.target.classList.contains('train-play')) return;
+      if (e.key === ' ') { e.preventDefault(); go(); }
     });
     // (a button keeps the space bar for itself on release)
     document.addEventListener('keyup', (e) => { if (e.key === ' ' && (e.target.id === 'train-go' || e.target.classList.contains('train-play'))) e.preventDefault(); });
     addEventListener('hashchange', open);
     addEventListener('resize', () => { if (cube) cube.resize(); });
-    addEventListener('themechange', () => { cube = null; if (now) show(drill.kind === 'set' ? now.face : faceOf(now)); });
+    addEventListener('themechange', () => { cube = null; if (now) show(faceOf(now)); });
     Hand.onChange(open);
-    Pace.onChange(() => { if (now && now.shown) { if (drill.kind === 'set') revealCase(now); else renderBest(now); } renderHistory(); });
+    Pace.onChange(() => { if (drill.kind !== 'step') { open(); return; } if (now && now.shown) renderBest(now); renderHistory(); });
     open();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
