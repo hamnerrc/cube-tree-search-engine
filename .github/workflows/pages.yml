@@ -22,18 +22,33 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.first.outputs.page_url || steps.second.outputs.page_url || steps.third.outputs.page_url }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           # The site lives in cube_tree_website/, not the repo root (the
           # repo also holds archived_attempts/ and dev-only tooling that
           # isn't part of the shipped site) -- this is what makes
           # cube_tree_website/index.html the Pages root, not a subpath.
           path: cube_tree_website
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # GitHub does not always find the upload of a second ago ("No artifacts
+      # named github-pages were found", 2 of 30 runs on 2026-12-23): wait and
+      # try again, and fail only when the third try does.
+      - id: first
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.first.outcome == 'failure'
+        run: sleep 15
+      - id: second
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
+        run: sleep 45
+      - id: third
+        if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
+        uses: actions/deploy-pages@v5
