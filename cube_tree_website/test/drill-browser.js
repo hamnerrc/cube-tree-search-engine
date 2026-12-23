@@ -6,6 +6,8 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k === ' ' ? 'Space' : `Key${k.toUpperCase()}`, text: type === 'keyDown' ? k : undefined }); };
   const phase = () => ev("document.getElementById('drill-field').dataset.phase"), S = x => ev(`DrillPage.state.${x}`), tap = () => ev("(()=>{document.getElementById('drill-field').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));return 1})()");
   const FIN = "(s)=>{const same=(x)=>[0,9,18,27,36,45].every(k=>x.slice(k,k+9).split('').filter(c=>c!=='X').every((c,_,a)=>c===a[0]));return ['','U','U2',\"U'\"].flatMap(u=>[...'URFDLB'].flatMap(f=>['','2',\"'\"].map(m=>u+' '+f+m)).concat(u)).some(m=>same(applyAlgorithm(s,m.trim())))}";
+  // (a step's engine that never answers: nothing is searched here)
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: "{const W=window.Worker;window.Worker=function(u,o){return /step-worker/.test(u)?{postMessage(){},terminate(){},addEventListener(){},removeEventListener(){}}:new W(u,o)}}" });
   await go('train.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white'],method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);return 1})()");
   await go('train.html?1'); await until("DrillPage.state.cases.length === 78"); assert.strictEqual(await text('#train-title'), 'My algs'); assert.strictEqual(await phase(), 'start'); await shot('drill-start');
   const sum = await ev("DrillPage.state.cases.reduce((n,x)=>n+x.chance,0)"); assert.ok(Math.abs(sum - 2) < 1e-9, 'an OLL and a PLL a solve');
@@ -65,5 +67,19 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await ev("location.hash='step/fb'"); await until("document.getElementById('drill').hidden && /^[URFDLB]/.test(document.getElementById('train-problem').textContent)"); await ev("location.hash='algs'"); await until("!document.getElementById('drill').hidden && DrillPage.state.cases.length");
   // a phone
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await go('train.html?p#set/pll'); await until("DrillPage.state.cases.length === 21"); await sleep(200); await tap(); await sleep(200); await shot('drill-phone-see'); await tap(); await sleep(200); await tap(); await sleep(200); await shot('drill-phone');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); await click('[data-hand="2h"]');
+  // algs that are starred and not known: shown first, then asked from memory after a few others; one that is not known when asked; known after three right
+  await ev("AlgData.names('coll').then(async n=>{const id=cubeProfiles.active().id;const s=await AlgData.subset('coll',0,Hand.key());n[0].slice(0,6).forEach((c,i)=>cubeProfiles.setMainAlg(id,c[0],s[i].algs[Math.min(1,s[i].algs.length-1)].alg));return 1})");
+  await go('train.html?3#set/coll'); await until("DrillPage.state.cases.length === 42"); const pickScope = v => ev(`(()=>{const s=document.getElementById('drill-scope');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'));return s.value})()`); await pickScope('picked'); await until("DrillPage.state.cases.length === 6");
+  await key(' '); const met = []; let asked = 0;
+  for (let i = 0; i < 60 && (asked < 6 || met.length < 6); i++) {
+    const id = await S('now.x.id'), ph = await phase();
+    if (ph === 'learn') { assert.ok(!met.includes(id), 'shown once'); assert.strictEqual((await text('.drill-alg')).replace(/^\([^)]*\) /, ''), await S('now.x.alg.alg')); assert.ok(await S('now.x.picked')); if (!met.length) await shot('drill-learn'); met.push(id); await sleep(170); await key(' '); }
+    else { assert.strictEqual(ph, 'see'); assert.ok(met.includes(id), 'asked only after it was shown'); if (!asked) { assert.ok(met.length >= 4 && met.length <= 5, `the first one back after ${met.length}`); await shot('drill-see-new'); await click('#drill-unknown'); assert.strictEqual(await phase(), 'learn'); assert.match(await text('.drill-result'), /comes back soon/); } else { await sleep(60); await key(' '); await sleep(170); await key(' '); } asked++; await sleep(170); await key(' '); }
+  }
+  assert.strictEqual(new Set(met).size, 6); { const st = await S("log.data.stats['2h']"), x = met.map(m => st[m]); assert.ok(x.every(s => s && s.alg)); assert.strictEqual(x.reduce((n, s) => n + s.oks.filter(o => !o).length, 0), 1, 'only the one not known is a miss'); }
+  const kn = () => ev("!!document.getElementById('drill-known')"); let marked = '';
+  for (let i = 0; i < 60 && !marked; i++) { await sleep(60); await key(' '); await sleep(170); await key(' '); const id = await S('now.x.id'), ok3 = await ev("(()=>{const x=DrillPage.state.now.x,o=DrillPage.state.log.data.stats['2h'][x.id].oks.slice(-2);return o.length===2&&!o.includes(0)})()"); assert.strictEqual(await kn(), ok3, 'offered after three right'); if (ok3) { await shot('drill-known'); await click('#drill-known'); marked = id; assert.ok(!await kn()); assert.ok(await ev(`!!cubeProfiles.algs(cubeProfiles.active().id).known[${JSON.stringify(id)}]`)); } await sleep(170); await key(' '); }
+  assert.ok(marked); console.log('learning: six algs shown first, then asked, one known after three right');
   assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), 'wider than the phone'); console.log('drill page passes');
 });

@@ -202,6 +202,31 @@ const DrillPage = (() => {
   // (algs that keep the first two layers: the cube can be followed from case to case)
   const keeps = (f) => { const g = StepGoals.ROTATIONS.map(r => applyAlgorithm(f, r)).find(x => [0, 1, 2, 3, 4, 5].every(k => x[9 * k + 4] === SOLVED[9 * k + 4])); return g && [...Array(9).keys()].every(i => g[27 + i] === g[31]) && [9, 18, 36, 45].every(k => [3, 4, 5, 6, 7, 8].every(i => g[k + i] === g[k + 4])) ? g : null; };
 
+  // ---- an alg the solver doesn't know yet: with it in view, then from memory
+  const isNew = x => x.mark !== 'known' && (x.mark === 'learning' || x.picked) && !log.met(x.id, Hand.key(), x.alg.alg);
+  function unknown() {
+    const it = now;
+    if (!it || it.phase !== 'see' || it.look || !it.t0) return;
+    it.rec = (performance.now() - it.t0) / 1000;
+    it.turn = 0;
+    it.ok = false;
+    teach(it);
+  }
+  function teach(it) { it.phase = 'learn'; it.t2 = performance.now(); paint(); show(it.face); }
+  // three right in a row: theirs to say that they know it
+  const RIGHT = 3;
+  function ready(it) {
+    const s = log.stats(Hand.key())[it.x.id], oks = [...((s && s.oks) || []), it.ok ? 1 : 0].slice(-RIGHT);
+    return it.x.mark !== 'known' && oks.length === RIGHT && !oks.includes(0);
+  }
+  function knowNow(it) {
+    if (!profile()) return;
+    cubeProfiles.setMark(profile().id, it.x.id, 'known');
+    it.x.mark = 'known';
+    cases = chosen(everything);
+    paint();
+  }
+
   // ---- a repetition --------------------------------------------------------------------------------------------------------------------
   function deal() {
     clearInterval(clock);
@@ -215,6 +240,7 @@ const DrillPage = (() => {
     const side = Math.floor(Math.random() * 4), auf = AlgData.AUF[Math.floor(Math.random() * 4)], ring = 'GOBR';
     const colours = [...CaseDiagram.toColours(x.c.state)].map(c => (ring.includes(c) ? ring[(ring.indexOf(c) + side) % 4] : c)).join('');
     now = { x, auf, face: applyAlgorithm(colours, auf), phase: 'see', t0: 0, ok: true };
+    if (isNew(x)) { now.first = true; teach(now); return; }
     paint();
     show(now.face);
     const it = now;
@@ -242,11 +268,12 @@ const DrillPage = (() => {
       it.t2 = t;
       paint();
       show(it.face);
-    } else if (it.phase === 'done') { if (t - it.t2 < 150) return; if (!it.look) keep(it); last = ''; deal(); }
+    } else if (it.phase === 'done' || it.phase === 'learn') { if (t - it.t2 < 150) return; if (!it.look) keep(it); last = ''; deal(); }
   }
   // counted when the next one is asked for, so that a miss can still be said
   function keep(it) {
     if (it.parts) { keepCube(it); return; }
+    if (it.first) { log.meet({ now: Date.now(), id: it.x.id, hand: Hand.key(), alg: it.x.alg.alg }); done++; mine = SOLVED; lists(); return; }
     log.add({ now: Date.now(), id: it.x.id, hand: Hand.key(), how: 'screen', rec: it.rec, turn: it.turn, ok: it.ok, alg: it.x.alg.alg, shouldRec: it.x.rec, shouldTurn: it.x.turn });
     done++;
     if (!it.ok) missed++;
@@ -255,6 +282,7 @@ const DrillPage = (() => {
     lists();
   }
   function miss() {
+    if (now && now.phase === 'see') { unknown(); return; }
     if (!now || now.phase !== 'done' || now.look) return;
     // (on the cube: the first step, the next one, none)
     if (now.parts) now.bad = now.bad === 'none' || now.bad >= now.parts.length - 1 ? -1 : now.bad + 1; else now.ok = !now.ok;
@@ -273,8 +301,16 @@ const DrillPage = (() => {
     $('drill-hint').textContent = caption(!cases.length ? `drill.none.${only().startsWith('sub:') ? 'every' : only()}` : cubeNow && phase === 'start' ? 'drill.hint.start.cube' : cubeNow && phase === 'do' ? 'drill.hint.do.cube' : how() === 'look' && phase === 'start' ? 'drill.hint.start.look' : `drill.hint.${phase}`);
     if (it && it.look && phase === 'see' && last) $('drill-hint').textContent = `${last} · ${caption('drill.hint.see')}`;
     const r = $('drill-result');
-    r.hidden = phase !== 'done' && phase !== 'pick';
+    r.hidden = !['done', 'pick', 'learn'].includes(phase) && !(phase === 'see' && !it.look);
     if (r.hidden) return;
+    if (phase === 'see') {
+      const b = el('button', 'btn', caption('drill.unknown'));
+      b.type = 'button';
+      b.id = 'drill-unknown';
+      b.addEventListener('click', unknown);
+      r.replaceChildren(b);
+      return;
+    }
     f.dataset.look = it.look ? '1' : '';
     if (it.look) { paintLook(r); return; }
     if (it.parts) { paintCube(r); return; }
@@ -288,6 +324,7 @@ const DrillPage = (() => {
     b.title = caption('train.play');
     b.append(...(pre ? [el('span', 'auf', `(${pre}) `)] : []), a.alg);
     b.addEventListener('click', () => show(it.face, turnsOf(it), true));
+    if (phase === 'learn') { r.append(el('span', 'drill-note', caption(it.first ? 'drill.learn.first' : 'drill.learn.again'))); return; }
     const t = r.appendChild(el('dl', 'drill-times'));
     for (const [name, mineIs, should] of [['drill.rec', less(it.rec, off.rec), x.rec], ['drill.turn', less(it.turn, off.turn), x.turn]]) {
       const over = mineIs / should;
@@ -306,11 +343,17 @@ const DrillPage = (() => {
       c.title = caption('drill.check.title');
       c.addEventListener('click', () => { show(next); $('drill-hint').textContent = caption('drill.check.title'); });
     }
+    if (ready(it)) {
+      const k = row.appendChild(el('button', 'btn', caption('drill.known')));
+      k.type = 'button';
+      k.id = 'drill-known';
+      k.addEventListener('click', () => knowNow(it));
+    }
     if (!it.ok) row.append(el('span', 'drill-note', caption('drill.solve')));
   }
   // what costs the most, and what to learn next
   function lists() {
-    const stats = statsNow(), box = $('drill-lists'), seen = cases.filter(x => stats[x.id]);
+    const stats = statsNow(), box = $('drill-lists'), seen = cases.filter(x => stats[x.id] && stats[x.id].n);
     box.replaceChildren();
     const row = (ol, x, text, title) => { const li = ol.appendChild(el('li')), a = li.appendChild(el('a', '', x.name.toLowerCase().startsWith(AlgData.set(x.set).name.toLowerCase()) ? x.name : `${AlgData.set(x.set).name} ${x.name}`)); a.href = `algs.html#${x.set}/${x.id.split('/')[1]}`; li.append(el('span', '', text)); if (title) li.title = title; };
     const cost = seen.map(x => ({ x, s: Drill.loss(stats[x.id], shouldOf(x)) })).filter(c => c.s > 0.05).sort((a, b) => b.s * b.x.chance - a.s * a.x.chance);

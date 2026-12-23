@@ -783,9 +783,10 @@ details summary { cursor: pointer; color: var(--link); }
 .drill-field[data-phase="do"] .drill-clock { display: block; }
 .drill-hint { grid-row: 2; grid-column: 1; font-size: 16px; color: var(--dim); text-align: center; min-height: 1.5em; }
 .drill-field[data-phase="start"] .drill-hint { grid-row: 1; font-size: 20px; color: var(--ink); }
-.drill-field[data-phase="done"] { grid-template-rows: 1fr auto auto; }
-.drill-field[data-phase="done"] .drill-cube { height: min(260px, 34vh); }
-.drill-field[data-phase="done"] .drill-hint { grid-row: 3; }
+.drill-field:is([data-phase="done"], [data-phase="learn"], [data-phase="see"]) { grid-template-rows: 1fr auto auto; }
+.drill-field[data-phase="see"] .drill-result { grid-row: 3; min-height: 34px; }
+.drill-field:is([data-phase="done"], [data-phase="learn"]) .drill-cube { height: min(260px, 34vh); }
+.drill-field:is([data-phase="done"], [data-phase="learn"]) .drill-hint { grid-row: 3; }
 .drill-result { grid-row: 2; display: grid; justify-items: center; gap: 8px; width: 100%; }
 .drill-result h3 { font-size: 16px; }
 .drill-result h3 a { font-size: 12px; font-weight: 400; margin-left: 10px; }

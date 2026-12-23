@@ -148,8 +148,17 @@ const Drill = (() => {
         if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX);
         d.prefs.count = (d.prefs.count || 0) + 1;
         d.stats[hand][r.id] = after(d.stats[hand][r.id], { ok: r.ok, time: r.time !== undefined ? r.time : Math.max(0, r.rec - off.rec) + Math.max(0, r.turn - off.turn), should: r.shouldRec + r.shouldTurn, now: r.now, count: d.prefs.count });
+        d.stats[hand][r.id].alg = r.alg;
         save();
       },
+      // an alg met with it in view: back from memory after a few others. Nothing was asked, so nothing is right or missed
+      meet({ now, id, hand, alg }) {
+        const count = d.prefs.count = (d.prefs.count || 0) + 1;
+        d.stats[hand.slice(0, 2)][id] = { n: 0, level: 0, due: now, back: count + BACK, times: [], oks: [], alg };
+        save();
+      },
+      // whether this alg is new to the solver for the case (the case may have been done with another one)
+      met(id, hand, alg) { const s = d.stats[hand.slice(0, 2)][id]; return !!s && (!s.alg || s.alg === alg); },
       // a case told by its picture; pick: the one it was taken for, when that was wrong. The two come back together
       look({ now, id, hand, rec, should, pick }) {
         const l = d.reps.filter(r => r[3] === 'look' && r[6]).map(r => r[8]).slice(-60), ok = !pick;

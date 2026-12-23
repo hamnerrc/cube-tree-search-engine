@@ -54,4 +54,7 @@ assert.strictEqual(Drill.reach([0.4]), 0.3); assert.ok(Math.abs(Drill.reach(Arra
 // kept, per hand
 const mem = { v: {}, getItem: k => mem.v[k] || null, setItem: (k, v) => { mem.v[k] = v; } }, st = Drill.store(mem, 'k'), rep = { now: T, id: 'oll/oll-1', how: 'screen', rec: 0.5, turn: 1.2, alg: 'R U', shouldRec: 0.2, shouldTurn: 1 };
 st.add({ ...rep, hand: '2h', ok: true }); st.add({ ...rep, hand: 'ohm', ok: false }); const again = Drill.store(mem, 'k'); assert.strictEqual(again.count, 2); assert.strictEqual(again.stats('2hm')['oll/oll-1'].level, 1); assert.strictEqual(again.stats('oh')['oll/oll-1'].back, 6); assert.strictEqual(again.data.reps.length, 2);
+// met with the alg in view: asked after a few others, neither right nor missed; another alg for the case is new again
+again.meet({ now: T, id: 'coll/a', hand: '2hm', alg: 'A' }); { const x = again.stats('2h')['coll/a']; assert.deepStrictEqual([x.n, x.oks.length, x.back], [0, 0, 7]); assert.deepStrictEqual([again.met('coll/a', '2h', 'A'), again.met('coll/a', '2h', 'B'), again.met('coll/a', 'oh', 'A'), again.met('oll/oll-1', '2h', 'R U')], [true, false, false, true]); }
+again.add({ ...rep, id: 'coll/a', hand: '2h', alg: 'A', ok: true }); assert.deepStrictEqual(again.stats('2h')['coll/a'].oks, [1]); assert.strictEqual(again.stats('2h')['coll/a'].back, 0);
 console.log(`drill passes: PLL and OLL odds right; in 300 repetitions the missed case came ${n('c5')} times, the slow one ${n('c9')}, others ${Math.min(...often)} to ${Math.max(...often)}`);
