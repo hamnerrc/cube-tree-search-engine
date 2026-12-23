@@ -66,6 +66,17 @@ test('turns of one layer in a row are merged', () => {
   const m = a => T.merged(T.clean(a)).join(' ');
   assert.strictEqual(m("R U U R' R U2"), "R"); assert.strictEqual(m("R2 R' (U' U')"), 'R U2'); assert.strictEqual(m("Rw r'"), ''); assert.strictEqual(m("R L R'"), "R L R'");
 });
+test('R3 is a move of its own for the wrists, R\' for the cube', () => {
+  const { TimeModel } = require('../js/time-model.js'), S = TimeModel.model('2h').forSet('PLL'), solved = [...'URFDLB'].flatMap(f => Array(9).fill(f));
+  const pro = "R' U R' U' R3 U' R' U R U R2", plain = "R' U R' U' R' U' R' U R U R2", after = a => T.act(solved, a.split(' ')).join('');
+  assert.strictEqual(T.merged(T.clean(pro)).join(' '), pro); assert.strictEqual(after(pro), after(plain)); assert.strictEqual(T.sameTurnsKey(pro), T.sameTurnsKey(plain));
+  assert.strictEqual(T.clean("U3' D3 R3' L3 Rw3 M3'").join(' '), "U D' R3' L3 r3 M"); assert.strictEqual(T.merged(T.clean('R3 R')).join(' '), '');
+  assert.strictEqual(T.mirrorAlg(pro), "L U' L U L3' U L U' L' U' L2"); assert.strictEqual(T.mirrorAlg(T.mirrorAlg(pro)), pro);
+  assert.strictEqual(after(T.inverse(pro.split(' ')).join(' ')), after(T.inverse(plain.split(' ')).join(' ')));
+  // no regrip on the way, so it ranks above the plain spelling
+  const grips = a => TimeModel.marks(a).slice(1).flat().length; assert.strictEqual(grips(pro), 0); assert.ok(grips(plain) > 0); assert.ok(S.score(pro) < S.score(plain));
+  assert.ok(S.score(T.mirrorAlg(pro)) < S.score(T.mirrorAlg(plain)), 'the same for the left hand');
+});
 test('triggers', () => {
   const show = a => T.triggers(a.split(' ')).map(([t, g]) => (g ? `(${t.join(' ')})` : t.join(' '))).join(' ');
   assert.strictEqual(show("F R U R' U' F'"), "F (R U R' U') F'");

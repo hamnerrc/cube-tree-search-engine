@@ -16,8 +16,10 @@ const AlgTools = (() => {
   }
   const act = (s, toks) => toks.reduce((x, t) => (t ? permOf(t).map(i => x[i]) : x), s);
   const inverse = toks => toks.slice().reverse().map(t => (t.endsWith('2') ? t : t.endsWith("'") ? t.slice(0, -1) : `${t}'`));
+  // R3 is R' turned the long way round; for the other faces it is only another way to write the turn
+  const short = t => t.replace(/3'$/, '').replace(/3$/, "'");
   const clean = text => String(text).replace(/[’`]/g, "'").replace(/[()[\],]/g, ' ').trim().split(/\s+/).filter(Boolean)
-    .map(t => t.replace(/^([URFDLB])w/, (_, f) => f.toLowerCase()).replace(/2'$/, '2'));
+    .map(t => t.replace(/^([URFDLB])w/, (_, f) => f.toLowerCase()).replace(/2'$/, '2')).map(t => (/^[RLrl]/.test(t) ? t : short(t)));
 
   // two turns of one layer in a row are one turn
   function merged(toks) {
@@ -35,7 +37,7 @@ const AlgTools = (() => {
   // left and right swapped
   const mirrorTok = (t) => {
     const l = t[0], f = { R: 'L', L: 'R', r: 'l', l: 'r' }[l] || l;
-    return 'Mx'.includes(l) || t[1] === '2' ? f + t.slice(1, 2) : f + (t.endsWith("'") ? '' : "'");
+    return 'Mx'.includes(l) || t[1] === '2' ? f + t.slice(1, 2) : f + (t[1] === '3' ? '3' : '') + (t.endsWith("'") ? '' : "'");
   };
   const mirrorAlg = alg => String(alg).trim().split(/\s+/).filter(Boolean).map(mirrorTok).join(' ');
   let MIRROR = null;
@@ -119,7 +121,7 @@ const AlgTools = (() => {
   }
 
   // the turns of the six faces an alg makes, each named by where it started
-  const AMOUNT = t => (t.endsWith('2') ? 2 : t.endsWith("'") ? 3 : 1);
+  const AMOUNT = u => { const t = short(u); return t.endsWith('2') ? 2 : t.endsWith("'") ? 3 : 1; };
   const NAME = (f, n) => f + ['', '', '2', "'"][n];
   const WIDE = { r: ['L', 'x', 1], l: ['R', 'x', 3], u: ['D', 'y', 1], d: ['U', 'y', 3], f: ['B', 'z', 1], b: ['F', 'z', 3] };
   const SLICE = { M: ['R', 1, 'L', 3, 'x', 3], E: ['U', 1, 'D', 3, 'y', 3], S: ['F', 3, 'B', 1, 'z', 1] };
@@ -163,7 +165,7 @@ const AlgTools = (() => {
   const RIGHT = ["R U R' U'", "U R U' R'", "R' F R F'", "F R' F' R", "R U R'", "R U' R'", "R U2 R'", "R' U R", "R' U' R", "R' U2 R", "R' U' R U", "U' R' U R", "R U' R' U", "U R U R'", "R' F' R", "R' F R", "R U R' U", "R U R D", "R' D' R D", "D' R' D R", "R D R'", "R D' R'", "R' D R", "R' D' R", "M' U M", "M' U' M", "M U M'", "M U' M'", "M' U2 M", "M U2 M'"];
   const flip = m => m.split(' ').map(t => ({ R: 'L', L: 'R' }[t[0]] || t[0]) + (t.endsWith('2') ? '2' : t.endsWith("'") ? '' : "'")).join(' ');
   const TRIGGERS = new Set([...RIGHT, ...RIGHT.filter(m => !m.includes('M')).map(flip)]);
-  const plain = t => ({ r: 'R', l: 'L' }[t[0]] || t[0]) + t.slice(1);
+  const plain = u => { const t = short(u); return ({ r: 'R', l: 'L' }[t[0]] || t[0]) + t.slice(1); };
   // the alg in groups: [[tokens, is it a trigger], ...], most moves inside triggers, in the fewest groups
   function triggers(toks) {
     const best = [[0, 0, []]];
@@ -180,6 +182,6 @@ const AlgTools = (() => {
     for (let i = toks.length; i > 0; i = best[i][2][0]) out.unshift([toks.slice(best[i][2][0], i), best[i][2][2]]);
     return out;
   }
-  return { mirrorAlg, mirrorState, recolour, act, inverse, clean, merged, solvedView, endHold, ends, fit, finishedStates, fitFinished, faceTurns, sameTurnsKey, triggers, U_OF, NAME };
+  return { short, mirrorAlg, mirrorState, recolour, act, inverse, clean, merged, solvedView, endHold, ends, fit, finishedStates, fitFinished, faceTurns, sameTurnsKey, triggers, U_OF, NAME };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { AlgTools };

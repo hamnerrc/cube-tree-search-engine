@@ -59,6 +59,9 @@ for (const name of Object.keys(MOVE_TABLE)) {
     if (name.endsWith('2')) MOVE_TABLE[`${name}'`] = MOVE_TABLE[name];
 }
 
+// Three quarters the long way round (R3 leaves the cube as R' does): a move of its own for the wrists.
+for (const name of 'RLrl') { MOVE_TABLE[`${name}3`] = MOVE_TABLE[`${name}'`]; MOVE_TABLE[`${name}3'`] = MOVE_TABLE[name]; }
+
 // MOVE_TABLE is complete at this point; a Map lookup instead of
 // hasOwnProperty on every token.
 const MOVE_PERMS = new Map(Object.entries(MOVE_TABLE));

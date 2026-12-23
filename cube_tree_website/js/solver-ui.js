@@ -1281,7 +1281,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       rotToks = typed.slice(0, k);
       algToks = typed.slice(k);
       if (!algToks.length) { mine.list = []; return; }
-      const frame = canonicalizeForEngine(rotToks.join(' '), algToks.join(' '));
+      const frame = canonicalizeForEngine(rotToks.join(' '), algToks.map(AlgTools.short).join(' '));
       const early = frame.moves ? relabelAlgForRotation(frame.moves, inverseRotation(frame.rotation)) : '';
       const scramble = [session.scramble, early].filter(Boolean).join(' ');
       const asTyped = applyAlgorithm(SOLVED_FACELETS, [session.scramble, ...typed].join(' '));

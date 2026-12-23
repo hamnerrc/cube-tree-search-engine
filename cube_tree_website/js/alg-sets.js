@@ -329,8 +329,9 @@ const AlgSets = (() => {
   }
   const mirrorLabels = labels => mirrorTables().mirrorLabels(labels);
   const mirrorAlg = alg => String(alg).trim().split(/\s+/).filter(Boolean).map((t) => {
-    const n = t.length > 2 && t.endsWith("2'") ? t.slice(0, -1) : t;
-    const m = mirrorTables().tok.get(n);
+    const long = t[1] === '3', n = t.length > 2 && t.endsWith("2'") ? t.slice(0, -1) : long ? t[0] + (t.endsWith("'") ? '' : "'") : t;
+    let m = mirrorTables().tok.get(n);
+    if (m && long) m = m[0] + (m.endsWith("'") ? '3' : "3'");
     if (!m) throw new Error(`alg-sets: cannot mirror ${t}`);
     return m;
   }).join(' ');

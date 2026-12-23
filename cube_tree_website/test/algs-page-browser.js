@@ -48,6 +48,10 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await click('[data-hand=oh]'); await until(`document.querySelector('.alg-move').dataset.alg===${JSON.stringify(slow)}`);
   await go('algs.html'); await until("document.querySelectorAll('.case-tile').length > 41"); await open('oll', 'oll-27'); assert.strictEqual((await algs())[0], slow);
   await click(".alg-move .alg-tools [title='Remove this alg']"); assert.ok(!(await algs()).includes(slow)); console.log('kept, shown for OH, removed');
+  // R3, the way professionals write the Ub: kept as typed, in both hands
+  await click('[data-hand="2h"]'); const ub = "R' U R' U' R3 U' R' U R U R2"; await open('pll', (await ev("AlgData.names('pll')")).flat().find(n => /ub$/i.test(n[0]))[0].split('/')[1]);
+  assert.match(await add(ub), /^(Added\. It ranks|Already listed: it ranks) 1\b/); assert.ok((await algs()).includes(ub)); console.log('R3:', await text('#own-note')); await shot('algs-r3');
+  await click('[data-hand=oh]'); await sleep(200); assert.ok((await algs()).includes(ub));
   // a set whose finished cube is not one state, and one that leaves the M slice open
   await click('[data-hand="2h"]');
   await open('cmll', (await ev("AlgData.names('cmll')"))[0][0][0].split('/')[1]); const c = (await algs())[1]; assert.match(await add(c), /^Already listed: it ranks \d/);

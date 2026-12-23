@@ -714,6 +714,15 @@ function algSpeed(sequence, ignoreErrors = false, ignoreauf = false, wristMult =
                     if (rWrist < 2 && !(lWrist <= -1 && rWrist >= 0)) { rWrist++ } else { return [j, speed, lWrist, rWrist + 1, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
                     speed += wristMult;
                     break;
+                // three quarters the long way round: the wrist goes from one end of its range to the other
+                case "R3":
+                    if (rWrist == -1) { rWrist = 2 } else { return [j, speed, lWrist, rWrist + 3, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
+                    speed += (2 * double - 1) * wristMult;
+                    break;
+                case "R3'":
+                    if (rWrist >= 1) { rWrist = -1 } else { return [j, speed, lWrist, rWrist - 3, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
+                    speed += (2 * double - 1) * wristMult;
+                    break;
                 case "R2":
                     if (rWrist >= 1 && lWrist < 1) { rWrist = -1 } else if (lWrist > -1) { rWrist += 2 } else { return [j, speed, lWrist, (rWrist > 0) ? rWrist - 2 : rWrist + 2, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
                     speed += double * wristMult;
@@ -971,6 +980,14 @@ function algSpeed(sequence, ignoreErrors = false, ignoreauf = false, wristMult =
                 case "L'":
                     if (lWrist < 2 && !(rWrist <= -1 && lWrist >= 0)) { lWrist++ } else { return [j, speed, lWrist + 1, rWrist, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
                     speed += wristMult;
+                    break;
+                case "L3'":
+                    if (lWrist == -1) { lWrist = 2 } else { return [j, speed, lWrist + 3, rWrist, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
+                    speed += (2 * double - 1) * wristMult;
+                    break;
+                case "L3":
+                    if (lWrist >= 1) { lWrist = -1 } else { return [j, speed, lWrist - 3, rWrist, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
+                    speed += (2 * double - 1) * wristMult;
                     break;
                 case "L2":
                     if (lWrist >= 1 && rWrist < 1) { lWrist = -1 } else if (rWrist > -1) { lWrist += 2 } else { return [j, speed, (lWrist > 0) ? lWrist - 2 : lWrist + 2, rWrist, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
@@ -1316,7 +1333,7 @@ function algSpeed(sequence, ignoreErrors = false, ignoreauf = false, wristMult =
     let trueSplitSeq = [];
     for (let i = 0; i < splitSeq.length; i++) {
         if (ignoreErrors) {
-            if (["r", "r2", "r'", "u", "u'", "u2", "f", "f2", "f'", "d", "d2", "d'", "l", "l2", "l'", "b", "b2", "b'", "m", "m2", "m'", "s", "s2", "s'", "e", "e2", "e'", "x", "x'", "x2", "y", "y'", "y2", "z", "z'", "z2"].includes(splitSeq[i].toLowerCase())) {
+            if (["r3", "r3'", "l3", "l3'", "r", "r2", "r'", "u", "u'", "u2", "f", "f2", "f'", "d", "d2", "d'", "l", "l2", "l'", "b", "b2", "b'", "m", "m2", "m'", "s", "s2", "s'", "e", "e2", "e'", "x", "x'", "x2", "y", "y'", "y2", "z", "z'", "z2"].includes(splitSeq[i].toLowerCase())) {
                 trueSplitSeq.push(splitSeq[i])
             }
         } else {
@@ -1352,7 +1369,9 @@ function algSpeed(sequence, ignoreErrors = false, ignoreauf = false, wristMult =
     const fullUpper = fullSeq.map(mccUpper);
     let offset = resume ? resume.offset : 0;
     let starts = resume ? resume.starts : [[0, 0, 0], [0, -1, 1 + addRegrip], [0, 1, 1 + addRegrip], [-1, 0, 1 + addRegrip], [1, 0, 1 + addRegrip]];
-    while (true) {
+    // (no alg needs near this many regrips: a sequence no hand position can turn)
+    for (let round = 0; ; round++) {
+        if (round > 200) return NaN;
         splitSeq = offset ? fullSeq.slice(offset) : fullSeq;
         const upperSeq = offset ? fullUpper.slice(offset) : fullUpper;
         const tests = new Array(starts.length);
