@@ -1,11 +1,19 @@
 /**
- * Step-by-step review of a whole solution.
+ * Step-by-step review of a whole solution. No page uses it at the moment.
  */
 'use strict';
 
 const isRotationTok = t => /^[xyz]/.test(t);
 const FINE_MARGIN = 0.06;
 const OTHER_GOAL_MARGIN = 0.10;
+
+// What a step leaves for the next ones, by the look and planning features
+function cubeView(facelets) {
+  const look = pairLookFeatures(facelets), plan = planFeatures(facelets), v = {};
+  LOOK_FEATURES.forEach((k, i) => { v[k] = look[i]; });
+  PLAN_FEATURES.forEach((k, i) => { v[k] = plan[i]; });
+  return v;
+}
 
 function outsideReason(row, isRoot, session) {
   const toks = String(row.coreAlg || '').split(/\s+/).filter(Boolean);

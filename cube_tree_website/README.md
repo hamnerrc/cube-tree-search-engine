@@ -46,7 +46,7 @@ pair at once, a multislot two pairs at once).
 - **Look-ahead** has only a depth (off, 2, 3). Its breadth grows by itself:
   the best three candidates first, then one more at a time for as long as
   the step is on screen and no other search needs the engines.
-- **"More efficient"** (the white-collar pick, "n moves shorter", the
+- **"More efficient"** ("n moves shorter", the
   critique's "longer") means **fewer moves per piece solved** (the cross's
   four edges, then a corner and an edge per pair), never a shorter step
   that only solves fewer pieces.
@@ -55,7 +55,7 @@ pair at once, a multislot two pairs at once).
   level allows, calls a step within a few percent of the best fine (pair
   choice is often taste), brings up other pieces only when they are clearly
   faster, and says so when every step was a top suggestion.
-- **Setup** asks speed, inspection, style, goals, cross colours, the last
+- **Setup** asks speed, inspection, goals, cross colours, the last
   layer they use (2-look, full OLL/PLL, COLL, ZBLL) and their last-slot
   sets (each switches its set on).
 
@@ -85,15 +85,19 @@ for the primary action and solved stages, blue for links, green for the
 - **Options** is a popup under its button with tabs: Display (theme, cube
   rendering, animation, hidden faces), Steps, Last layer, Search.
 - **Profiles**: a plain initial badge, no avatars. A new profile asks for a
-  name and an ao12; goals, inspection, style, last layer, last slot and
+  name and an ao12; goals, inspection, last layer, last slot and
   cross colours are folded under "More" (open when editing). The profile
   list has Edit / Export / Delete per profile.
-- **Algs page**: the sets as tabs down the left of the panel; subsets as
-  flat toggles; cases as tiles with the community nickname where there is
-  one (Sune, Antisune, H, Pi, Headlights, Chameleon, Bowtie); ZBLL, COLL and
-  1LLL shown whole get a heading per corner case. A case's algs are a ranked
-  list (#, Alg, STM) with the first source and a count (all sources on
-  hover); the star and Copy show on hover.
+- **Algs page**: the sets down the left of the panel, grouped (Last layer,
+  Last slot, Roux, Nautilus, Mehta); subsets as flat toggles, with a picture
+  where a set has one subset per OLL or pair placement; cases as tiles with
+  the community nickname where there is one (Sune, Antisune, H, Pi,
+  Headlights, Chameleon, Bowtie) and the time of the best alg. A case's algs
+  are a ranked list (#, Alg, Time, STM) with the first source and a count
+  (all sources on hover); the star and Copy show on hover. Alg times are
+  seconds, recognition plus execution.
+- **2H / OH**: one switch in the header for the whole site, kept per
+  profile (`js/hand.js`). It changes the algs, their order and their times.
 - **The cube** is smooth by default (pixel art is an option) with dark
   plastic outlines in both themes.
 
@@ -182,12 +186,17 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   (the A perms' "x ... x'") cost a regrip, and a rotation at the end of an
   alg that finishes the cube costs nothing. The standard A and E perms are
   put first by hand (the professionals' choice beyond doubt).
-- **Style**: a "white collar" solver (efficiency) sees shorter algs a little
-  higher, a "blue collar" one (fast turning) faster-turning ones.
+- **Always ranked by time** (developer, 2026-12-22): no style question, and no
+  setting that hides awkward algs, R2/L2 detours or wide moves. Every search
+  uses every move type.
+- **The average sets the steps** (developer, 2026-12-22): XCross always;
+  planning under 10 s; multislot under 8; XXCross and pseudo F2L under 6;
+  XXXCross under 5 (4 of 935 professional solves start with one). All can be
+  changed in Options, and an edit of the profile that keeps the level keeps
+  those changes.
 - **Awkward algs**: an alg that turns slowly for its length, uses an unusual
-  move (B, a wide f/b/u/d, S, E) or rotates twice is awkward. "Hide awkward
-  algs" (on by default) hides them in every case whose community favourite
-  is not awkward itself; algs awkward beyond doubt are not kept at all,
+  move (B, a wide f/b/u/d, S, E) or rotates twice is awkward. They are never
+  hidden, the ranking is enough; algs awkward beyond doubt are not kept at all,
   unless the community voted for them. An alg professionals execute (two
   or more reco.nz steps) or the community votes for (5+) is never awkward,
   whatever its moves: the u G perms, f OLL 51, B OLL 52, S algs.
@@ -198,13 +207,24 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   grid in "mark what I know", or by answering which last layer they use);
   a last-layer alg they type themselves on the solving screen marks its
   case known on its own. The algs page counts what they know of each set.
-- **The algs page** (`algs.html`): the sets as a menu with the known count,
-  the set as a window, its subsets as a row of slots (OLS: wv, sv, vls, hls,
-  every pair, then the pair's placement), the cases as a grid with a hover
-  card for the first alg; filters all / to learn / known. One search box
-  finds cases by name ("oll 27", "t perm", "sune"), autocompletes moves like
-  the solution bar (Tab takes the ghost) and recognises a typed alg. A case
-  opens with its cube, which plays the chosen alg, and its algs as buttons.
+- **The algs page** (`algs.html`): every set research/ ranks, from
+  `data/algs` (written by `research/tools/export-site.js`; nothing else
+  writes it). A set of up to 600 cases is shown whole, a bigger one (1LLL,
+  OLS, EOLR) by subset. Filters all / to learn / known, and a hover card for
+  the first alg. One search box finds cases by name ("oll 27", "t perm",
+  "sune"), lists the algs that start with typed moves (Tab takes the ghost)
+  and says which cases a typed alg solves; the move search runs in a worker
+  (`js/alg-search-worker.js`) and leaves out OLS. A case opens with its
+  cube, which plays the chosen alg, and its algs. `algs.html?dev=1` turns on
+  developer mode in that browser (`?dev=0` off): the share of cases whose
+  best alg we generated, from the git-ignored `data/algs/dev.json`. Users
+  never see it. Speed budgets: `tools/perf-algs.js`, or
+  `tools/perf-quiet.sh` to pause the searches while it measures.
+- **Offline cache** (`sw.js`, registered by `js/hand.js` on https only): files with a
+  `?v=` come from the cache, pages and the manifest from the network. A changed
+  script or stylesheet therefore needs a new `?v=`. Test: `test/offline-browser.js`.
+- **Every alg is verified** before it ships: start state and end goal, on two
+  separate cubes (`research/tools/test.sh export`).
 - **On the solving screen**: once the F2L is solved, lines typed after it
   are read as last-layer steps by replaying them (oll, pll, coll, zbll,
   auf), labelled with their case ("oll 27", "pll t"). The ghost and the

@@ -46,24 +46,40 @@ const CaseDiagram = (() => {
     STRIPS.right.forEach((f, k) => fill(col(labels[f]), x0 + FACE + G, y0 + k * (S + G), T, S));
   }
 
-  let iso = null;
-  function isoCube() {
-    if (iso) return iso;
+  // Every tile shows the cube from the same side, so the pixels are worked out once: each is a sticker
+  // in one of three tones, or fixed (body, outline, nothing). A picture only fills in the colours.
+  let iso = null, isoLine = '';
+  const rgba = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  function isoMap(line) {
+    if (iso && isoLine === line) return iso;
+    isoLine = line;
     const c = document.createElement('canvas');
     c.width = 170; c.height = 153;
     const cube = new PixelCube(c, { resolution: 'chunky', backFaces: false });
-    cube.setTheme({ clear: true, floorShadow: false });
+    cube.setTheme({ clear: true, floorShadow: false, line });
     cube.zoomBy(1.75); // a tile shows the cube, not room to orbit it
-    iso = { canvas: c, cube };
+    const tones = Object.fromEntries(Object.entries(cube.palette).map(([k, t]) => [k, t.map(x => rgba(...x))]));
+    const MARK = 77;
+    cube.palette = Object.fromEntries(Array.from({ length: 54 }, (_, i) => [`s${i}`, [0, 1, 2].map(t => [i, t, MARK])]));
+    cube.setFacelets(Array.from({ length: 54 }, (_, i) => `s${i}`));
+    const d = cube.img.data, w = cube.img.width, h = cube.img.height, base = new Uint32Array(w * h), at = [], what = [];
+    for (let p = 0; p < base.length; p++) {
+      const o = 4 * p;
+      if (!d[o + 3]) continue;
+      if (d[o + 2] === MARK && d[o] < 54 && d[o + 1] < 3) { at.push(p); what.push(3 * d[o] + d[o + 1]); } else base[p] = rgba(d[o], d[o + 1], d[o + 2]);
+    }
+    iso = { w, h, base, at: Uint32Array.from(at), what: Uint8Array.from(what), tones };
     return iso;
   }
   function cubeView(canvas, labels, opts = {}) {
-    const { canvas: src, cube } = isoCube();
-    if (opts.line) cube.setTheme({ line: opts.line });
-    cube.setFacelets(toColours(labels));
-    canvas.width = src.width;
-    canvas.height = src.height;
-    canvas.getContext('2d').putImageData(cube.img, 0, 0);
+    const m = isoMap(opts.line || '#f1f1ee');
+    const fill = new Uint32Array(162);
+    for (let i = 0; i < 54; i++) fill.set(m.tones[COLOUR_OF_FACE[labels[i]] || 'X'], 3 * i);
+    canvas.width = m.w;
+    canvas.height = m.h;
+    const px = m.base.slice();
+    for (let j = 0; j < m.at.length; j++) px[m.at[j]] = fill[m.what[j]];
+    canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), m.w, m.h), 0, 0);
   }
 
   function draw(canvas, setId, stateLabels, opts = {}) {
@@ -72,7 +88,7 @@ const CaseDiagram = (() => {
     else topView(canvas, labels, opts);
   }
 
-  return { draw, topView, cubeView, toColours, COLOUR_OF_FACE, SIZE };
+  return { draw, warm: isoMap, topView, cubeView, toColours, COLOUR_OF_FACE, SIZE };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

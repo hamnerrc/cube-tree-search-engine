@@ -1,0 +1,50 @@
+// The Solve page in headless Chrome: seconds and move counts of the suggestions, More, a setting that searches
+// again at once and keeps the solution, the grey text off, the whole solve written and solving the cube, the link.
+// Not in the default run (it needs Chrome):  node test/solve-page-browser.js [screenshot dir]
+const assert = require('assert'), path = require('path');
+const C = require(path.join(__dirname, '..', 'js', 'facelet-cube.js'));
+const SCRAMBLE = "D2 L2 F2 U' B2 U R2 U' F2 D2 R2 B' L' D R' B2 F' U L2 U'";
+require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
+  await go('index.html');
+  await ev(`(()=>{const p=cubeProfiles.create({name:'test',onboarded:true,answers:{speed:9.22,colours:['white']}});cubeProfiles.signIn(p.id);
+    localStorage.setItem(scopedKey(STORAGE_KEY),JSON.stringify(normalizeCriteria({colors:['white'],advanced:[],scrambles:[${JSON.stringify(SCRAMBLE)}],version:CRITERIA_VERSION})));return 1})()`);
+  await go('solver.html');
+  const done = "document.getElementById('search-status').dataset.state === 'done' && document.querySelectorAll('#picks .pick').length > 1";
+  console.log(`first step ready after ${await until(done, 60000)} ms`);
+  for (const id of ['critique-btn', 'gauge', 'pixel-res', 'back-faces', 'apply-search']) assert.ok(await ev(`!document.getElementById('${id}')`), id);
+  const picks = () => ev("[...document.querySelectorAll('#picks .pick')].map(b=>({alg:b.querySelector('.alg').firstChild.textContent.trim(),time:b.querySelector('.time').textContent,count:b.querySelector('.cnt').textContent}))");
+  let P = await picks(); console.log(P); await shot('solve');
+  assert.strictEqual(P.length, 3); assert.ok(P.every(p => /^\d\.\d\d s$/.test(p.time) && /^\d+ STM$/.test(p.count)));
+  await ev("[...document.querySelectorAll('#suggest-actions button')].find(b=>b.textContent==='More').click()"); assert.strictEqual((await picks()).length, 8);
+  // whose times
+  const set = (sel, v) => ev(`(()=>{const s=document.querySelector('${sel}');s.value='${v}';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()`);
+  await set('.pace-select', 'fastest'); const fast = await picks();
+  assert.ok(Math.abs(parseFloat(P[0].time) / parseFloat(fast[0].time) - 2) < 0.03, `${P[0].time} is twice ${fast[0].time}`);
+  await set('#metric-select', 'etm'); assert.ok((await picks()).every(p => /ETM$/.test(p.count)));
+  await set('#theme-select', 'system'); assert.strictEqual(await ev('document.documentElement.dataset.theme'), await ev("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'")); await set('#theme-select', 'light');
+  for (const t of ['display', 'steps', 'll', 'advanced']) { await ev(`(()=>{const d=document.getElementById('settings');if(!d.open)document.getElementById('settings-btn').click();document.querySelector('[data-tab=${t}]').click();return 1})()`); await sleep(120); await shot(`options-${t}`); }
+  // one step in, then a colour more: the solution stays, the search starts again
+  await ev("document.getElementById('settings').close()");
+  await ev("document.querySelector('#picks .pick').click()"); console.log(`first pair after ${await until(done, 60000)} ms`);
+  const text = await ev("document.getElementById('solution-input').value");
+  await ev("document.querySelector('#colors-group input[value=yellow]').click()"); await sleep(700);
+  assert.deepStrictEqual(await ev('loadSearchCriteria().colors'), ['white', 'yellow']);
+  await until(done, 60000); assert.strictEqual(await ev("document.getElementById('solution-input').value"), text);
+  assert.ok((await picks()).length > 1); assert.strictEqual(await ev('location.pathname.split("/").pop()'), 'solver.html');
+  // the grey text
+  assert.ok(await ev("document.getElementById('solution-input').focus(), document.querySelectorAll('.editor .ghost').length > 0"));
+  await ev("document.getElementById('ghost-text').click()"); assert.ok(await ev("document.querySelectorAll('.editor .ghost').length === 0"));
+  await ev("document.getElementById('ghost-text').click()");
+  // the whole solve
+  await ev("document.getElementById('solve-btn').click()"); assert.strictEqual(await ev("document.getElementById('solve-btn').textContent"), 'Stop');
+  const ms = await until("document.getElementById('solve-btn').textContent === 'Write the solve'", 150000);
+  const solution = await ev("document.getElementById('solution-input').value"); console.log(`the rest of the solve took ${ms} ms\n${solution}`); await shot('solved');
+  const moves = solution.split('\n').map(l => l.split('//')[0].trim()).filter(Boolean).join(' ');
+  const end = C.applyAlgorithm(C.SOLVED_FACELETS, `${SCRAMBLE} ${moves}`);
+  assert.ok([0, 1, 2, 3, 4, 5].every(f => new Set(end.slice(f * 9, f * 9 + 9)).size === 1), 'solved');
+  // the link
+  await ev("navigator.clipboard.writeText = async (t) => { window.copied = t; }"); await ev("document.getElementById('share-btn').click()"); await sleep(100);
+  const link = await ev('window.copied'); assert.ok(link.startsWith('https://cubedb.net/?puzzle=3x3&scramble=D2_L2_F2_U-'), link);
+  assert.strictEqual(decodeURIComponent(link.split('&alg=')[1]).replace(/_/g, ' ').replace(/-/g, "'").split('\n').map(l => l.split('//')[0].trim()).filter(Boolean).join(' '), moves);
+  console.log('the solve page works');
+});

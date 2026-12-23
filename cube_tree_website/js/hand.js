@@ -1,0 +1,64 @@
+/**
+ * Two-handed or one-handed: one switch for the whole site, kept per profile.
+ * Pages put <span class="hand-switch"></span> in the header and listen with Hand.onChange.
+ */
+'use strict';
+
+const Hand = (() => {
+  const KEY = 'cubetree.hand';
+  const HANDS = [['2h', '2H', 'Two-handed'], ['oh', 'OH', 'One-handed']];
+  const listeners = [];
+  const key = () => (typeof profileKey === 'function' ? profileKey(KEY) : KEY);
+  let hand = null;
+  function get() {
+    if (hand) return hand;
+    try { hand = localStorage.getItem(key()); } catch (e) { /* blocked */ }
+    if (hand !== 'oh') hand = '2h';
+    return hand;
+  }
+  function set(h) {
+    if (h === get()) return;
+    hand = h;
+    try { localStorage.setItem(key(), h); } catch (e) { /* blocked */ }
+    render();
+    listeners.forEach(f => f(h));
+  }
+  function render() {
+    document.querySelectorAll('.hand-switch').forEach((box) => {
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', 'two-handed or one-handed');
+      if (!box.children.length) {
+        for (const [id, label, title] of HANDS) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'chip';
+          b.textContent = label;
+          b.title = title;
+          b.dataset.hand = id;
+          b.addEventListener('click', () => set(id));
+          box.appendChild(b);
+        }
+      }
+      [...box.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hand === get())));
+    });
+  }
+  window.addEventListener('storage', (e) => {
+    if (e.key !== key() || !e.newValue || e.newValue === hand) return;
+    hand = e.newValue;
+    render();
+    listeners.forEach(f => f(hand));
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
+  else render();
+  return { get, set, onChange: f => listeners.push(f) };
+})();
+
+// sw.js keeps what was opened. Not on a local copy, where files change without a new version
+// (localStorage 'cubetree.offline' = '1' turns it on there).
+if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof window !== 'undefined') {
+  window.addEventListener('load', () => {
+    let on = location.protocol === 'https:';
+    try { on = on || localStorage.getItem('cubetree.offline') === '1'; } catch (e) { /* blocked */ }
+    if (on) navigator.serviceWorker.register('sw.js').catch(() => null);
+  });
+}

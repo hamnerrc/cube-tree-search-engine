@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree · Algs</title>
-    <link rel="stylesheet" href="styles.css?v=57">
-    <script src="js/profile.js?v=57"></script>
+    <link rel="stylesheet" href="styles.css?v=29966644">
+    <script src="js/profile.js?v=29966644"></script>
 </head>
 
 <body>
@@ -17,6 +17,7 @@
             <a class="tab" href="algs.html" aria-current="page">Algs</a>
         </nav>
         <div class="userbar">
+            <span class="hand-switch seg"></span>
             <button type="button" class="btn" id="info-btn">Help</button>
             <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Switch profile">
                 <span class="initial" aria-hidden="true"></span><span id="profile-name"></span>
@@ -25,9 +26,7 @@
     </header>
 
     <main class="algs-main">
-        <nav class="set-menu" aria-label="alg sets">
-            <ul class="set-list" id="set-tabs" role="tablist" aria-label="alg set"></ul>
-        </nav>
+        <nav class="set-menu" id="set-tabs" aria-label="alg sets"></nav>
 
         <section class="set-window" aria-labelledby="set-name">
             <div class="set-head">
@@ -44,14 +43,15 @@
                 <div class="progress" id="progress" aria-live="polite"></div>
             </div>
             <div class="slot-bar" id="group-chips" role="group" aria-label="subsets"></div>
-            <div class="slot-bar sub" id="group-chips-2" role="group" aria-label="pair placement" hidden></div>
             <p class="subset-note" id="subset-note"></p>
+            <p class="dev-note" id="dev-note" hidden></p>
             <div class="grid-tools" id="grid-tools">
                 <div class="seg" role="group" aria-label="show">
                     <button type="button" class="chip" data-show="all" aria-pressed="true">All</button>
                     <button type="button" class="chip" data-show="learn" aria-pressed="false">To learn</button>
                     <button type="button" class="chip" data-show="known" aria-pressed="false">Known</button>
                 </div>
+                <label class="pace">Times for <select class="select pace-select" aria-label="whose times are shown"></select></label>
                 <button type="button" class="btn learn-btn" id="learn-mode" aria-pressed="false">Mark what I know</button>
             </div>
             <p class="learn-hint" id="learn-hint" hidden></p>
@@ -79,21 +79,20 @@
             </div>
             <div class="case-algs">
                 <p class="case-sub" id="case-sub"></p>
-                <div class="alg-list-head" aria-hidden="true"><span>#</span><span>Alg</span><span>STM</span></div>
+                <div class="alg-list-head" aria-hidden="true"><span>#</span><span>Alg</span><span>Time</span><span>STM</span></div>
                 <ol class="alg-list" id="alg-list"></ol>
             </div>
         </div>
     </dialog>
 
-    <script src="js/captions.js?v=57"></script>
-    <script src="js/pro-steps.js?v=57"></script>
-    <script src="js/script.js?v=57"></script>
-    <script src="js/facelet-cube.js?v=57"></script>
-    <script src="js/pixel-cube.js?v=57"></script>
-    <script src="js/alg-sets.js?v=57"></script>
-    <script src="js/last-layer.js?v=57"></script>
-    <script src="js/case-diagram.js?v=57"></script>
-    <script src="js/algs-ui.js?v=57"></script>
+    <script src="js/hand.js?v=29966644"></script>
+    <script src="js/pace.js?v=29966644"></script>
+    <script src="js/captions.js?v=29966644"></script>
+    <script src="js/facelet-cube.js?v=29966644"></script>
+    <script src="js/pixel-cube.js?v=29966644"></script>
+    <script src="js/case-diagram.js?v=29966644"></script>
+    <script src="js/alg-data.js?v=29966644"></script>
+    <script src="js/algs-ui.js?v=29966644"></script>
 </body>
 
 </html>

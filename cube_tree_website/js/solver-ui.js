@@ -1,6 +1,6 @@
 /**
  * solver.html: the solution bar (solve-editor.js), the
- * suggestions (suggest.js), the critique (critique.js), the cube and Options.
+ * suggestions (suggest.js), the cube and Options.
  */
 'use strict';
 
@@ -280,7 +280,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const session = new SolveSession(scramble, prunedTree, getCheckedColors(), (criteria && criteria.advanced) || []);
       const post = postProcessor();
       if (post) session.postProcessor = post;
-      if (criteria && criteria.searchConfig) session.searchConfig = criteria.searchConfig;
       session._status = 'pending'; // pending|searching|done|error
       sessions.set(index, session);
     }
@@ -315,10 +314,26 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   function solutionCounts(session) {
-    const c = moveCounts(session);
-    let stm = c.stm, etm = c.etm;
-    if (llRead) for (const st of llRead.steps) for (const t of st.toks) { etm++; if (!/^[xyz]/.test(t)) stm++; }
-    return `${stm} STM · ${etm} ETM`;
+    const algs = cancelledSteps(session.committedRows.map(row => row.coreAlg || '')).map(st => st.alg);
+    if (llRead) for (const st of llRead.steps) algs.push(st.toks.join(' '));
+    return countText(algs.join(' '));
+  }
+
+  const metric = () => (['stm', 'htm', 'etm'].includes(prefs().metric) ? prefs().metric : 'stm');
+  const countText = alg => `${countMoves(alg, metric())} ${metric().toUpperCase()}`;
+  const hand = () => (typeof Hand !== 'undefined' ? Hand.get() : '2h');
+  const stepTimes = new Map();
+  // seconds a step takes to turn, for the solver Options names
+  function stepTime(alg, isAlg = false) {
+    const key = `${hand()}|${isAlg ? 1 : 0}|${alg}`;
+    if (!stepTimes.has(key)) {
+      if (stepTimes.size > 3000) stepTimes.clear();
+      let s = null;
+      try { s = TimeModel.seconds(alg, hand(), isAlg); } catch (e) { s = null; }
+      stepTimes.set(key, s);
+    }
+    const s = stepTimes.get(key);
+    return s === null ? '' : Pace.text(s, hand());
   }
 
   function copyText(session, tail = '') {
@@ -331,6 +346,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (copy) copy.disabled = !lines.length && !tailText();
     const copyAll = $('copy-all-btn');
     if (copyAll) copyAll.disabled = ![...sessions.values()].some(s => s.committedRows.length);
+    const share = $('share-btn');
+    if (share) share.disabled = !lines.length && !tailText();
     const count = $('move-count');
     if (count) count.textContent = lines.length ? solutionCounts(session) : '';
   }
@@ -353,17 +370,54 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const copy = $('copy-btn');
     if (copy) copy.addEventListener('click', () => {
       const session = sessions.get(activeIndex);
-      if (session) copyToClipboard(copy, 'copy', copyText(session, tailText()));
+      if (session) copyToClipboard(copy, 'Copy', copyText(session, tailText()));
     });
     const copyAll = $('copy-all-btn');
-    if (copyAll) copyAll.addEventListener('click', () => copyToClipboard(copyAll, 'copy all', allSolutionsText()));
+    if (copyAll) copyAll.addEventListener('click', () => copyToClipboard(copyAll, 'Copy all', allSolutionsText()));
     const undo = $('undo-btn');
     if (undo) undo.addEventListener('click', handleUndo);
-    const crit = $('critique-btn');
-    if (crit) crit.addEventListener('click', runCritique);
+    const share = $('share-btn');
+    if (share) share.addEventListener('click', () => {
+      const session = sessions.get(activeIndex);
+      if (session) copyToClipboard(share, 'Share', cubedbUrl(session.scramble, [...solutionLines(session), ...tailText().split('\n').filter(Boolean)]), 'Link copied');
+    });
+    const whole = $('solve-btn');
+    if (whole) whole.addEventListener('click', () => { if (writing) stopWriting(); else writeSolve(); });
   }
 
-  async function copyToClipboard(btn, label, text) {
+  // The whole solve, one step after the other: the first suggestion of each, once its search is over.
+  let writing = null;
+  function stopWriting() {
+    writing = null;
+    const b = $('solve-btn');
+    if (b) b.textContent = 'Write the solve';
+  }
+  async function writeSolve() {
+    const mine = writing = { index: activeIndex };
+    const go = () => writing === mine && activeIndex === mine.index;
+    const until = async (ready) => { while (go() && !ready()) await new Promise(r => setTimeout(r, 60)); return go(); };
+    $('solve-btn').textContent = 'Stop';
+    const before = textBeforeTail();
+    if (before !== editor.value && !(before === `${editor.value}\n`)) setEditorText(before);
+    for (let i = 0; i < 12 && go(); i++) {
+      const session = getOrCreateSession(activeIndex);
+      if (!session.isComplete) {
+        if (!await until(() => (currentList() && shownFinal) || $('search-status').dataset.state === 'error')) break;
+        const top = searcherPicks(currentList(), pickContext(session), 1)[0];
+        if (!top) break;
+        commitSuggestion(top.r);
+      } else {
+        await ensureLastLayerData();
+        if (!go() || !llRead) break;
+        const next = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llMethod)[0];
+        if (!next) break;
+        commitLastLayer({ toks: next.toks, label: next.label });
+      }
+    }
+    if (writing === mine) stopWriting();
+  }
+
+  async function copyToClipboard(btn, label, text, done = 'Copied') {
     let ok = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -380,7 +434,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
       ta.remove();
     }
-    btn.textContent = ok ? 'copied' : 'copy failed';
+    btn.textContent = ok ? done : 'Copy failed';
     clearTimeout(btn._reset);
     btn._reset = setTimeout(() => { btn.textContent = label; }, 1500);
   }
@@ -410,11 +464,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   const view = {
-    lookaheadDepth: 1, multislot: false, wideMoves: true,
-    hideUnorthodox: false, simplePseudo: false, planning: true,
+    lookaheadDepth: 1, multislot: false, simplePseudo: false, planning: true,
     llMethod: 'oll', // oll | coll | zbll | 1lll
     lsSets: null, // last-slot sets; with any on, the last two pairs are solved one at a time
-    hideAwkwardAlgs: true,
   };
   const LS_SET_IDS = ['zbls', 'wv', 'sv', 'vls', 'hls', 'ols'];
   const lastSlotOn = () => !!view.lsSets && LS_SET_IDS.some(k => view.lsSets[k]);
@@ -432,16 +484,18 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function loadViewPrefs(crit) {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(scopedKey(VIEW_PREFS_KEY)) || 'null'); } catch (err) { saved = null; }
-    Object.assign(view, (crit && crit.legacyView) || {}, saved || {});
+    // nothing saved yet: what the solver's average suggests
+    Object.assign(view, saved ? {} : settingsFromAnswers(answers()).view, (crit && crit.legacyView) || {}, saved || {});
     view.lookaheadDepth = Math.max(1, Math.min(LOOKAHEAD_MAX_DEPTH, parseInt(view.lookaheadDepth, 10) || 1));
     // keys saved by older versions
     delete view.lookaheadBreadth;
     delete view.noR2L2;
     delete view.pageSize;
+    delete view.wideMoves;
+    delete view.hideUnorthodox;
+    delete view.hideAwkwardAlgs;
     view.simplePseudo = !!view.simplePseudo;
     view.multislot = !!view.multislot;
-    view.wideMoves = view.wideMoves !== false;
-    view.hideUnorthodox = !!view.hideUnorthodox;
     view.planning = view.planning !== false;
     view.llMethod = ['oll', 'coll', 'zbll', '1lll'].includes(view.llMethod) ? view.llMethod : 'oll';
     // the last-slot sets: saved, else the setup answer, else WV and SV (plus ZBLS with ZBLL)
@@ -454,7 +508,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     for (const k of LS_SET_IDS) view.lsSets[k] = !!view.lsSets[k];
     delete view.lastSlot;
-    view.hideAwkwardAlgs = view.hideAwkwardAlgs !== false;
     syncLastLayerPrefs();
   }
 
@@ -464,9 +517,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const algs = p && cubeProfiles ? cubeProfiles.algs(p.id) : { main: {}, known: {} };
     LastLayer.setPrefs({
       method: view.llMethod,
-      style: answers().style === 'efficiency' ? 'efficiency' : 'tps',
       main: algs.main, known: algs.known, knownSets: answers().knownSets || [],
-      lastSlot: { ...(view.lsSets || {}) }, hideAwkward: view.hideAwkwardAlgs !== false,
+      lastSlot: { ...(view.lsSets || {}) },
     });
   }
 
@@ -482,13 +534,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const wrap = $('simple-pseudo-wrap');
     if (wrap) wrap.hidden = !pseudoOn();
     set('multislot', 'checked', view.multislot);
-    set('wide-moves', 'checked', view.wideMoves);
-    set('hide-unorthodox', 'checked', view.hideUnorthodox);
     set('simple-pseudo', 'checked', view.simplePseudo);
     set('pair-planning', 'checked', view.planning);
     set('ll-method', 'value', view.llMethod);
     for (const k of LS_SET_IDS) set(`ls-${k}`, 'checked', !!(view.lsSets && view.lsSets[k]));
-    set('hide-awkward-algs', 'checked', view.hideAwkwardAlgs !== false);
   }
 
   function bindViewControls() {
@@ -497,17 +546,16 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const refine = () => { saveViewPrefs(); syncViewControls(); runSearch({ keepRows: true }); };
     on('lookahead-depth', 'change', (e) => { view.lookaheadDepth = parseInt(e.target.value, 10) || 1; research(); });
     on('simple-pseudo', 'change', (e) => { view.simplePseudo = e.target.checked; refine(); });
-    on('hide-unorthodox', 'change', (e) => { view.hideUnorthodox = e.target.checked; refine(); });
-    on('wide-moves', 'change', (e) => { view.wideMoves = e.target.checked; refine(); });
     on('multislot', 'change', (e) => { view.multislot = e.target.checked; refine(); });
+    let applyTimer = 0;
+    document.querySelectorAll('#colors-group input, [data-group="advanced"] input').forEach(x => x.addEventListener('change', () => { clearTimeout(applyTimer); applyTimer = setTimeout(applyCriteria, 500); }));
     on('pair-planning', 'change', (e) => { view.planning = e.target.checked; research(); });
     const relist = () => { saveViewPrefs(); syncViewControls(); syncLastLayerPrefs(); lastSlotMemo.clear(); renderSuggestions(); renderSearcher(); };
     on('ll-method', 'change', (e) => {
       view.llMethod = e.target.value;
-      if (view.llMethod === '1lll' && llAvailable() && !LastLayer.LOADED['1lll']) LastLayer.load('1lll', AlgSets.dataUrl('1lll')).then(() => { renderSuggestions(); renderSearcher(); }).catch(() => null);
+      if (view.llMethod === '1lll' && llAvailable() && !LastLayer.LOADED['1lll']) LastLayer.load('1lll').then(() => { renderSuggestions(); renderSearcher(); }).catch(() => null);
       relist();
     });
-    on('hide-awkward-algs', 'change', (e) => { view.hideAwkwardAlgs = e.target.checked; relist(); });
     for (const k of LS_SET_IDS) {
       on(`ls-${k}`, 'change', (e) => {
         view.lsSets[k] = e.target.checked;
@@ -517,6 +565,31 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         refine();
       });
     }
+  }
+
+  // Colours and first steps change the tree itself: a new one, with every scramble's text read again on it
+  function applyCriteria() {
+    const ticked = sel => Array.from(document.querySelectorAll(sel), x => x.value);
+    const colors = ticked('#colors-group input:checked');
+    if (!colors.length) { restoreCheckboxState(); return; } // one colour at least
+    const next = normalizeCriteria({ ...criteria, colors, advanced: ticked('[data-group="advanced"] input:checked'), version: CRITERIA_VERSION });
+    if (sameList(next.colors, criteria.colors) && sameList(next.advanced, criteria.advanced)) return;
+    stopWriting();
+    if (editorSession && editor) editorSession._text = editor.value;
+    const texts = [...sessions].map(([i, s]) => [i, s._text]);
+    for (const s of sessions.values()) {
+      if (s.resultsCache && s.resultsCache.job) scheduler.setStale(s.resultsCache.job);
+      s.resultsCache = null; // stops its search
+    }
+    criteria = next;
+    try { localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(criteria)); } catch (err) { /* not remembered */ }
+    prunedTree = window.treeFor(criteria);
+    sessions.clear();
+    lastSlotMemo.clear();
+    editorSession = null;
+    for (const [i, text] of texts) if (text) getOrCreateSession(i)._text = text;
+    syncViewControls();
+    window.onActiveScrambleChanged(activeIndex);
   }
 
   function setStatus(msg, kind = 'busy') {
@@ -558,17 +631,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   function resultFilter() {
     const simple = pseudoOn() && view.simplePseudo;
-    const orthodox = view.hideUnorthodox;
     const single = !view.multislot;
-    const noWide = !view.wideMoves;
     // with a last-slot set on, the last pair goes in on its own
     const lastTwo = !single && lastSlotOn();
-    if (!simple && !orthodox && !single && !noWide && !lastTwo) return { fn: null, key: '' };
+    if (!simple && !single && !lastTwo) return { fn: null, key: '' };
     return {
-      fn: r => !(simple && r.fullPseudoOnly) && !(orthodox && r.unorthodox)
-        && !(single && r.multislot) && !(noWide && isWideAlg(r.coreAlg))
+      fn: r => !(simple && r.fullPseudoOnly) && !(single && r.multislot)
         && !(lastTwo && r.multislot && (r.corners || []).length > 1 && finishesF2l(r)),
-      key: [simple ? 'simple' : '', orthodox ? 'orthodox' : '', single ? 'single' : '', noWide ? 'nowide' : '', lastTwo ? 'lastslot' : ''].join(''),
+      key: [simple ? 'simple' : '', single ? 'single' : '', lastTwo ? 'lastslot' : ''].join(''),
     };
   }
 
@@ -814,7 +884,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   let llLoading = null;
   function ensureLastLayerData() {
     if (llLoading || !llAvailable()) return llLoading;
-    llLoading = Promise.all(AlgSets.SETS.filter(s => s.id !== '1lll' || view.llMethod === '1lll').map(s => LastLayer.load(s.id, AlgSets.dataUrl(s.id)).catch(() => null)))
+    llLoading = Promise.all(AlgSets.SETS.filter(s => s.id !== '1lll' || view.llMethod === '1lll').map(s => LastLayer.load(s.id).catch(() => null)))
       .then(() => (view.lsSets && view.lsSets.ols ? LastLayer.loadOlsMore() : null))
       .then(() => {
         lastSlotMemo.clear();
@@ -870,7 +940,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (ghost && document.activeElement === editor && editor.selectionStart === text.length) {
       html += `<span class="ghost">${esc(ghost)}</span><span class="ghost-key">tab</span>`;
     }
-    if (!text) html = `<span class="ghost">${esc(caption('solve.placeholder'))}</span>`;
+    if (!text) html = `<span class="ghost">${esc(caption(ghostOn() ? 'solve.placeholder' : 'solve.placeholderPlain'))}</span>`;
     shadow.innerHTML = html + '\n';
     sizer.textContent = text + (ghost ? ghost + '     ' : '') + '\n';
     layoutGutter();
@@ -897,10 +967,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return out;
   }
 
-  let critiqueMarks = null;
-  const MARKS = { beyond: 'beats the search', best: 'best', slower: 'slower', off: 'slower, unusual' };
-  const markHtml = (mark, style = '') => `<b class="mark" data-mark="${mark}"${style}>${MARKS[mark]}</b>`;
-
   function layoutGutter() {
     const gutter = $('editor-gutter');
     const shadow = $('editor-shadow');
@@ -909,9 +975,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const box = gutter.getBoundingClientRect();
     if (!box.height) return;
     const rectsOf = (li) => { const el = lines[li]; return el ? el.getClientRects() : []; };
-    const session = sessions.get(activeIndex);
-    // the marks stay until the solution changes
-    const marks = critiqueMarks && session && editor && critiqueMarks.key === `${activeIndex}|${session.scoredPath}` && critiqueMarks.text === editor.value ? critiqueMarks.at : null;
     const pos = player && !previewing ? player.pos : -1;
     let html = '';
     let lit = false;
@@ -925,12 +988,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const on = pos > g.from && pos <= g.to;
       if (on) { lit = true; html += `<i class="row-lit" style="top:${top}px;height:${bottom - top}px"></i>`; }
       html += `<b class="step-no${on ? ' on' : ''}" style="top:${labelTop}px">${i + 1}</b>`;
-      const mark = marks && marks.get(g.from);
-      if (mark) {
-        const end = b[b.length - 1];
-        const left = Math.min(end.right - box.left + 8, box.width - 34);
-        html += markHtml(mark, ` style="top:${end.top - box.top}px;left:${left}px"`);
-      }
     });
     if (!lit && pos > 0 && reading.tail.tokens.length) {
       const r = rectsOf(reading.tail.line);
@@ -939,9 +996,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     gutter.innerHTML = html;
   }
 
+  const ghostOn = () => prefs().ghost !== false;
   function ghostText() {
     const top = suggestions[activeIdx >= 0 ? activeIdx : 0];
-    if (!top || !reading) return '';
+    if (!top || !reading || !ghostOn()) return '';
     const text = editor.value;
     if (top.kind === 'comment') return (/\s$/.test(text) ? '' : ' ') + top.text;
     const { tokens: typed, partial } = typedTail();
@@ -999,6 +1057,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   function acceptSuggestion() {
+    if (!ghostOn()) return false;
     const s = suggestions[activeIdx >= 0 ? activeIdx : 0];
     if (!s) {
       if (finishedTailCommented()) { setEditorText(`${editor.value.replace(/[ \t]+$/, '')}\n`); return true; }
@@ -1097,11 +1156,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const ols = ofSet('ols');
     const pickStages = picks.map(p => leaves(p.r));
     if (ols && !pickStages.some(st => st === 'oriented' || st === 'auf' || st === 'done')) {
-      return { r: ols, role: 'lastslot.ols', reasons: [{ key: 'ls.skipsOll', vars: { label: ols.lastSlot.name } }] };
+      return { r: ols };
     }
     const zbls = ofSet('zbls');
     if (zbls && view.llMethod === 'zbll' && !pickStages.some(st => st && st !== 'f2l')) {
-      return { r: zbls, role: 'lastslot.zbls', reasons: [{ key: 'ls.edgesForZbll', vars: { label: zbls.lastSlot.name } }] };
+      return { r: zbls };
     }
     return null;
   }
@@ -1118,6 +1177,16 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   const lastSlotMemo = new Map();
+  if (typeof Hand !== 'undefined' && llAvailable()) {
+    LastLayer.setHand(Hand.get());
+    Hand.onChange((h) => {
+      if (!LastLayer.setHand(h)) return;
+      const had = !!llLoading;
+      llLoading = null;
+      lastSlotMemo.clear();
+      if (had) ensureLastLayerData();
+    });
+  }
   const LS_PER_SET = 4; // algs per set and case
   function lastSlotRows() {
     const session = sessions.get(activeIndex);
@@ -1251,9 +1320,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function renderKeyLegend() {
     const el = $('key-legend');
     if (!el) return;
+    el.hidden = !ghostOn();
     const keys = k => k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join('');
     el.innerHTML = [['tab', 'keys.tab'], ['↑ ↓', 'keys.arrows'], ['esc', 'keys.esc']]
       .map(([k, c]) => `<span>${keys(k)} ${esc(caption(c))}</span>`).join('');
+  }
+  function followLayout() {
     let t = 0;
     window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(layoutGutter, 60); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutGutter);
@@ -1262,14 +1334,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function bindEditor() {
     editor = $('solution-input');
     if (!editor) return;
-    editor.addEventListener('input', () => { activeIdx = -1; scheduleSync(); });
+    editor.addEventListener('input', () => { stopWriting(); activeIdx = -1; scheduleSync(); });
     editor.addEventListener('keydown', (e) => {
       if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
         if (acceptSuggestion()) e.preventDefault();
         return;
       }
       const atEnd = editor.selectionStart === editor.value.length;
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && suggestions.length > 1 && atEnd) {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && suggestions.length > 1 && atEnd && ghostOn()) {
         e.preventDefault();
         const n = suggestions.length;
         activeIdx = e.key === 'ArrowDown' ? (activeIdx + 1) % n : (activeIdx <= 0 ? n - 1 : activeIdx - 1);
@@ -1358,25 +1430,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     const play = $('pb-play');
     if (play && player) play.textContent = player.playing ? 'Pause' : 'Play';
-    renderGauge();
     layoutGutter();
-  }
-
-  function renderGauge() {
-    const gauge = $('gauge');
-    if (!gauge || !player) return;
-    const f = player.stateAt(Math.min(player.pos, player.length));
-    const flags = solvedFlags(f);
-    const faceDone = face => { for (let i = face * 9; i < face * 9 + 9; i++) if (f[i] !== f[face * 9 + 4]) return false; return true; };
-    const pairs = flags.cross ? F2L_SLOTS.filter(sl => flags[sl]).length : 0;
-    const f2l = flags.cross && pairs === 4;
-    const solved = f2l && [0, 1, 2, 3, 4, 5].every(faceDone);
-    const on = {
-      cross: flags.cross, p1: pairs >= 1, p2: pairs >= 2, p3: pairs >= 3, p4: pairs >= 4,
-      oll: f2l && faceDone(0), pll: solved,
-    };
-    for (const cell of gauge.children) cell.classList.toggle('on', !!on[cell.dataset.stage]);
-    gauge.classList.toggle('done', solved);
   }
 
   function previewCandidate(r, el = null) {
@@ -1404,7 +1458,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const canvas = $('cube-canvas');
     if (!canvas || typeof PixelCube === 'undefined') return;
     const p = prefs();
-    pixelCube = new PixelCube(canvas, { resolution: p.pixelRes, backFaces: p.backFaces });
+    pixelCube = new PixelCube(canvas, { resolution: 'smooth' });
     cubeTheme();
     player = new CubePlayer(pixelCube, renderPlayback);
     player.speed = p.animSpeed > 0 ? p.animSpeed : 1;
@@ -1456,31 +1510,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => pixelCube.resize(), 80); });
   }
 
-  let critiqueShown = null; // { key, items } while the critique is on screen
-  const viewMemo = new Map();
-
-  function viewAfter(session, r) {
-    const key = `${session.scramble}|${session.isAtRoot ? r.rotation : session.rotation}|${session.scoredPath}|${r.coreAlg}`;
-    if (!viewMemo.has(key)) {
-      if (viewMemo.size > 2000) viewMemo.clear();
-      const f = replayFacelets(session.scramble, session.isAtRoot ? r.rotation : session.rotation, session.isAtRoot ? '' : session.scoredPath, r.coreAlg);
-      viewMemo.set(key, solvedFlags(f).cross ? cubeView(f) : null);
-    }
-    return viewMemo.get(key);
-  }
-
   function pickContext(session) {
     const a = answers();
-    return {
-      style: a.style === 'efficiency' ? 'efficiency' : 'tps',
-      answers: a,
-      isRoot: session.isAtRoot,
-      stepAlgs: session.isAtRoot ? [] : session.stepAlgs,
-      before: session.isAtRoot ? null : cubeView(replayFacelets(session.scramble, session.rotation, session.scoredPath, '')),
-      viewOf: r => viewAfter(session, r),
-      lookahead: view.lookaheadDepth > 1,
-      finishing: (session.currentNode.state.corners || []).length >= 3,
-    };
+    // what is switched on in Options counts as chosen, whatever the average
+    const on = view.multislot ? ['multislot'] : [];
+    return { answers: { ...a, goals: [...(a.goals || []), ...on] }, isRoot: session.isAtRoot, lookahead: view.lookaheadDepth > 1 };
   }
 
   function drawProfileChip() {
@@ -1507,7 +1541,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   const comment = label => (label ? `<span class="kind"> // ${esc(label)}</span>` : '');
 
-  const turnCount = moves => String(moves).split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
+  const pickHtml = (tokens, label, time, counted) => `<span class="alg">${esc(tokens)}${comment(label)}</span><span class="cnt">${countText(counted)}</span><span class="time">${esc(time)}</span>`;
 
   function renderSearcher() {
     renderSearcherInner();
@@ -1524,8 +1558,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const title = $('suggest-title');
     if (!say || !picksEl) return;
     const session = sessions.get(activeIndex);
-    if (critiqueShown && session && critiqueShown.key === `${activeIndex}|${session.scoredPath}`) return; // the critique stays until something changes
-    critiqueShown = null;
     picksEl.innerHTML = '';
     actions.innerHTML = '';
     title.textContent = caption('suggest.title');
@@ -1555,7 +1587,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (cont && list && !prefixMatches(list, reading.tail.tokens, reading.tail.partial, session.isAtRoot).length) pickList = cont;
     }
     if (!pickList || !pickList.length) { say.textContent = caption(list ? 'solve.noResults' : 'suggest.thinking'); return; }
-    let picks = searcherPicks(pickList, pickContext(session));
+    const stepKey = activeStepKey();
+    if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: PICKS };
+    const every = searcherPicks(pickList, pickContext(session), morePicks.n + 1);
+    let picks = every.slice(0, morePicks.n);
     if (reading && reading.tail.tokens.length) {
       picks = picks.filter(p => prefixMatches([p.r], reading.tail.tokens, reading.tail.partial, session.isAtRoot).length);
     }
@@ -1566,9 +1601,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';
-      const why = p.reasons.slice(0, 1).map(x => caption(`reason.${x.key}`, x.vars)).join(' ');
       const tokens = rowTokens(p.r, session.isAtRoot).join(' ');
-      b.innerHTML = `<span class="alg">${esc(tokens)}${comment(labelFor(session, p.r))}</span><span class="cnt">${turnCount(tokens)} STM</span><span class="why">${esc(why)}</span>`;
+      b.innerHTML = pickHtml(tokens, labelFor(session, p.r) + (p.r.lastSlot ? ` (${p.r.lastSlot.name})` : ''), stepTime(p.r.coreAlg, !!p.r.lastSlot), p.r.coreAlg);
       b.addEventListener('click', () => commitSuggestion(p.r));
       b.dataset.preview = `${activeIndex}|${session.committedRows.length}|${tokens}`;
       b.addEventListener('mouseenter', () => previewCandidate(p.r, b));
@@ -1588,8 +1622,18 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         picksEl.appendChild(row);
       } else picksEl.appendChild(b);
     });
+    if (every.length > morePicks.n && !(reading && reading.tail.tokens.length)) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn quiet';
+      more.textContent = 'More';
+      more.addEventListener('click', () => { morePicks.n += MORE_PICKS; renderSearcher(); });
+      actions.appendChild(more);
+    }
   }
 
+  let morePicks = { key: null, n: PICKS };
+  const MORE_PICKS = 5;
   let llMore = { caseId: null, page: 0 };
   const LL_PAGE = 3;
   function renderLastLayerPicks(session, say, picksEl, title, actions) {
@@ -1605,14 +1649,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const cid = own[0].caseId;
     if (llMore.caseId !== cid) llMore = { caseId: cid, page: 0 };
     const picks = [];
-    const add = (m, role, why) => { if (m && picks.length < 4 && !picks.some(p => p.m.alg === m.alg && p.m.setId === m.setId)) picks.push({ m, role, why }); };
+    const add = (m) => { if (m && picks.length < 4 && !picks.some(p => p.m.alg === m.alg && p.m.setId === m.setId)) picks.push({ m }); };
     const main = own.find(m => m.main);
     const first = [];
     if (main) first.push(main);
     else {
       first.push(own[0]);
-      const weight = m => (m.alg.votes || 0) + Math.max(0, (m.alg.from || []).length - 1);
-      const fav = own.filter(m => m.src === 'db').sort((a, b) => weight(b) - weight(a))[0];
+      const fav = own.find(m => m.alg.fav);
       if (fav && fav !== own[0]) first.push(fav);
       if (first.length < 2 && own[1]) first.push(own[1]);
     }
@@ -1620,22 +1663,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const pages = 1 + Math.ceil(others.length / LL_PAGE);
     if (llMore.page >= pages) llMore.page = 0;
     if (main && !llMore.page) {
-      add(main, 'll.main', 'll.main');
+      add(main);
     } else if (llMore.page) {
-      const stm0 = LastLayer.stmOf(own[0].alg.alg);
-      others.slice((llMore.page - 1) * LL_PAGE, llMore.page * LL_PAGE).forEach((m) => {
-        const d = stm0 - LastLayer.stmOf(m.alg.alg);
-        add(m, 'll.more', d >= 1 ? 'll.shorter' : m.src === 'db' ? 'll.community' : 'll.other');
-      });
+      others.slice((llMore.page - 1) * LL_PAGE, llMore.page * LL_PAGE).forEach(add);
     } else {
-      add(own[0], 'll.best', 'll.fastest');
-      const weight = m => (m.alg.votes || 0) + Math.max(0, (m.alg.from || []).length - 1);
-      const fav = own.filter(m => m.src === 'db').sort((a, b) => weight(b) - weight(a))[0];
-      if (fav && fav !== own[0]) add(fav, 'll.favourite', 'll.favourite');
+      add(own[0]);
+      const fav = own.find(m => m.alg.fav);
+      if (fav && fav !== own[0]) add(fav);
       const other = fits.find(m => m.setId !== firstSet);
-      if (other) add(other, `ll.set.${other.setId}`, other.setId === 'zbll' ? 'll.whole' : other.setId === 'oll' ? 'll.twoLook' : 'll.other');
+      if (other) add(other);
       // at least two
-      for (const m of own) { if (picks.length >= 2) break; add(m, 'll.next', 'll.next'); }
+      for (const m of own) { if (picks.length >= 2) break; add(m); }
     }
     title.textContent = caseName(fits[0].label);
     say.textContent = main && !llMore.page ? caption('suggest.ll.yours') : llMore.page ? caption('suggest.ll.others', { label: caseName(fits[0].label) }) : '';
@@ -1645,7 +1683,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';
-      b.innerHTML = `<span class="alg">${esc(p.m.toks.join(' '))}${comment(p.m.label)}</span><span class="cnt">${turnCount(p.m.toks.join(' '))} STM</span><span class="why">${esc(caption(`reason.${p.why}`, { label: caseName(p.m.label) }))}</span>`;
+      b.innerHTML = pickHtml(p.m.toks.join(' '), p.m.label, p.m.seconds ? Pace.text(p.m.seconds, hand()) : '', p.m.toks.join(' '));
       b.addEventListener('click', () => commitLastLayer({ toks: p.m.toks, label: p.m.label }));
       row.appendChild(b);
       if (!p.m.main) {
@@ -1670,7 +1708,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     const more = document.createElement('a');
     more.className = 'btn quiet';
-    more.href = `algs.html#${fits[0].setId}/${String(fits[0].caseName).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+    more.href = `algs.html#${cid}`;
     more.target = '_blank';
     more.rel = 'noopener';
     more.textContent = caption('suggest.ll.more');
@@ -1712,179 +1750,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     drawProfileChip();
   }
 
-  async function runCritique() {
-    const session = getOrCreateSession(activeIndex);
-    const say = $('suggest-note');
-    const picksEl = $('picks');
-    const actions = $('suggest-actions');
-    const searcher = $('suggestions');
-    if (searcher) searcher.classList.remove('collapsed');
-    $('suggest-title').textContent = caption('critique.title');
-    picksEl.innerHTML = '';
-    actions.innerHTML = '';
-    critiqueShown = { key: `${activeIndex}|${session.scoredPath}`, items: null };
-    if (!session.committedRows.length) { say.textContent = caption('critique.needSolve'); return; }
-    const followed = session._followed || new Set();
-    const allFollowed = session.committedRows.length >= 2
-      && session.committedRows.every((row, i) => followed.has(rowTokens(row, i === 0).join(' ')))
-      && (!llRead || llRead.steps.every(st => tabbedLL.has(st.toks.join(' '))));
-    if (allFollowed) {
-      say.textContent = caption('critique.allTop');
-      const ok = document.createElement('button');
-      ok.type = 'button';
-      ok.className = 'btn';
-      ok.textContent = 'Close';
-      ok.addEventListener('click', () => { critiqueShown = null; renderSearcher(); });
-      actions.appendChild(ok);
-      return;
-    }
-    say.textContent = caption('critique.working');
-    setThinking(true);
-    let h;
-    try { h = await ensureHelper(); } catch (err) { say.textContent = caption('solve.loadFailed'); setThinking(false); return; }
-    const ph = await ensurePseudoHelper();
-    const myKey = critiqueShown.key;
-    const report = await critiqueSolve(session, {
-      search: (fork, { multislot }) => {
-        const opts = searchOptions(ACTIVE);
-        const job = scheduler.submit(wrap => searchWithLookahead(fork, wrap(h), () => {}, wrap(ph), {
-          ...opts, depth: 1, filter: null, filterKey: '', multislot, lookaheadMultislot: multislot,
-        }), ACTIVE);
-        return job.promise;
-      },
-      answers: answers(),
-      allow: (r) => {
-        const f = resultFilter().fn;
-        return (!f || f(r)) && !(r.multislot && typeof goalAllowed === 'function' && !goalAllowed('multislot', answers()));
-      },
-    });
-    setThinking(false);
-    if (!critiqueShown || critiqueShown.key !== myKey) return;
-    say.textContent = caption('critique.intro');
-    for (const item of report.items) item.mark = critiqueMark(item);
-    creditLastSlot(session, report);
-    const marks = new Map();
-    const ol = document.createElement('ol');
-    ol.className = 'critique-list';
-    for (const item of report.items) {
-      const li = document.createElement('li');
-      if (item.mark) marks.set(item.startMove, item.mark);
-      li.innerHTML = logEntry(item.label, item.mark, item.text, item.alt, item.altRow ? rowTokens(item.altRow, item.stepIndex === 0).join(' ') : '');
-      li.addEventListener('click', () => {
-        if (!player) return;
-        manualPlayback = true;
-        if (item.altRow) { previewCandidateAt(session, item.stepIndex, item.altRow, li); return; }
-        endPreview();
-        player.seek(item.startMove);
-      });
-      ol.appendChild(li);
-    }
-    if (llRead && llRead.steps.length && llAvailable()) {
-      const start = applyAlgorithm(scrambledState(session.scramble), solutionTokens(session).join(' '));
-      const f2lMoves = solutionTokens(session).length;
-      for (const item of LastLayer.critique(start, llRead.steps, LastLayer.LOADED, view.llMethod)) {
-        const li = document.createElement('li');
-        const alt = item.alt ? caption(item.alt.key, item.alt.vars) : '';
-        const mark = LL_MARKS[item.key] || '';
-        if (mark) marks.set(f2lMoves + item.at, mark);
-        li.innerHTML = logEntry(item.vars && item.vars.label, mark, caption(item.key, item.vars), alt, item.alt && item.alt.vars ? item.alt.vars.alg : '');
-        li.addEventListener('click', () => {
-          if (!player) return;
-          manualPlayback = true;
-          endPreview();
-          player.seek(f2lMoves + item.at);
-        });
-        ol.appendChild(li);
-      }
-    }
-    const total = document.createElement('li');
-    total.className = 'total';
-    total.textContent = report.total;
-    ol.appendChild(total);
-    picksEl.appendChild(ol);
-    critiqueMarks = { key: myKey, text: editor ? editor.value : '', at: marks };
-    layoutGutter();
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'btn';
-    close.textContent = 'Close';
-    close.addEventListener('click', () => { critiqueShown = null; renderSearcher(); });
-    actions.appendChild(close);
-  }
-
-  function critiqueMark(item) {
-    if (item.why && item.why.length) return item.outside ? 'off' : 'slower';
-    if (item.fine) return '';
-    if (item.altRow) return 'slower';
-    return item.outside ? 'beyond' : 'best';
-  }
-  const LL_MARKS = { 'critique.ll.best': 'best', 'critique.ll.main': 'best', 'critique.ll.slower': 'slower', 'critique.ll.notMain': 'slower' };
-
-  function logEntry(label, mark, text, alt, altAlg) {
-    const g = mark ? ` ${markHtml(mark)}` : '';
-    if (label && String(text).startsWith(`${label}: `)) text = String(text).slice(label.length + 2).replace(/^./, c => c.toUpperCase());
-    let altHtml = esc(alt || '');
-    if (altAlg && alt && alt.includes(altAlg)) altHtml = altHtml.replace(esc(altAlg), `<b class="moves">${esc(altAlg)}</b>`);
-    return `<h4 class="turn">${esc(caseName(label))}${g}</h4><div>${esc(text)}</div>${alt ? `<div class="alt">${altHtml}</div>` : ''}`;
-  }
-
-  function creditLastSlot(session, report) {
-    if (!llAvailable() || !session.isComplete) return;
-    const k = session.committedRows.length - 1;
-    const item = report.items.find(x => x.stepIndex === k);
-    if (!item) return;
-    const toks = solutionTokens(session);
-    const mine = rowTokens(session.committedRows[k], k === 0);
-    const before = applyAlgorithm(scrambledState(session.scramble), toks.slice(0, toks.length - mine.length).join(' '));
-    const myStage = LastLayer.stageOf(applyAlgorithm(before, mine.join(' ')));
-    if (!myStage) return;
-    const rank = LastLayer.STAGE_RANK[myStage];
-    const setId = rank >= LastLayer.STAGE_RANK.oriented ? 'ols' : rank >= LastLayer.STAGE_RANK.eo ? 'zbls' : null;
-    const algs = setId ? LastLayer.lastSlotAlgs(before, LastLayer.LOADED, 12).filter(a => a.setId === setId) : [];
-    if (algs.length) {
-      const label = item.label;
-      const tags = algs[0].tags || [];
-      const set = setId === 'zbls' ? 'zbls' : ['wv', 'sv', 'vls', 'hls'].find(t => tags.includes(t)) || 'ols';
-      const at = algs.findIndex(a => a.toks.join(' ') === mine.join(' '));
-      const first = algs[0];
-      let body = mine.join(' ');
-      const myScore = at >= 0 ? LastLayer.styledScore(algs[at].alg) : AlgSets.llScore(body, null, setId);
-      if (at === 0) { item.text = caption(first.main ? 'critique.ls.yours' : 'critique.ls.best', { label, set }); item.mark = 'best'; }
-      else if (at > 0 && myScore <= LastLayer.styledScore(first.alg) + 3) { item.text = caption('critique.ls.good', { label, set }); item.mark = ''; }
-      else {
-        item.text = caption('critique.ls.slower', { label, set });
-        item.mark = 'slower';
-        item.alt = caption('critique.ls.alt', { alg: first.toks.join(' ') });
-        item.altRow = { coreAlg: first.toks.join(' '), rotation: '' };
-        return;
-      }
-      item.alt = '';
-      item.altRow = null;
-      item.why = [];
-      return;
-    }
-    if (!item.altRow) return;
-    let altStage = null;
-    try { altStage = LastLayer.stageOf(applyAlgorithm(before, rowTokens(item.altRow, k === 0).join(' '))); } catch (e) { return; }
-    if (!altStage || rank <= LastLayer.STAGE_RANK[altStage]) return;
-    const key = rank >= LastLayer.STAGE_RANK.oriented ? 'critique.ls.oriented' : 'critique.ls.edges';
-    item.text = `${item.text} ${caption(key)}`;
-  }
-
-  function previewCandidateAt(session, k, row, el = null) {
-    if (!player) return;
-    const toks = [];
-    session.committedRows.slice(0, k).forEach((r, i) => toks.push(...rowTokens(r, i === 0)));
-    toks.push(...rowTokens(row, k === 0));
-    previewing = true;
-    previewEl = el;
-    player.pause();
-    player.setSequence(toks, [], toks.length, scrambledState(session.scramble));
-    const note = $('stage-note');
-    if (note) note.textContent = 'my alternative';
-  }
-
   async function handleUndo() {
+    stopWriting();
     const session = getOrCreateSession(activeIndex);
     if (!editor || !reading) return;
     if (llRead && !llRead.tailTokens.length && llRead.steps.length) {
@@ -1910,14 +1777,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const p = prefs();
     applyProfileLook(profile());
     if (pixelCube) {
-      pixelCube.setResolution(p.pixelRes);
-      pixelCube.setBackFaces(p.backFaces);
       cubeTheme();
     }
     if (player) { player.speed = p.animSpeed > 0 ? p.animSpeed : 1; player.animated = p.animSpeed > 0; }
     drawProfileChip();
   }
 
+  const ANIM_SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 0]; // 0: straight to the end
   function bindSettings() {
     document.querySelectorAll('[data-caption]').forEach((el) => { el.textContent = caption(el.dataset.caption); });
     const dialog = $('settings');
@@ -1935,16 +1801,18 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
     const theme = $('theme-select');
     if (theme) theme.addEventListener('change', () => setPref({ theme: theme.value }));
-    const res = $('pixel-res');
-    if (res) res.addEventListener('change', () => setPref({ pixelRes: res.value }));
-    const back = $('back-faces');
-    if (back) back.addEventListener('change', () => setPref({ backFaces: back.checked }));
     const speed = $('anim-speed');
-    if (speed) speed.addEventListener('change', () => setPref({ animSpeed: Number(speed.value) }));
+    if (speed) speed.addEventListener('input', () => { setPref({ animSpeed: ANIM_SPEEDS[Number(speed.value)] }); syncLookControls(); });
+    const again = () => { renderEditor(); renderKeyLegend(); renderSearcher(); renderPath(getOrCreateSession(activeIndex)); };
+    const metricSelect = $('metric-select');
+    if (metricSelect) metricSelect.addEventListener('change', () => { setPref({ metric: metricSelect.value }); again(); });
+    const ghost = $('ghost-text');
+    if (ghost) ghost.addEventListener('change', () => { setPref({ ghost: ghost.checked }); again(); });
+    Pace.onChange(again);
+    if (typeof Hand !== 'undefined') Hand.onChange(again);
+    window.addEventListener('themechange', cubeTheme);
     const signOut = $('sign-out');
     if (signOut) signOut.addEventListener('click', () => { cubeProfiles.signOut(); location.href = 'index.html'; });
-    const apply = $('apply-search');
-    if (apply) apply.addEventListener('click', () => persistAndNavigate());
     if (location.hash === '#settings') {
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* file: */ }
       setTimeout(() => { syncLookControls(); if (!dialog.open) dialog.showModal(); }, 0);
@@ -1954,13 +1822,16 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function syncLookControls() {
     const p = prefs();
     const theme = $('theme-select');
-    if (theme) theme.value = document.documentElement.dataset.theme;
-    const res = $('pixel-res');
-    if (res) res.value = p.pixelRes || 'smooth';
-    const back = $('back-faces');
-    if (back) back.checked = p.backFaces !== false;
+    if (theme) theme.value = document.documentElement.dataset.themeChoice;
+    const metricSelect = $('metric-select');
+    if (metricSelect) metricSelect.value = metric();
+    const ghost = $('ghost-text');
+    if (ghost) ghost.checked = ghostOn();
     const speed = $('anim-speed');
-    if (speed) speed.value = String(p.animSpeed === undefined ? 1 : p.animSpeed);
+    const at = ANIM_SPEEDS.indexOf(p.animSpeed === undefined ? 1 : p.animSpeed);
+    if (speed) speed.value = String(at < 0 ? ANIM_SPEEDS.indexOf(1) : at);
+    const shown = ANIM_SPEEDS[Number(speed ? speed.value : 3)];
+    if ($('anim-readout')) $('anim-readout').textContent = shown ? `${shown}×` : 'no animation';
   }
 
   function setPref(patch) {
@@ -2074,6 +1945,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     bindSolutionActions();
     bindEditor();
     renderKeyLegend();
+    followLayout();
     bindCube();
     bindSearcher();
     bindSettings();
@@ -2089,7 +1961,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   window.onActiveScrambleChanged = function (index) {
     if (index !== activeIndex) {
       setSessionPriority(activeIndex, BACKGROUND);
-      critiqueShown = null;
     }
     if (editorSession && editor) editorSession._text = editor.value;
     activeIndex = index;

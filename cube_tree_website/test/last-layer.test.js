@@ -4,7 +4,7 @@
  * sets"). Stages by replay; lines after the F2L read as steps (a line that
  * moves nothing on merges into the next), labelled by the case they solved;
  * suggestions in the solver's method whose tokens (AUFs included) solve the
- * cube they are offered for. Uses data/ll/*.json when built.
+ * cube they are offered for, on the lists the page loads (data/algs), both hands.
  */
 'use strict';
 const assert = require('assert');
@@ -21,6 +21,20 @@ let failures = 0;
 const test = (name, fn) => {
   try { fn(); console.log(`PASS: ${name}`); } catch (e) { failures++; console.log(`FAIL: ${name}\n  ${e.stack}`); }
 };
+// a set as last-layer.js loads it, from disk
+const DATA = path.join(__dirname, '..', 'data', 'algs');
+const readJSON = p => JSON.parse(fs.readFileSync(path.join(DATA, p), 'utf8'));
+const MANIFEST = readJSON('manifest.json');
+function rawList(id, hand) {
+  const S = MANIFEST.sets.find(x => x.id === id), names = readJSON(`${id}/names.json`).flat();
+  const c = S.whole ? readJSON(`${id}/all.${hand}.json`).c : S.subs.flatMap(([file]) => readJSON(`${id}/${file}.${hand}.json`).c);
+  return c.map((x, i) => ({ id: names[i][0], name: names[i][1], raw: x[2] }));
+}
+const loadSet = (id, hand = '2h') => L.adopt(id, Object.fromEntries((L.FROM[id] || [id]).map(x => [x, rawList(x, hand)])));
+
+(async () => {
+const SETS = {};
+for (const x of A.SETS) SETS[x.id] = await loadSet(x.id);
 const after = alg => applyAlgorithm(SOLVED_FACELETS, alg);
 const SUNE = "R U R' U R U2 R'";
 const TPERM = "R U R' U' R' F R2 U' R' U' R U R' F'";
@@ -33,7 +47,11 @@ test('stages: done, auf, oriented, epll, eo, f2l, and null with the F2L broken',
   assert.strictEqual(L.stageOf(after("F R U R' U' F'")), 'f2l');
   assert.strictEqual(L.stageOf(after("M2 U M2 U2 M2 U M2")), 'epll');
   assert.strictEqual(L.stageOf(after("R U2 R' U' R U' R' U2 R U R' U R U2 R'")), 'eo');
-  assert.strictEqual(L.stageOf(after('R')), null);
+  assert.strictEqual(L.stageOf(after('R U')), null);
+  assert.strictEqual(L.stageOf(after('R')), 'auf'); // one turn from solved, on the side
+  // the cube held turned: the last layer is found where it is
+  assert.strictEqual(L.stageOf(after(`${TPERM} x'`)), 'oriented');
+  assert.strictEqual(L.stageOf(after('U M')), null);
   // a Ua perm: the corners solved, the edges oriented
   assert.strictEqual(L.stageOf(after("R U' R U R U R U' R' U' R2")), 'epll');
   assert.strictEqual(L.STAGE_RANK.epll, L.STAGE_RANK.oriented);
@@ -62,11 +80,9 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
   assert.deepStrictEqual(r.tail.tokens, []);
 });
 
-const DATA_DIR = path.join(__dirname, '..', 'data', 'll');
-if (fs.existsSync(path.join(DATA_DIR, 'oll.json'))) {
+{
   test('critique: the Sune on the Sune case is my favourite or great; seven Sunes are slower, with an alt', () => {
-    const d = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'oll.json'), 'utf8'));
-    const data = { oll: { data: d, index: A.indexSet('oll', d) } };
+    const data = { oll: SETS.oll };
     const start = after(A.invertAlg(SUNE));
     const one = L.critique(start, [{ label: 'OLL 27', toks: SUNE.split(' ') }], data);
     assert.ok(['critique.ll.best', 'critique.ll.good'].includes(one[0].key), one[0].key);
@@ -78,14 +94,8 @@ if (fs.existsSync(path.join(DATA_DIR, 'oll.json'))) {
     assert.ok(['oriented', 'auf', 'done'].includes(L.stageOf(applyAlgorithm(start, slow[0].alt.vars.alg))));
   });
 }
-const ready = A.SETS.every(s => fs.existsSync(path.join(DATA_DIR, `${s.id}.json`)));
-if (!ready) console.log('SKIP: data/ll/*.json not built: suggestions and case labels');
-else {
-  const data = {};
-  for (const s of A.SETS) {
-    const d = JSON.parse(fs.readFileSync(path.join(DATA_DIR, `${s.id}.json`), 'utf8'));
-    data[s.id] = { data: d, index: A.indexSet(s.id, d) };
-  }
+{
+  const data = SETS;
   test('labels name the case: "OLL 27", "PLL T"', () => {
     const start = after(`${TPERM} ${A.invertAlg(SUNE)}`);
     const r = L.readSteps(start, [{ tokens: SUNE.split(' ') }, { tokens: TPERM.split(' ') }], data);
@@ -119,14 +129,8 @@ else {
   });
 }
 
-const slotReady = ['zbls', 'ols'].every(id => fs.existsSync(path.join(DATA_DIR, `${id}.json`)));
-if (!slotReady) console.log('SKIP: data/ll/zbls.json, ols.json not built: last-slot algs');
-else {
-  const data = {};
-  for (const id of ['zbls', 'ols']) {
-    const d = JSON.parse(fs.readFileSync(path.join(DATA_DIR, `${id}.json`), 'utf8'));
-    data[id] = { data: d, index: A.indexSet(id, d) };
-  }
+{
+  const data = { zbls: SETS.zbls, ols: SETS.ols };
   let seed2 = 11;
   const rand2 = n => { seed2 = (seed2 * 1103515245 + 12345) & 0x7fffffff; return seed2 % n; };
   L.setPrefs({ lastSlot: { zbls: true, ols: true, vls: true, hls: true, wv: true, sv: true } });
@@ -153,10 +157,8 @@ else {
   });
 }
 
-if (slotReady) {
-  const ols = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'ols.json'), 'utf8'));
-  const zbls = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'zbls.json'), 'utf8'));
-  const data = { ols: { data: ols, index: A.indexSet('ols', ols) }, zbls: { data: zbls, index: A.indexSet('zbls', zbls) } };
+{
+  const ols = SETS.ols.data, data = { ols: SETS.ols, zbls: SETS.zbls };
   test('each last-slot set on its own: wv alone offers wv cases only; zbls off offers no zbls', () => {
     const vlsOnly = ols.cases.find(c => (c.tags || []).includes('vls') && !c.tags.includes('wv'));
     const wv = ols.cases.find(c => (c.tags || []).includes('wv'));
@@ -171,49 +173,62 @@ if (slotReady) {
   });
 }
 
-const ollReady = fs.existsSync(path.join(DATA_DIR, 'oll.json'));
-if (ollReady) {
-  const d = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'oll.json'), 'utf8'));
-  const data = { oll: { data: d, index: A.indexSet('oll', d) } };
+{
+  const d = SETS.oll.data, data = { oll: SETS.oll };
   const sune = after(A.invertAlg(SUNE));
-  test('the solver\'s main alg comes first (and is the ghost); styles move shorter algs; awkward algs hide', () => {
+  test('the solver\'s main alg comes first (and is the ghost); every alg of a case is offered, in list order', () => {
     const kase = d.cases.find(c => c.name === 'OLL 27');
     const id = L.caseId('oll', kase);
     const last = kase.algs[kase.algs.length - 1].alg;
-    L.setPrefs({ main: { [id]: last }, hideAwkward: false });
+    L.setPrefs({ main: { [id]: last } });
     const sug = L.suggestions(sune, data, 'oll');
     assert.strictEqual(L.bodyOf(sug[0].toks), last);
     assert.ok(sug[0].main);
     L.setPrefs({ main: {} });
-    // white collar: each move costs more, so the order can only move shorter algs up
-    L.setPrefs({ style: 'tps' });
-    const tps = L.orderedAlgs('oll', kase).map(a => a.alg);
-    L.setPrefs({ style: 'efficiency' });
-    const eff = L.orderedAlgs('oll', kase).map(a => a.alg);
-    const stm = a => a.split(' ').length;
-    const shortest = tps.slice().sort((a, b) => stm(a) - stm(b))[0];
-    assert.ok(eff.indexOf(shortest) <= tps.indexOf(shortest));
-    L.setPrefs({ style: 'tps' });
-    // awkward algs: hidden unless the case's favourite is awkward itself
-    for (const c of d.cases) {
-      L.setPrefs({ hideAwkward: true });
-      const shown = L.orderedAlgs('oll', c);
-      if (!c.awkOk) assert.ok(shown.every(a => !a.awk), `${c.name}: an awkward alg shown`);
-      else assert.strictEqual(shown.length, c.algs.length);
-    }
-    L.setPrefs({ hideAwkward: true });
+    for (const c of d.cases) assert.deepStrictEqual(L.orderedAlgs('oll', c).map(a => a.alg), c.algs.map(a => a.alg), c.name);
   });
+}
+
+// every alg of every case, as the page writes it for a cube with U turns before and after the case
+{
+  const WANT = { oll: ['oriented', 'epll', 'auf', 'done'], coll: ['epll', 'auf', 'done'], pll: ['done'], zbll: ['done'], '1lll': ['done'], ols: ['oriented', 'epll', 'auf', 'done'], zbls: ['eo', 'oriented', 'epll', 'auf', 'done'] };
+  const FULL = new Set(['oll', 'coll', 'pll', 'zbll', 'zbls']); // the big ones: their first three algs (FULL=1: all)
+  for (const hand of ['2h', 'oh']) {
+    for (const { id } of A.SETS) {
+      const d = hand === '2h' ? SETS[id] : await loadSet(id, hand);
+      let algs = 0;
+      const others = [];
+      test(`${id} ${hand}: every case is recognised from the cube and its algs, as offered, solve it`, () => {
+        d.data.cases.forEach((kase, n) => {
+          assert.ok(kase.state, `${kase.name}: no state`);
+          // (PLL cases in ZBLL, solved pairs in ZBLS: left to the sets made for them)
+          if (!A.SET_BY_ID[id].accepts(A.toCubie(kase.state))) { others.push(kase.name); return; }
+          const pre = A.AUF[n % 4], post = A.AUF[(n >> 2) % 4], slot = id === 'ols' || id === 'zbls';
+          // (U turns after the case: the last layer's pieces trade places, the case stays)
+          let cube = applyAlgorithm(kase.state, pre);
+          if (post && !slot) cube = A.fromCubie(A.mul(A.algCubie(post), A.toCubie(cube)));
+          const c = A.toCubie(A.labelsOf(cube)), hit = A.recognize(id, d.index, c);
+          assert.ok(hit && d.data.cases[hit.i] === kase, `${kase.name}: recognised as ${hit && d.data.cases[hit.i].name}`);
+          for (const a of FULL.has(id) || process.env.FULL ? kase.algs : kase.algs.slice(0, 3)) {
+            const text = A.algFor(a, hit, id).text, end = L.stageOf(applyAlgorithm(cube, text));
+            assert.ok(WANT[id].includes(end), `${kase.name}: ${text} -> ${end}`);
+            algs++;
+          }
+        });
+        assert.ok(algs > d.data.cases.length);
+      });
+      console.log(`      ${d.data.cases.length} cases, ${algs} algs${others.length ? `; ${others.length} left to other sets: ${others.slice(0, 6).join(', ')}` : ''}`);
+    }
+  }
 }
 
 /** The setup that makes a stored case state from a solved cube (inverse of its first alg). */
 function applyAlgorithmText(stateLabels) {
-  // find the case's own first alg in any set and invert it, with its AUFs
   for (const s of A.SETS) {
-    const d = JSON.parse(fs.readFileSync(path.join(DATA_DIR, `${s.id}.json`), 'utf8'));
-    const c = d.cases.find(x => x.state === stateLabels);
+    const c = SETS[s.id].data.cases.find(x => x.state === stateLabels);
     if (c) {
       const a = c.algs[0];
-      return A.invertAlg([A.AUF[a.pre], a.alg, A.AUF[a.post]].filter(Boolean).join(' '));
+      return A.invertAlg([A.AUF[a.pre], a.alg, typeof a.post === 'string' ? a.post : A.AUF[a.post]].filter(Boolean).join(' '));
     }
   }
   throw new Error('case not found');
@@ -221,3 +236,4 @@ function applyAlgorithmText(stateLabels) {
 
 if (failures) { console.log(`${failures} test(s) failed`); process.exit(1); }
 console.log('All last-layer tests passed.');
+})().catch((e) => { console.error(e); process.exit(1); });

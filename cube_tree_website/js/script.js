@@ -4,7 +4,6 @@ const OPPOSITES = { U: 'D', D: 'U', R: 'L', L: 'R', F: 'B', B: 'F' };
 const STORAGE_KEY = 'cubetree.criteria';
 const SESSION_STATE_KEY = 'cubetree.session';
 
-const SEARCH_CONFIG_CATEGORIES = ['cross', 'xcross', 'xxcross', 'xxxcross', 'singlePair', 'multislot'];
 
 // Always on (no checkbox): the pro move set and cross optimisation.
 const ALWAYS_ON_OPTIONS = ['cross_opt', 'pro_moves'];
@@ -72,52 +71,6 @@ function clearScrambleData() {
     localStorage.removeItem(scopedKey(SESSION_STATE_KEY));
 }
 
-function readSearchConfig() {
-    const config = {};
-    const readPair = (idPrefix) => {
-        const maxSolutions = parseInt(document.getElementById(`${idPrefix}-maxsol`)?.value, 10) || undefined;
-        const maxLength = parseInt(document.getElementById(`${idPrefix}-maxlen`)?.value, 10) || undefined;
-        return (maxSolutions || maxLength) ? { maxSolutions, maxLength } : null;
-    };
-
-    for (const key of SEARCH_CONFIG_CATEGORIES) {
-        const matched = readPair(`cfg-${key}`);
-        if (matched) config[key] = matched;
-        const pseudo = readPair(`cfg-${key}-pseudo`);
-        if (pseudo) config[`${key}Pseudo`] = pseudo;
-    }
-
-    return Object.keys(config).length ? config : undefined;
-}
-
-function buildLimitsTable() {
-    const body = typeof document !== 'undefined' && document.getElementById('limits-body');
-    if (!body || body.children.length) return;
-    const names = { cross: 'Cross', xcross: 'XCross', xxcross: 'XXCross', xxxcross: 'XXXCross', singlePair: 'Pair', multislot: 'Multislot' };
-    for (const key of SEARCH_CONFIG_CATEGORIES) {
-        const tr = document.createElement('tr');
-        const cell = (id, max, label) => `<td><input class="input" type="number" id="${id}" min="1" max="${max}" placeholder="auto" aria-label="${names[key]} ${label}"></td>`;
-        tr.innerHTML = `<td>${names[key]}</td>${cell(`cfg-${key}-maxsol`, 20000, 'max solutions')}${cell(`cfg-${key}-maxlen`, 20, 'move depth')}${cell(`cfg-${key}-pseudo-maxsol`, 20000, 'pseudo max solutions')}${cell(`cfg-${key}-pseudo-maxlen`, 20, 'pseudo move depth')}`;
-        body.appendChild(tr);
-    }
-}
-
-function restoreSearchConfigInputs(searchConfig) {
-    if (!searchConfig) return;
-    const writePair = (idPrefix, override) => {
-        if (!override) return;
-        const maxSolEl = document.getElementById(`${idPrefix}-maxsol`);
-        const maxLenEl = document.getElementById(`${idPrefix}-maxlen`);
-        if (maxSolEl && override.maxSolutions) maxSolEl.value = override.maxSolutions;
-        if (maxLenEl && override.maxLength) maxLenEl.value = override.maxLength;
-    };
-
-    for (const key of SEARCH_CONFIG_CATEGORIES) {
-        writePair(`cfg-${key}`, searchConfig[key]);
-        writePair(`cfg-${key}-pseudo`, searchConfig[`${key}Pseudo`]);
-    }
-}
-
 function persistAndNavigate() {
     const textareaNode = document.getElementById('scramble-input');
     const rawContent = textareaNode?.value.trim();
@@ -131,10 +84,7 @@ function persistAndNavigate() {
 
     const searchCriteria = {
         colors: getCheckedValues('#colors-group input[type="checkbox"]:checked'),
-        advanced: getCheckedValues('#advanced-group input[type="checkbox"]:checked'),
-        // Per-category overrides;
-        // undefined when every per-category field was left blank.
-        searchConfig: readSearchConfig(),
+        advanced: getCheckedValues('[data-group="advanced"] input[type="checkbox"]:checked'),
         scrambles
     };
 
@@ -146,8 +96,7 @@ function restoreCheckboxState() {
     const rawState = localStorage.getItem(scopedKey(STORAGE_KEY));
     if (!rawState) return;
 
-    const { colors = [], advanced = [], searchConfig } = normalizeCriteria(JSON.parse(rawState));
-    restoreSearchConfigInputs(searchConfig);
+    const { colors = [], advanced = [] } = normalizeCriteria(JSON.parse(rawState));
 
     const checkMatching = (selector, values) => {
         document.querySelectorAll(selector).forEach(cb => {
@@ -157,7 +106,7 @@ function restoreCheckboxState() {
 
     // no colour saved: the search uses white (solver-ui.js getCheckedColors), and so does the form
     checkMatching('#colors-group input[type="checkbox"]', colors.length ? colors : ['white']);
-    checkMatching('#advanced-group input[type="checkbox"]', advanced);
+    checkMatching('[data-group="advanced"] input[type="checkbox"]', advanced);
 }
 
 function normalizeCriteria(criteria) {
@@ -168,6 +117,7 @@ function normalizeCriteria(criteria) {
     if ((criteria.advanced || []).includes('multislotting')) legacy.multislot = true;
     delete out.maxSolutions;
     delete out.timeLimit;
+    delete out.searchConfig;
     if (criteria.lookaheadDepth > 1) legacy.lookaheadDepth = criteria.lookaheadDepth;
     if (criteria.lookaheadBreadth) legacy.lookaheadBreadth = criteria.lookaheadBreadth;
     delete out.lookaheadDepth;
@@ -189,7 +139,6 @@ function criteriaFromProfile(saved) {
     const criteria = normalizeCriteria({
         colors: (saved && saved.colors && saved.colors.length) ? saved.colors : settings.colors,
         advanced: (saved && saved.advanced) || settings.advanced,
-        searchConfig: saved ? saved.searchConfig : undefined,
         scrambles: [scramble],
         version: CRITERIA_VERSION,
     });
@@ -1574,7 +1523,6 @@ if (typeof module !== 'undefined' && module.exports) {
 if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', async () => {
         installInfoDialog();
-        buildLimitsTable();
         if (document.getElementById('scramble-input')) {
             // A corrupt saved blob only loses the restored values, not the page.
             try {
@@ -1624,7 +1572,8 @@ if (typeof document !== 'undefined') {
             showSetupError(`failed to load the search graph (${err.message}). reload to try again.`);
             return;
         }
-        const prunedTree = pruneGraph(rawTree, { ...criteria, advanced: [...criteria.advanced, 'multislotting'] });
+        window.treeFor = c => pruneGraph(rawTree, { ...c, advanced: [...c.advanced, 'multislotting'] });
+        const prunedTree = window.treeFor(criteria);
 
         if (typeof window.onPrunedTreeReady === 'function') {
             window.onPrunedTreeReady(prunedTree, criteria);

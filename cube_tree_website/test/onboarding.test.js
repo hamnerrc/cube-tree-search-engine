@@ -10,7 +10,7 @@
 const assert = require('assert');
 const path = require('path');
 const js = f => require(path.join(__dirname, '..', 'js', f));
-const { SKILL_LEVELS, LEARNING_GOALS, INSPECTION_OPTIONS, STYLE_OPTIONS, levelFor, goalsFor, goalAllowed, settingsFromAnswers } = js('skill-levels.js');
+const { SKILL_LEVELS, LEARNING_GOALS, INSPECTION_OPTIONS, levelFor, goalsFor, goalAllowed, averageDefaults, sameDefaults, settingsFromAnswers } = js('skill-levels.js');
 const { CAPTIONS, INFO_SECTION_KEYS, caption } = js('captions.js');
 
 let failures = 0;
@@ -54,29 +54,39 @@ test('goalAllowed: above the level only when the solver chose it', () => {
   assert.strictEqual(goalAllowed('unknown-goal', {}), true);
 });
 
-test('settingsFromAnswers: inspection and goals pick first-step types (gated by level) and switch settings on', () => {
+test('averageDefaults: the average switches steps on', () => {
+  const on = t => { const d = averageDefaults(t); return [...d.advanced, d.view.multislot && 'multislot', d.view.planning && 'planning'].filter(Boolean); };
+  assert.deepStrictEqual(on(14), ['xcross']);
+  assert.deepStrictEqual(on(9), ['xcross', 'planning']);
+  assert.deepStrictEqual(on(7), ['xcross', 'multislot', 'planning']);
+  assert.deepStrictEqual(on(5.5), ['xcross', 'xxcross', 'full_pseudo', 'multislot', 'planning']);
+  assert.deepStrictEqual(on(4.8), ['xcross', 'xxcross', 'xxxcross', 'full_pseudo', 'multislot', 'planning']);
+  assert.deepStrictEqual(averageDefaults(null), { advanced: [], view: {} });
+  assert.ok(sameDefaults(12, 15) && !sameDefaults(12, 9) && !sameDefaults(5.5, 4.8));
+});
+
+test('settingsFromAnswers: the average, then inspection and goals on top; without the average only those', () => {
   assert.deepStrictEqual(settingsFromAnswers({}), { colors: ['white'], advanced: [], view: {} });
-  assert.deepStrictEqual(settingsFromAnswers({ inspection: 'multi_pairs', speed: 5 }).advanced, ['xcross', 'xxcross']);
   assert.deepStrictEqual(settingsFromAnswers({ inspection: 'multi_pairs', speed: 7 }).advanced, ['xcross'], 'no xxcross at 6-8 s');
   assert.deepStrictEqual(settingsFromAnswers({ inspection: 'multi_pairs', speed: 7, goals: ['xxcross'] }).advanced, ['xcross', 'xxcross']);
-  assert.deepStrictEqual(settingsFromAnswers({ inspection: 'xxcross', speed: 5 }).advanced, ['xcross', 'xxcross'], 'old saved id');
-  assert.deepStrictEqual(settingsFromAnswers({ inspection: 'pair_some_xcross', speed: 12 }).advanced, ['xcross']);
-  assert.deepStrictEqual(settingsFromAnswers({ goals: ['pseudo_f2l'], speed: 5 }).advanced, ['full_pseudo']);
+  assert.deepStrictEqual(settingsFromAnswers({ inspection: 'xxcross', speed: 5 }, false).advanced, ['xcross', 'xxcross'], 'old saved id');
+  assert.deepStrictEqual(settingsFromAnswers({ goals: ['pseudo_f2l'], speed: 9 }, false).advanced, ['full_pseudo']);
+  assert.deepStrictEqual(settingsFromAnswers({ goals: ['multislot'], speed: 14 }).view, { multislot: true, planning: false }, 'a goal beats the average');
   const s = settingsFromAnswers({ inspection: 'cross', goals: ['xcross', 'multislot', 'pair_influencing', 'wide_cross'], colours: ['yellow', 'white', 'pink'] });
   assert.deepStrictEqual(s.advanced, ['xcross']);
-  assert.deepStrictEqual(s.view, { multislot: true, planning: true, wideMoves: true });
+  assert.deepStrictEqual(s.view, { multislot: true, planning: true });
   assert.deepStrictEqual(s.colors, ['yellow', 'white']);
 });
 
 test('every caption key named by the onboarding data and the info dialog exists', () => {
   const keys = [
     ...SKILL_LEVELS.flatMap(x => [x.caption, `${x.caption}.note`]), ...LEARNING_GOALS.map(x => x.caption),
-    ...INSPECTION_OPTIONS.map(x => x.caption), ...STYLE_OPTIONS.map(x => x.caption),
+    ...INSPECTION_OPTIONS.map(x => x.caption),
     'onboard.goals.settings',
     ...INFO_SECTION_KEYS.flatMap(k => [`info.${k}.title`, `info.${k}.text`]),
   ];
   for (const k of keys) assert.ok(Object.prototype.hasOwnProperty.call(CAPTIONS, k), k);
-  assert.strictEqual(caption('reason.shorter', { n: 2 }), CAPTIONS['reason.shorter'].replace('{n}', '2'));
+  assert.strictEqual(caption('algs.card.more', { n: 2 }), CAPTIONS['algs.card.more'].replace('{n}', '2'));
   assert.strictEqual(caption('no.such.key'), 'no.such.key');
 });
 

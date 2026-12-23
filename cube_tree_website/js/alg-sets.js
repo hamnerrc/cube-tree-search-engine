@@ -360,9 +360,21 @@ const AlgSets = (() => {
     const k = caseKeyOf(setId, state);
     return k === null ? null : index.get(k) || null;
   }
+  // the face the last layer is on when the alg ends
+  const FACE_AFTER = new Map();
+  function lastFace(alg) {
+    if (!/[xyzMESrludfb]/.test(alg)) return 'U';
+    if (!FACE_AFTER.has(alg)) {
+      const end = applyAlgorithm(SOLVED_LABELS, alg);
+      FACE_AFTER.set(alg, 'URFDLB'[[0, 1, 2, 3, 4, 5].find(f => end[9 * f + 4] === 'U')]);
+    }
+    return FACE_AFTER.get(alg);
+  }
   function algFor(stored, hit, setId) {
     const pre = AUF[(stored.pre - hit.a + 8) % 4];
-    const post = SET_BY_ID[setId].goal === 0 ? AUF[(stored.post - hit.b + 8) % 4] : '';
+    // (a post that is a move: the alg ends with the cube held turned, the last layer on that face)
+    const turns = typeof stored.post === 'string' ? { 2: 2, "'": 3 }[stored.post[1]] || 1 : stored.post, face = lastFace(stored.alg);
+    const post = SET_BY_ID[setId].goal === 0 ? AUF[(turns - hit.b + 8) % 4].replace('U', face) : '';
     return { pre, alg: stored.alg, post, text: [pre, stored.alg, post].filter(Boolean).join(' ') };
   }
 

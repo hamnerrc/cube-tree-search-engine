@@ -22,7 +22,7 @@
   const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const initial = name => el('span', { class: 'initial', 'aria-hidden': 'true', text: (name || '?')[0].toUpperCase() });
 
-  const SCREENS = ['welcome', 'speed', 'goals', 'inspection', 'style', 'lastlayer', 'lastslot', 'colours'];
+  const SCREENS = ['welcome', 'speed', 'goals', 'inspection', 'lastlayer', 'lastslot', 'colours'];
   const params = new URLSearchParams(location.search);
   let draft = null; // { editingId, name, searcher, theme, answers }
   let showAllGoals = false;
@@ -31,13 +31,13 @@
     const a = (profile && profile.answers) || {};
     draft = {
       editingId: profile ? profile.id : null,
+      before: a, // the answers its settings came from
       name: profile ? profile.name : '',
       searcher: profile ? profile.searcher : 0,
-      theme: (profile && profile.prefs && profile.prefs.theme) || document.documentElement.dataset.theme || PROFILE_THEMES[0],
+      theme: (profile && profile.prefs && profile.prefs.theme) || document.documentElement.dataset.themeChoice || PROFILE_THEMES[0],
       answers: {
         speed: a.speed || '',
         inspection: inspectionOption(a.inspection).id,
-        style: a.style || 'tps',
         goals: (a.goals || []).slice(),
         lastLayer: (lastLayerOption(a.lastLayer) || LAST_LAYER_OPTIONS[1]).id,
         lastSlot: Array.isArray(a.lastSlot) ? a.lastSlot.slice() : [],
@@ -158,9 +158,6 @@
     inspection(body) {
       body.append(...heading('inspection'), choiceList('inspection', INSPECTION_OPTIONS, draft.answers.inspection, false, (id) => { draft.answers.inspection = id; }));
     },
-    style(body) {
-      body.append(...heading('style'), choiceList('style', STYLE_OPTIONS, draft.answers.style, false, (id) => { draft.answers.style = id; }));
-    },
     goals(body) {
       const split = goalsFor(levelFor(draft.answers.speed));
       const toggle = (id, on) => {
@@ -221,7 +218,7 @@
     const body = $('#screen');
     body.innerHTML = '';
     const more = el('details', { class: 'more-setup', open: !!draft.editingId },
-      el('summary', { text: 'More: goals, inspection, style, last layer, cross colours' }));
+      el('summary', { text: 'More: goals, inspection, last layer, cross colours' }));
     for (const key of SCREENS) {
       const sec = el('section', { class: 'q', 'data-q': key });
       SCREEN_RENDER[key](sec);
@@ -252,10 +249,13 @@
       ? cubeProfiles.update(draft.editingId, { ...fields, prefs: { theme: draft.theme } })
       : cubeProfiles.create({ ...fields, prefs: { theme: draft.theme } });
     cubeProfiles.signIn(profile.id);
-    const settings = settingsFromAnswers(profile.answers);
     let prev = null;
     try { prev = loadSearchCriteria(); } catch (err) { prev = null; }
-    const keep = prev && (prev.advanced || []).includes('full_pseudo') ? ['full_pseudo'] : [];
+    // the average sets the defaults; an edit that leaves them as they were keeps what the solver changed since
+    const same = !!draft.editingId && !!prev && sameDefaults(draft.before.speed, profile.answers.speed);
+    const settings = settingsFromAnswers(profile.answers, !same);
+    const dropped = same ? settingsFromAnswers(draft.before, false).advanced.filter(x => !settings.advanced.includes(x)) : [];
+    const keep = same ? (prev.advanced || []).filter(x => !settings.advanced.includes(x) && !dropped.includes(x)) : [];
     const scrambles = prev && prev.scrambles && prev.scrambles.length
       ? prev.scrambles
       : [typeof generateRandomStateScramble === 'function' ? generateRandomStateScramble() : generateScramble()];
@@ -263,7 +263,6 @@
       localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({
         colors: settings.colors,
         advanced: [...settings.advanced, ...keep],
-        searchConfig: prev ? prev.searchConfig : undefined,
         scrambles,
         version: CRITERIA_VERSION,
       })));

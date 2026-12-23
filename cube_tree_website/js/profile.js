@@ -9,7 +9,7 @@ const LEGACY_PROFILE_KEYS = ['cubetree.criteria', 'cubetree.view', 'cubetree.ses
 const EXPORTED_PROFILE_KEYS = ['cubetree.criteria', 'cubetree.view'];
 // keys from before the rename, moved over once
 const OLD_KEY_NAMES = { 'cubecrit_search_criteria': 'cubetree.criteria', 'cubecrit_view_prefs': 'cubetree.view', 'cubecrit_session_state': 'cubetree.session' };
-const PROFILE_DEFAULT_PREFS = { theme: 'light', pixelRes: 'smooth', backFaces: true, animSpeed: 1 };
+const PROFILE_DEFAULT_PREFS = { theme: 'light', animSpeed: 1, ghost: true, metric: 'stm', pace: 'own' };
 
 function memoryStorage() {
   const map = new Map();
@@ -226,7 +226,8 @@ function profileKey(base) {
   return cubeProfiles ? cubeProfiles.key(base) : base;
 }
 
-const PROFILE_THEMES = ['light', 'dark'];
+const PROFILE_THEMES = ['light', 'dark', 'system'];
+const DARK_SYSTEM = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
 const LEGACY_THEMES = { ink: 'dark', violet: 'dark', paper: 'light', mint: 'light' };
 
 function applyProfileLook(profile) {
@@ -234,10 +235,12 @@ function applyProfileLook(profile) {
   let theme = profile && profile.prefs && profile.prefs.theme;
   theme = LEGACY_THEMES[theme] || theme;
   if (!PROFILE_THEMES.includes(theme)) theme = PROFILE_THEMES[0];
-  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.themeChoice = theme;
+  document.documentElement.dataset.theme = theme === 'system' ? (DARK_SYSTEM && DARK_SYSTEM.matches ? 'dark' : 'light') : theme;
 }
 
 if (cubeProfiles) applyProfileLook(cubeProfiles.active());
+if (DARK_SYSTEM && DARK_SYSTEM.addEventListener) DARK_SYSTEM.addEventListener('change', () => { applyProfileLook(cubeProfiles && cubeProfiles.active()); window.dispatchEvent(new Event('themechange')); });
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {

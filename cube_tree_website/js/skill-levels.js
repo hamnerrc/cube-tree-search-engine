@@ -17,7 +17,7 @@ const SKILL_LEVELS = [
 
 const LEARNING_GOALS = [
   { id: 'xcross', from: 0, to: 3, caption: 'goal.xcross', settings: { advanced: ['xcross'] } },
-  { id: 'wide_cross', from: 0, to: 3, caption: 'goal.wide_cross', settings: { view: { wideMoves: true } } },
+  { id: 'wide_cross', from: 0, to: 3, caption: 'goal.wide_cross', settings: {} },
   { id: 'pair_influencing', from: 1, to: 3, caption: 'goal.pair_influencing', settings: { view: { planning: true } } },
   { id: 'multislot', from: 2, to: 3, caption: 'goal.multislot', settings: { view: { multislot: true } } },
   { id: 'xxcross', from: 3, to: 3, caption: 'goal.xxcross', settings: { advanced: ['xcross', 'xxcross'] } },
@@ -32,11 +32,6 @@ const INSPECTION_OPTIONS = [
 ];
 const inspectionOption = id => INSPECTION_OPTIONS.find(o => o.id === id || (o.aliases || []).includes(id)) || INSPECTION_OPTIONS[0];
 const ADVANCED_GOAL = { xcross: 'xcross', xxcross: 'xxcross', full_pseudo: 'pseudo_f2l' };
-
-const STYLE_OPTIONS = [
-  { id: 'efficiency', caption: 'style.efficiency' },
-  { id: 'tps', caption: 'style.tps' },
-];
 
 const CROSS_COLOURS = ['white', 'yellow', 'green', 'blue', 'red', 'orange'];
 
@@ -82,10 +77,25 @@ function goalAllowed(id, answers) {
   return levelFor(a.speed) >= g.from;
 }
 
-function settingsFromAnswers(answers) {
+// What the average switches on. 4 of 935 professional solves on reco.nz start with an XXXCross: only for the fastest.
+const XXXCROSS_UNDER = 5;
+function averageDefaults(seconds) {
+  const t = Number(seconds);
+  if (!Number.isFinite(t) || t <= 0) return { advanced: [], view: {} };
+  const has = id => levelFor(t) >= LEARNING_GOALS.find(g => g.id === id).from;
+  return {
+    advanced: [has('xcross') && 'xcross', has('xxcross') && 'xxcross', t < XXXCROSS_UNDER && 'xxxcross', has('pseudo_f2l') && 'full_pseudo'].filter(Boolean),
+    view: { multislot: has('multislot'), planning: has('pair_influencing') },
+  };
+}
+const sameDefaults = (a, b) => JSON.stringify(averageDefaults(a)) === JSON.stringify(averageDefaults(b));
+
+function settingsFromAnswers(answers, fromAverage = true) {
   const a = answers || {};
   const advanced = new Set(inspectionOption(a.inspection).advanced.filter(x => goalAllowed(ADVANCED_GOAL[x], a)));
-  const view = {};
+  const base = fromAverage ? averageDefaults(a.speed) : { advanced: [], view: {} };
+  for (const x of base.advanced) advanced.add(x);
+  const view = { ...base.view };
   for (const id of a.goals || []) {
     const g = LEARNING_GOALS.find(x => x.id === id);
     if (!g) continue;
@@ -106,7 +116,7 @@ function settingsFromAnswers(answers) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    SKILL_LEVELS, LEARNING_GOALS, INSPECTION_OPTIONS, STYLE_OPTIONS, CROSS_COLOURS, LAST_LAYER_OPTIONS, LAST_SLOT_OPTIONS, lastLayerOption,
-    inspectionOption, levelFor, goalsFor, goalAllowed, settingsFromAnswers,
+    SKILL_LEVELS, LEARNING_GOALS, INSPECTION_OPTIONS, CROSS_COLOURS, LAST_LAYER_OPTIONS, LAST_SLOT_OPTIONS, lastLayerOption,
+    inspectionOption, levelFor, goalsFor, goalAllowed, averageDefaults, sameDefaults, settingsFromAnswers,
   };
 }

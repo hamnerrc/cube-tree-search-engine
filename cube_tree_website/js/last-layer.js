@@ -4,7 +4,7 @@
  * on the facelet cube (never taken from a claim): a line that moves the cube on
  * to a later stage is a step, named after the case it solved ("oll 27", "pll
  * t", "zbll t 12"). The ghost and the suggestions offer the algs of the case
- * on the cube (data/ll/*.json), in the solver's last-layer method; at the last
+ * on the cube (AlgData, for the hand in use), in the solver's last-layer method; at the last
  * pair, the last-slot sets (ZBLS, OLS) whose case matches.
  */
 'use strict';
@@ -13,9 +13,20 @@ const LastLayer = (() => {
   const STAGE_RANK = { f2l: 0, eo: 1, oriented: 2, epll: 2, auf: 3, done: 4 };
   const isEpll = c => AlgSets.llEO(c) && AlgSets.uPowers().some(u => [0, 1, 2, 3].every(i => c.cp[i] === u.cp[i] && c.co[i] === 0));
 
+  // An alg may end with the cube held turned (an M left over, an x never undone): the last layer is
+  // then on another face. The turn that brings it up again, and the cube after it; null: no last layer.
+  const UPRIGHT = ['', 'x', "x'", 'z', "z'", 'x2'];
+  function settle(facelets) {
+    for (const turn of UPRIGHT) {
+      const f = turn ? applyAlgorithm(facelets, turn) : facelets, c = AlgSets.faceletCubie(f);
+      if (c && AlgSets.f2lSolved(c)) return { turn, c };
+    }
+    return null;
+  }
+
   function stageOf(facelets) {
-    const c = AlgSets.faceletCubie(facelets);
-    if (!c || !AlgSets.f2lSolved(c)) return null;
+    const c = (settle(facelets) || {}).c;
+    if (!c) return null;
     if (AlgSets.sameCubie(c, AlgSets.identity())) return 'done';
     if (AlgSets.reachesGoal(0, c)) return 'auf';
     if (isEpll(c)) return 'epll';
@@ -42,7 +53,7 @@ const LastLayer = (() => {
   function casesOf(facelets, data) {
     const stage = stageOf(facelets);
     if (!stage) return [];
-    const c = AlgSets.faceletCubie(facelets);
+    const { c } = settle(facelets);
     const out = [];
     for (const setId of SETS_AT[stage] || []) {
       const d = data[setId];
@@ -55,18 +66,14 @@ const LastLayer = (() => {
 
   const caseLabel = (setId, data, kase) => AlgSets.caseTitle(data[setId] ? data[setId].data.name : setId, kase.name);
 
-  const PREFS = { method: 'oll', style: 'tps', main: {}, known: {}, lastSlot: { zbls: true, ols: false, vls: false, hls: false, wv: true, sv: true }, hideAwkward: true };
-  const STYLE_PER_MOVE = { efficiency: 1.2, tps: -0.6 };
+  const PREFS = { method: 'oll', main: {}, known: {}, lastSlot: { zbls: true, ols: false, vls: false, hls: false, wv: true, sv: true } };
   function setPrefs(p) { Object.assign(PREFS, p || {}); }
-  const caseId = (setId, kase) => `${setId}/${String(kase.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+  const caseId = (setId, kase) => kase.id || `${setId}/${String(kase.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
   const stmOf = alg => String(alg).split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
-  const styledScore = a => a.score + (STYLE_PER_MOVE[PREFS.style] || 0) * stmOf(a.alg);
   function orderedAlgs(setId, kase) {
     const main = PREFS.main[caseId(setId, kase)];
-    let algs = kase.algs.slice();
-    if (PREFS.hideAwkward && !kase.awkOk) algs = algs.filter(a => !a.awk || a.alg === main);
-    algs.sort((a, b) => (b.alg === main) - (a.alg === main) || styledScore(a) - styledScore(b));
-    return algs;
+    // (the files list the best first)
+    return kase.algs.slice().sort((a, b) => (b.alg === main) - (a.alg === main));
   }
   function lastSlotAllowed(setId, kase) {
     const on = PREFS.lastSlot || {};
@@ -78,11 +85,11 @@ const LastLayer = (() => {
   function suggestions(facelets, data, method = 'oll') {
     const stage = stageOf(facelets);
     if (!stage) return [];
+    const { c, turn } = settle(facelets), first = turn ? [turn] : [];
     if (stage === 'auf') {
-      const c = AlgSets.faceletCubie(facelets);
       const U = AlgSets.uPowers();
       const k = U.findIndex(u => AlgSets.sameCubie(AlgSets.mul(c, u), AlgSets.identity()));
-      return k > 0 ? [{ setId: 'auf', label: 'auf', toks: [AlgSets.AUF[k]], score: 0, src: 'auf' }] : [];
+      return k > 0 ? [{ setId: 'auf', label: 'auf', toks: [...first, AlgSets.AUF[k]], score: 0, src: 'auf' }] : [];
     }
     if (stage === 'done') return [];
     const order = setsFor(stage, method);
@@ -95,8 +102,8 @@ const LastLayer = (() => {
       for (const a of orderedAlgs(setId, f.case)) {
         const w = AlgSets.algFor(a, f.hit, setId);
         out.push({
-          setId, label: caseLabel(setId, data, f.case), caseName: f.case.name, caseId: id, toks: w.text.split(' ').filter(Boolean),
-          score: styledScore(a), src: a.src, alg: a, main: PREFS.main[id] === a.alg,
+          setId, label: caseLabel(setId, data, f.case), caseName: f.case.name, caseId: id, toks: [...first, ...w.text.split(' ').filter(Boolean)],
+          score: a.score, seconds: (f.case.rec || 0) + (a.cs || 0) / 100, src: a.src, alg: a, main: PREFS.main[id] === a.alg,
         });
       }
     }
@@ -182,7 +189,14 @@ const LastLayer = (() => {
     while (b > a && /^U(2|'|)$/.test(toks[b - 1])) b--;
     return toks.slice(a, b).join(' ');
   }
-  const CRITIQUE_MARGIN = 3; // llScore units: less is noise (Sune ~ 37)
+  const CRITIQUE_MARGIN = 1.08; // times the best alg's cost: less is noise
+  // an alg that is not in the list: its cost next to the best one's, by the page's own rougher score
+  function costOf(body, algs, setId) {
+    const known = algs.find(a => a.alg === body);
+    if (known) return known.score;
+    const best = algs[0];
+    return best.score * AlgSets.llScore(body, null, setId) / AlgSets.llScore(best.alg, null, setId);
+  }
 
   function critique(start, steps, data, method = 'oll') {
     const items = [];
@@ -199,15 +213,14 @@ const LastLayer = (() => {
       else {
         const algs = orderedAlgs(f.setId, f.case);
         const rank = algs.findIndex(a => a.alg === body);
-        const mine = rank >= 0 ? styledScore(algs[rank]) : AlgSets.llScore(body, null, f.setId) + (STYLE_PER_MOVE[PREFS.style] || 0) * stmOf(body);
-        const best = algs[0];
+        const best = algs[0], mine = costOf(body, algs, f.setId);
         const main = PREFS.main[caseId(f.setId, f.case)];
         if (main && main === body) items.push({ key: 'critique.ll.main', vars: { label }, at });
         else if (main) {
           const w = AlgSets.algFor(f.case.algs.find(a => a.alg === main) || best, f.hit, f.setId);
           items.push({ key: 'critique.ll.notMain', vars: { label }, alt: { key: 'critique.ll.yourAlt', vars: { alg: w.text } }, at });
         } else if (rank === 0) items.push({ key: 'critique.ll.best', vars: { label }, at });
-        else if (mine <= styledScore(best) + CRITIQUE_MARGIN) items.push({ key: 'critique.ll.good', vars: { label }, at });
+        else if (mine <= best.score * CRITIQUE_MARGIN) items.push({ key: 'critique.ll.good', vars: { label }, at });
         else {
           const w = AlgSets.algFor(best, f.hit, f.setId);
           items.push({ key: 'critique.ll.slower', vars: { label }, alt: { key: 'critique.ll.alt', vars: { alg: w.text } }, at });
@@ -219,35 +232,89 @@ const LastLayer = (() => {
     return items;
   }
 
+  // The sets as this page asks for them, from the lists of the algs page (AlgData). COLL is asked for
+  // from any OLL, so it is OLLCP there; the last-slot subsets are lists of their own there.
+  const FROM = { coll: ['ollcp'], ols: ['vls', 'hls', 'wv', 'sv'] };
   const LOADED = {};
   const PENDING = {};
-  function load(setId, url = AlgSets.dataUrl(setId)) {
+  const HOLDS = ['', 'x', 'x2', "x'", 'z', "z'"].flatMap(a => ['', 'y', 'y2', "y'"].map(b => [a, b].filter(Boolean).join(' ')));
+  const centresHome = f => [0, 1, 2, 3, 4, 5].every(k => f[9 * k + 4] === 'URFDLB'[k]);
+  // a cube the case's algs start from: a solved one with the first alg undone (the lists' pictures
+  // leave out what the set does not look at)
+  function stateOf(raw) {
+    const [alg, pre, post] = raw[0];
+    const back = AlgSets.invertAlg([AlgSets.AUF[pre], alg, typeof post === 'string' ? post : AlgSets.AUF[post]].filter(Boolean).join(' '));
+    for (const h of HOLDS) {
+      const f = applyAlgorithm(h ? applyAlgorithm(AlgSets.SOLVED_LABELS, h) : AlgSets.SOLVED_LABELS, back);
+      if (centresHome(f)) return f;
+    }
+    return null;
+  }
+  const toCase = c => ({
+    id: c.id, name: c.name, tags: c.tags, state: stateOf(c.raw),
+    rec: c.rec, algs: c.raw.map(([alg, pre, post, cs, cost, flags, ...from]) => ({ alg, pre, post, cs, score: cost, src: from.length ? 'db' : 'gen', from, ...(flags & 1 ? { awk: 1 } : {}), ...(flags & 2 ? { fav: 1 } : {}) })),
+  });
+  // lists: { name of the list: its cases } -> { data, index }; in slices, so that the page stays free
+  async function adopt(setId, lists, pause = null) {
+    const byId = new Map();
+    for (const [list, cases] of Object.entries(lists)) {
+      for (const c of cases) {
+        if (!c.raw.length) continue;
+        const have = byId.get(c.id), tags = [...((have && have.tags) || []), list];
+        byId.set(c.id, { ...c, tags });
+      }
+    }
+    const cases = [], index = new Map();
+    let until = Date.now() + 8;
+    for (const c of byId.values()) {
+      const k = toCase(c), i = cases.push(k) - 1;
+      k.awkOk = k.algs.some(a => a.fav && a.awk);
+      for (const [key, hit] of AlgSets.indexSet(setId, { cases: [k] })) if (!index.has(key)) index.set(key, { ...hit, i });
+      if (pause && Date.now() > until) { await pause(); until = Date.now() + 8; }
+    }
+    return { data: { name: AlgSets.SET_BY_ID[setId].name, cases }, index };
+  }
+  const pause = () => new Promise(r => setTimeout(r));
+  let hand = '2h';
+  const listsOf = async (ids, h) => Object.fromEntries(await Promise.all(ids.map(async (id) => { const cases = await AlgData.whole(id, h), rec = AlgData.set(id).rec[h]; return [id, cases.map(c => ({ ...c, rec }))]; })));
+  function load(setId) {
     if (LOADED[setId]) return Promise.resolve(LOADED[setId]);
     if (!PENDING[setId]) {
-      PENDING[setId] = fetch(url).then((r) => { if (!r.ok) throw new Error(`${setId}: ${r.status}`); return r.json(); })
-        .then((d) => { LOADED[setId] = { data: d, index: AlgSets.indexSet(setId, d) }; return LOADED[setId]; });
+      const h = hand;
+      const job = listsOf(FROM[setId] || [setId], h).then(l => adopt(setId, l, pause)).then((d) => { if (h === hand) LOADED[setId] = d; return d; });
+      job.catch(() => { if (PENDING[setId] === job) delete PENDING[setId]; });
+      PENDING[setId] = job;
     }
     return PENDING[setId];
   }
 
   let MORE = null;
-  function loadOlsMore(url = AlgSets.dataUrl('ols-more')) {
+  function loadOlsMore() {
     if (MORE) return MORE;
-    MORE = Promise.all([load('ols'), fetch(url).then(r => (r.ok ? r.json() : null)).catch(() => null)]).then(([d, more]) => {
-      if (more && !d.data.moreLoaded) {
-        d.data.cases.push(...more.cases);
-        d.data.moreLoaded = true;
-        d.index = AlgSets.indexSet('ols', d.data);
+    const h = hand;
+    MORE = Promise.all([load('ols'), listsOf(['ols'], h).then(l => adopt('ols', { more: l.ols }, pause)).catch(() => null)]).then(([d, more]) => {
+      if (more && h === hand) {
+        const n = d.data.cases.length;
+        for (const c of more.data.cases) { c.tags = []; d.data.cases.push(c); }
+        for (const [key, hit] of more.index) if (!d.index.has(key)) d.index.set(key, { ...hit, i: hit.i + n });
       }
       return d;
     });
     return MORE;
   }
+  // the lists of the other hand: what was loaded has to be loaded again
+  function setHand(h) {
+    if (h === hand) return false;
+    hand = h;
+    for (const o of [LOADED, PENDING]) for (const k of Object.keys(o)) delete o[k];
+    MORE = null;
+    return true;
+  }
 
   return {
-    loadOlsMore,
+    loadOlsMore, adopt, setHand, costOf, CRITIQUE_MARGIN, FROM,
     stageOf, setsFor, casesOf, suggestions, readSteps, stepLabel, caseLabel, critique, bodyOf, lastSlotAlgs, load, LOADED, STAGE_RANK,
-    PREFS, setPrefs, caseId, orderedAlgs, styledScore, lastSlotAllowed, stmOf,
+    PREFS, setPrefs, caseId, orderedAlgs, lastSlotAllowed, stmOf,
   };
 })();
 
