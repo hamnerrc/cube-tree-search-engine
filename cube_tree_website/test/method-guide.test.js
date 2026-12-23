@@ -1,0 +1,57 @@
+// js/method-guide.js without searches: every alg step of every method. A case is made by undoing one of its algs from the solved
+// cube (then turning the last layer at random); the guide has to see that the step before is done, name the case, and offer algs that finish the step.
+'use strict';
+const assert = require('assert'), fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..');
+Object.assign(global, require(path.join(ROOT, 'js/facelet-cube.js')));
+const { AlgTools } = require(path.join(ROOT, 'js/alg-tools.js')); global.AlgTools = AlgTools;
+global.fetch = async (url) => { const text = fs.readFileSync(path.join(ROOT, String(url).replace('../', '').replace(/\?.*/, '')), 'utf8'); return { ok: true, json: async () => JSON.parse(text) }; };
+const AlgData = new Function('AlgTools', `${fs.readFileSync(path.join(ROOT, 'js/alg-data.js'), 'utf8')}; return AlgData;`)(AlgTools);
+const { StepGoals, MethodGuide } = require(path.join(ROOT, 'js/method-guide.js'));
+let seed = 7; const rand = n => { seed = (seed * 48271) % 2147483647; return seed % n; };
+const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json'), 'utf8')), PER = +(process.argv[2] || 4);
+
+(async () => {
+  // a solved cube meets every goal, however it is held; a scrambled one meets none
+  const steps = [...data.steps, ...data.later], mixed = applyAlgorithm(SOLVED_FACELETS, "L2 F2 R F' U' B R' U' D' B' D2 F2 R' D2 R B2 R' L2 U2");
+  for (const s of steps) {
+    const { goals } = MethodGuide.goals(s);
+    for (const h of ['', 'x y', "z'"]) assert.ok(goals.some(g => StepGoals.met(g, applyAlgorithm(SOLVED_FACELETS, h), true).length), s.id);
+    assert.ok(!goals.some(g => StepGoals.met(g, mixed, true).length), s.id);
+  }
+  assert.deepStrictEqual([StepGoals.rotation('y y'), StepGoals.rotation("x x'"), StepGoals.rotation('')], ['y2', '', '']);
+
+  let where = '', tried = 0, rows = 0, slowest = 0; const seen = new Set();
+  for (const hand of ['2h', 'oh', '2hm']) for (const flow of data.flows) {
+    const g = new MethodGuide(flow.id, { data, algs: AlgData, hand, search: () => new Promise(() => {}), holds: () => [''] });
+    if (g.sets.includes('1lll')) continue;
+    await g.load();
+    for (const p of g.paths) for (let k = 0; k < p.length; k++) {
+      const node = p[k], tag = `${hand} ${node.step} after ${k ? p[k - 1].step : ''}`;
+      if (!node.set || seen.has(tag)) continue;
+      seen.add(tag);
+      const cases = g.lists[node.set].cases;
+      for (let i = 0; i < PER; i++) {
+        const c = cases[rand(cases.length)], alg = c.raw[rand(c.raw.length)][0];
+        const cube = applyAlgorithm(SOLVED_FACELETS, [...AlgTools.inverse(alg.split(' ')), ['U', 'U2', "U'"][rand(3)]].join(' '));
+        const stage = g.stageOf(cube), at = stage.at[g.paths.indexOf(p)];
+        if (at >= k) continue;                                    // (undoing it left the step done)
+        assert.strictEqual(at, k - 1, `${tag}: ${c.id} starts at ${at}`);
+        const t = Date.now(), s = g.suggestions(cube, '', stage), mine = s.rows.filter(r => r.setId === node.set);
+        if (Date.now() - t > slowest) { slowest = Date.now() - t; where = tag; }
+        assert.ok(mine.length, `${tag}: nothing for ${c.id} ${alg}`);
+        for (const r of mine) {
+          const after = g.stageOf(applyAlgorithm(cube, r.toks.join(' ')));
+          assert.ok(MethodGuide.further(stage, after) && after.at[g.paths.indexOf(p)] >= k, `${tag}: ${r.toks.join(' ')}`);
+          if (k === p.length - 1) assert.strictEqual(after.state, 'done', `${tag}: ${r.toks.join(' ')}`);
+        }
+        // (Mehta's sets: with the D layer turned it may be another, quicker case)
+        if (mine[0].caseId !== c.id) assert.ok(MethodGuide.PRES(node).length > 4 && mine[0].seconds <= g.lists[node.set].cases.find(x => x.id === c.id).raw[0][3] / 100 + 0.4, `${tag}: ${mine[0].caseId} for ${c.id}`);
+        const read = g.readSteps(cube, [{ tokens: mine[0].toks }]);
+        assert.ok(read.steps.length === 1 && !read.tail.tokens.length, tag);
+        tried++; rows += mine.length;
+      }
+    }
+  }
+  console.log(`method-guide: ${seen.size} alg steps, ${tried} cases, ${rows} algs; slowest ${slowest} ms (${where})`);
+})().catch((e) => { console.error(e); process.exit(1); });

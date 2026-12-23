@@ -287,6 +287,97 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return sessions.get(index);
   }
 
+  // ---- the method of a solve ----
+  // CFOP's cross and pairs are solved by the searches below, its last layer by LastLayer. The other methods, and the CFOP
+  // variants with other last-layer sets, go by a MethodGuide: the whole solve, or what comes after the pairs.
+  const OWN_LAST_LAYER = ['CFOP', 'CFOP-COLL', 'CFOP-ZBLL', 'CFOP-1LLL', 'ZB', 'CFOP-WV'];
+  const plainMethod = id => (!methodById(id) || OWN_LAST_LAYER.includes(id) ? 'CFOP' : id);
+  const methodOf = session => plainMethod(session._method || (answers().method || {})[Hand.get()] || 'CFOP');
+  let stepData = null, stepClient = null;
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
+  // the guide of a solve; null: none needed; { waiting } until its data is here
+  function guideOf(session) {
+    const id = methodOf(session);
+    if (id === 'CFOP') return null;
+    const key = `${id}|${Hand.key()}`, cfop = methodById(id).name === 'CFOP';
+    if (session._guide && session._guide.key === key) return session._guide;
+    if (!stepData || !stepData.data) {
+      if (!stepData) loadStepData().then(() => syncEditor(), () => setStatus(caption('solve.loadFailed'), 'error'));
+      return { waiting: true, whole: !cfop };
+    }
+    let shown = 0;
+    session._guide = new MethodGuide(id, {
+      data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, after: cfop ? 'pair4' : null, search: stepSearch,
+      holds: step => Train.holdsFor(stepData.data.steps.find(s => s.id === step).holds, getCheckedColors()),
+      onUpdate: () => { if (shown || sessions.get(activeIndex) !== session) return; shown = requestAnimationFrame(() => { shown = 0; readAgain(); }); },
+    });
+    session._guide.key = key;
+    session._guide.load();
+    return session._guide;
+  }
+  function stepSearch({ scramble, holds, views, ...args }, onUpdate) {
+    const other = Hand.mirrored(), M = a => (other ? AlgTools.mirrorAlg(a) : a), back = l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) }));
+    if (!stepClient) stepClient = new StepClient();
+    return stepClient.solve({ ...args, hand: hand(), scramble: M(scramble), holds: holds.map(M), ...(views ? { views: views.map(v => v.map(M)) } : {}) }, l => onUpdate(back(l)))
+      .then(x => x && { ...x, list: back(x.list) });
+  }
+  // the typed text is read by a guide: LastLayer's, or the method's
+  const inGuide = session => session.isComplete || !!(guideOf(session) || {}).whole;
+  const isStage = (stage, what) => !!stage && (typeof stage === 'string' ? stage : stage.state) === what;
+  const LAST_LAYER = {
+    readSteps: (start, lines) => LastLayer.readSteps(start, lines, LastLayer.LOADED),
+    stageOf: f => LastLayer.stageOf(f),
+    further: (a, b) => !!b && !!a && LastLayer.STAGE_RANK[b] > LastLayer.STAGE_RANK[a],
+    labelOf: (before, a, b) => LastLayer.stepLabel(before, a, b, LastLayer.LOADED),
+    next: f => ({ rows: LastLayer.suggestions(f, LastLayer.LOADED, view.llSets), busy: !Object.keys(LastLayer.LOADED).length }),
+  };
+  function readerOf(session) {
+    const g = guideOf(session);
+    if (!g) return LAST_LAYER;
+    if (g.waiting) return null;
+    return {
+      whole: g.whole, method: true, readSteps: (start, lines) => g.readSteps(start, lines), stageOf: f => g.stageOf(f), further: MethodGuide.further,
+      labelOf: (before, a, b) => g.labelOf(before, a, b),
+      next: (f, moves) => g.suggestions(f, moves),
+    };
+  }
+  // what may come next in the active solve
+  function nextRows(cube = llRead.cube) {
+    const session = sessions.get(activeIndex), reader = readerOf(session);
+    if (!reader) return { rows: [], busy: true };
+    return reader.next(cube, [session.scramble, ...solutionTokens(session), ...llRead.steps.flatMap(st => st.toks)].join(' '));
+  }
+  function readAgain() {
+    const session = sessions.get(activeIndex);
+    if (!session || !reading) return;
+    llRead = readLastLayer(session);
+    renderSuggestions();
+    renderSearcher();
+    renderPath(session);
+    renderPlayback();
+  }
+  function bindMethod() {
+    const box = $('method-select');
+    for (const m of METHOD_LIST) if (m.id === 'CFOP' || plainMethod(m.id) !== 'CFOP') box.add(new Option(m.id === 'CFOP' ? 'CFOP' : m.variant ? `${m.name}: ${m.variant}` : m.name, m.id));
+    box.addEventListener('change', () => {
+      const session = getOrCreateSession(activeIndex);
+      stopWriting();
+      // each method keeps what was written with it on this scramble; variants of one method share it
+      const family = id => (methodById(id) || {}).name, from = family(methodOf(session)), to = family(box.value);
+      if (editor) session._text = editor.value;
+      if (from !== to) {
+        session._texts = { ...session._texts, [from]: session._text };
+        session._text = session._texts[to] || '';
+      }
+      session._method = box.value;
+      session._guide = null;
+      while (session.committedRows.length) session.undo();
+      editorSession = null;      // (what the editor still shows is saved above)
+      window.onActiveScrambleChanged(activeIndex);
+    });
+  }
+
   const $ = id => document.getElementById(id);
   const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const profile = () => (typeof cubeProfiles !== 'undefined' && cubeProfiles ? cubeProfiles.active() : null);
@@ -306,10 +397,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return out.length ? out.join('\n') + '\n' : '';
   }
 
+  // a finished step as it is written: the turns before the first move of a solve are the inspection
+  function stepLines(toks, label, first = false) {
+    let n = 0;
+    while (first && n < toks.length && SE_ROTATION.test(toks[n])) n++;
+    return [...(n ? [`${toks.slice(0, n).join(' ')} // inspection`] : []), `${toks.slice(n).join(' ')} // ${label}`];
+  }
+
   function tailText() {
     if (!reading || !reading.tail.tokens.length) return '';
     if (!llRead) return reading.tail.tokens.join(' ');
-    const lines = llRead.steps.map(st => `${st.toks.join(' ')} // ${st.label}`);
+    const lines = llRead.steps.flatMap((st, i) => stepLines(st.toks, st.label, i === 0 && llRead.whole));
     if (llRead.tailTokens.length) lines.push(llRead.tailTokens.join(' '));
     return lines.join('\n');
   }
@@ -346,11 +444,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const copy = $('copy-btn');
     if (copy) copy.disabled = !lines.length && !tailText();
     const copyAll = $('copy-all-btn');
-    if (copyAll) copyAll.disabled = ![...sessions.values()].some(s => s.committedRows.length);
+    if (copyAll) copyAll.disabled = ![...sessions.values()].some(s => s.committedRows.length || (inGuide(s) && s._text));
     const share = $('share-btn');
     if (share) share.disabled = !lines.length && !tailText();
     const count = $('move-count');
-    if (count) count.textContent = lines.length ? solutionCounts(session) : '';
+    if (count) count.textContent = lines.length || (llRead && llRead.steps.length) ? solutionCounts(session) : '';
   }
 
   function allSolutionsText() {
@@ -359,9 +457,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (!session) return cleanScramble(raw || '');
       if (idx === activeIndex) return copyText(session, tailText());
       let ll = '';
-      if (session.isComplete && session._text) {
-        const r = readLastLayerOf(session, readSolution(session, session._text, []), session._text);
-        if (r) ll = r.steps.map(st => `${st.toks.join(' ')} // ${st.label}`).join('\n');
+      if (inGuide(session) && session._text) {
+        const r = readLastLayerOf(session, readText(session, session._text), session._text);
+        if (r) ll = r.steps.flatMap((st, i) => stepLines(st.toks, st.label, i === 0 && r.whole)).join('\n');
       }
       return copyText(session, ll);
     }).join('\n\n');
@@ -400,17 +498,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     $('solve-btn').textContent = 'Stop';
     const before = textBeforeTail();
     if (before !== editor.value && !(before === `${editor.value}\n`)) setEditorText(before);
-    for (let i = 0; i < 12 && go(); i++) {
+    for (let i = 0; i < 16 && go(); i++) {
       const session = getOrCreateSession(activeIndex);
-      if (!session.isComplete) {
+      if (!inGuide(session)) {
         if (!await until(() => (currentList() && shownFinal) || $('search-status').dataset.state === 'error')) break;
         const top = searcherPicks(currentList(), pickContext(session), 1)[0];
         if (!top) break;
         commitSuggestion(top.r);
       } else {
         await ensureLastLayerData();
-        if (!go() || !llRead) break;
-        const next = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llSets)[0];
+        if (!await until(() => llRead && (isStage(llRead.stage, 'done') || !nextRows().busy)) || isStage(llRead.stage, 'done')) break;
+        const next = nextRows().rows[0];
         if (!next) break;
         commitLastLayer({ toks: next.toks, label: next.label });
       }
@@ -451,7 +549,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function renderScrambleStatus() {
     const el = $('scramble-status');
     const session = sessions.get(activeIndex);
-    const status = !session ? 'pending' : session.isComplete ? 'done' : (session._status || 'pending');
+    const status = !session ? 'pending' : inGuide(session) ? 'done' : (session._status || 'pending');
     if (el) {
       el.textContent = STATUS_LABELS[status] || '';
       el.className = 'scramble-status ' + status;
@@ -752,7 +850,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     scrambleController.sequenceList.forEach((_, idx) => {
       if (idx === activeIndex) return;
       const session = getOrCreateSession(idx);
-      if (session.isComplete || session.resultsCache) return;
+      if (inGuide(session) || session.resultsCache) return;
       const promise = resultsFor(session, h, ph, BACKGROUND);
       promise
         .then((results) => {
@@ -769,7 +867,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     renderPath(session);
     renderUndoButton(session);
     renderScrambleStatus();
-    if (session.isComplete) {
+    if (inGuide(session)) {
       shownResults = null;
       shownOwner = null;
       setStatus('', 'done');
@@ -824,7 +922,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     session._text = editor.value;
     const atNode = session.committedRows.length;
     const list = currentList() || [];
-    const read = readSolution(session, editor.value, list);
+    const read = readText(session, editor.value, list);
     let changed = false;
     while (session.committedRows.length > read.keep) { session.undo(); changed = true; }
     for (const st of read.steps) { session.commit(st.row); changed = true; }
@@ -845,29 +943,36 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     maybeContinuationSearch();
   }
 
+  const readText = (session, text, list = []) => ((guideOf(session) || {}).whole ? readPlain(text) : readSolution(session, text, list));
   function readLastLayer(session) {
     return reading && editor ? readLastLayerOf(session, reading, editor.value) : null;
   }
   function readLastLayerOf(session, reading, text) {
-    if (!session.isComplete || !reading || !llAvailable()) return null;
-    ensureLastLayerData();
+    if (!inGuide(session) || !reading || !llAvailable()) return null;
+    const reader = readerOf(session);
+    if (!reader) return null;
+    if (!reader.method) ensureLastLayerData();
     let lastF2l = -1;
     reading.lines.forEach((x, li) => { if (x.kind === 'step' || x.kind === 'merged') lastF2l = li; });
     const first = reading.tail.tokens.length ? reading.tail.line : lastF2l + 1;
     const parsed = reading.parsed.slice(first);
     const lineToks = l => l.tokens.filter(t => t.valid).map(t => normTok(t.tok));
     const start = applyAlgorithm(scrambledState(session.scramble), solutionTokens(session).join(' '));
-    const readLines = n => LastLayer.readSteps(start, parsed.slice(0, n).map(l => ({ tokens: lineToks(l) })), LastLayer.LOADED);
+    const readLines = n => reader.readSteps(start, parsed.slice(0, n).map(l => ({ tokens: lineToks(l) })));
     let done = text.endsWith('\n') ? parsed.length : Math.max(0, parsed.length - 1);
     let r = readLines(done);
     if (done < parsed.length) {
       const all = readLines(parsed.length);
-      if (all.stage === 'done' && !all.tail.tokens.length) { done = parsed.length; r = all; }
+      if (isStage(all.stage, 'done') && !all.tail.tokens.length) { done = parsed.length; r = all; }
     }
     for (const st of r.steps) {
       for (let li = st.firstLine; li <= st.lastLine; li++) {
         reading.lines[first + li] = { kind: li === st.lastLine ? 'step' : 'merged', label: li === st.lastLine ? st.label : null };
       }
+    }
+    if (reader.whole && r.steps.length) {
+      const { firstLine: a, lastLine: b } = r.steps[0];
+      if (a < b && lineToks(parsed[a]).every(t => SE_ROTATION.test(t))) reading.lines[first + a].label = 'inspection';
     }
     const open = done < parsed.length ? lineToks(parsed[done]) : [];
     const tailTokens = [...r.tail.tokens, ...open];
@@ -876,14 +981,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (tailTokens.length && done < parsed.length) {
       try {
         const after = applyAlgorithm(r.cube, tailTokens.join(' '));
-        const next = LastLayer.stageOf(after);
-        if (next && r.stage && LastLayer.STAGE_RANK[next] > LastLayer.STAGE_RANK[r.stage]) {
-          const auf = next === 'auf' ? (LastLayer.suggestions(after, LastLayer.LOADED)[0] || {}).toks || [] : [];
-          finished = { label: LastLayer.stepLabel(r.cube, r.stage, next, LastLayer.LOADED), stage: auf.length ? 'done' : next, auf };
+        const next = reader.stageOf(after);
+        if (reader.further(r.stage, next)) {
+          const auf = isStage(next, 'auf') ? (reader.next(after, '').rows[0] || {}).toks || [] : [];
+          finished = { label: reader.labelOf(r.cube, r.stage, next), stage: auf.length ? 'done' : next, auf };
         }
       } catch (e) { finished = null; }
     }
-    return { steps: r.steps, base: first, cube: r.cube, stage: r.stage, tailTokens, tailLine, finished };
+    return { whole: !!reader.whole, method: !!reader.method, steps: r.steps, base: first, cube: r.cube, stage: r.stage, tailTokens, tailLine, finished };
   }
 
   const llAvailable = () => typeof LastLayer !== 'undefined' && typeof AlgSets !== 'undefined';
@@ -1083,9 +1188,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function commitLastLayer(s) {
     const before = textBeforeTail();
     let solved = false;
-    try { solved = LastLayer.stageOf(applyAlgorithm(llRead.cube, s.toks.join(' '))) === 'done'; } catch (e) { solved = false; }
+    try { solved = isStage(readerOf(sessions.get(activeIndex)).stageOf(applyAlgorithm(llRead.cube, s.toks.join(' '))), 'done'); } catch (e) { solved = false; }
     tabbedLL.add(s.toks.join(' '));
-    setEditorText(`${before}${s.toks.join(' ')} // ${s.label}${solved ? '' : '\n'}`);
+    setEditorText(`${before}${stepLines(s.toks, s.label, llRead.whole && !llRead.steps.length).join('\n')}${solved ? '' : '\n'}`);
     editor.focus();
   }
 
@@ -1107,14 +1212,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (lastLine && !commented && !text.endsWith('\n') && lastInfo && lastInfo.kind === 'step' && lastInfo.label && lastLine.tokens.length) {
       suggestions.push({ kind: 'comment', text: `// ${lastInfo.label}`, final: isLastStepFinal(session) });
     }
-    const llTail = session && reading && session.isComplete && llRead && llRead.stage && llRead.stage !== 'done' ? typedTail() : null;
+    const llTail = session && reading && inGuide(session) && llRead && llRead.stage && !isStage(llRead.stage, 'done') ? typedTail() : null;
     if (llTail && (!commented || !llTail.tokens.length)) {
       const { tokens, partial } = llTail;
       if (llRead.finished && tokens.length) {
         const f = llRead.finished;
-        suggestions.push({ kind: 'comment', text: `${f.auf.length ? `${f.auf.join(' ')} ` : ''}// ${f.label}`, final: f.stage === 'done' });
+        suggestions.push({ kind: 'comment', text: `${f.auf.length ? `${f.auf.join(' ')} ` : ''}// ${f.label}`, final: isStage(f.stage, 'done') });
       } else {
-        const pool = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llSets);
+        const pool = nextRows().rows;
         for (const m of tokenPrefixMatches(pool, tokens, partial)) {
           if (suggestions.length >= 5) break;
           if (suggestions.some(x => x.toks && x.toks.join(' ') === m.toks.join(' '))) continue;
@@ -1122,7 +1227,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         }
       }
     }
-    if (session && reading && !session.isComplete) {
+    if (session && reading && !inGuide(session)) {
       const tail = reading.tail;
       const list = currentList();
       const done = tail.tokens.length && !tail.onNewLine ? stepFromTail(session, tail.tokens, list) : null;
@@ -1144,9 +1249,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   function isLastStepFinal(session) {
-    if (!session || !session.isComplete) return false;
-    if (!llRead || !llRead.steps.length) return true; // the f2l's last pair
-    return llRead.stage === 'done';
+    if (!session || !inGuide(session)) return false;
+    if (!llRead || !llRead.steps.length) return !llRead || !llRead.whole; // the f2l's last pair
+    return isStage(llRead.stage, 'done');
   }
 
   function lastSlotPicks(session, picks) {
@@ -1200,7 +1305,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const LS_PER_SET = 4; // algs per set and case
   function lastSlotRows() {
     const session = sessions.get(activeIndex);
-    if (!session || session.isComplete || session.isAtRoot || !lastSlotOn() || !llAvailable()) return [];
+    if (!session || inGuide(session) || session.isAtRoot || !lastSlotOn() || !llAvailable()) return [];
     if ((session.currentNode.state.corners || []).length !== 3) return [];
     const key = `${activeIndex}|${session.scoredPath}|${session.rotation}`;
     if (lastSlotMemo.has(key)) return lastSlotMemo.get(key);
@@ -1251,7 +1356,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     clearTimeout(continuationTimer);
     const session = sessions.get(activeIndex);
     const list = currentList();
-    if (!session || !reading || session.isComplete || !list || !shownFinal) return;
+    if (!session || !reading || inGuide(session) || !list || !shownFinal) return;
     const typed = continuationTyped(reading.tail);
     if (!typed.length || typed.some(t => !isMoveToken(t))) return;
     if (prefixMatches(list, typed, '', session.isAtRoot).length) return; // the step's list has it
@@ -1435,14 +1540,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     layoutGutter();
   }
 
-  function previewCandidate(r, el = null) {
+  function previewCandidate(r, el = null, after = null) {
     if (!player || !pixelCube || matchMedia('(hover: none)').matches) return;
     const session = sessions.get(activeIndex);
     if (!session) return;
     previewing = true;
     previewEl = el;
     player.pause();
-    const toks = [...solutionTokens(session), ...rowTokens(r, session.isAtRoot)];
+    const toks = [...solutionTokens(session), ...(after || rowTokens(r, session.isAtRoot))];
     player.setSequence(toks, [], toks.length, scrambledState(session.scramble));
     renderPlayback(); // the box on the cube says it is a preview
   }
@@ -1534,7 +1639,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (searcher) searcher.classList.toggle('thinking', !!on);
   }
 
-  const SET_PREFIX = /^(oll|pll|epll|coll|zbll|1lll|ols|zbls|vls|hls|wv|sv)( |$)/i;
+  const SET_PREFIX = /^(oll|pll|epll|coll|zbll|1lll|ols|zbls|vls|hls|wv|sv|eoll|ocll|cpll|ollcp|2gll|cll|ell|cmll|eolr|ncll|l5ep?|6co|6cp|apdr|dcal|cdrll|jtle|eo|fb)( |$)/i;
   function caseName(label) {
     const s = String(label || '');
     if (!SET_PREFIX.test(s)) return s.replace(/^./, c => c.toUpperCase());
@@ -1565,14 +1670,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     title.textContent = caption('suggest.title');
     const list = currentList();
     const statusBusy = ($('search-status') || {}).dataset ? $('search-status').dataset.state === 'busy' : false;
-    setThinking(!session || (!session.isComplete && (!list || statusBusy)) || continuationPending());
+    setThinking(!session || (!inGuide(session) && (!list || statusBusy)) || continuationPending());
     if (!session) { say.textContent = caption('suggest.thinking'); return; }
-    if (session.isComplete && llRead && llRead.stage && llRead.stage !== 'done' && llRead.stage !== 'auf') {
+    if (inGuide(session) && !llRead) { say.textContent = caption('suggest.thinking'); setThinking(true); return; }
+    if (inGuide(session) && llRead && llRead.stage && !isStage(llRead.stage, 'done') && !isStage(llRead.stage, 'auf')) {
+      const next = nextRows();
+      if (llRead.method && (next.rows.length ? next.rows[0].searched : next.busy || next.failed)) { renderSearchedPicks(next, say, picksEl, title, actions); return; }
       renderLastLayerPicks(session, say, picksEl, title, actions);
       return;
     }
-    if (session.isComplete) {
-      say.textContent = caption(llRead && llRead.stage === 'auf' ? 'suggest.ll.auf' : 'suggest.solved');
+    if (inGuide(session)) {
+      say.textContent = caption(llRead && isStage(llRead.stage, 'auf') ? 'suggest.ll.auf' : 'suggest.solved');
       return;
     }
     let pickList = list;
@@ -1637,10 +1745,40 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const MORE_PICKS = 5;
   let llMore = { caseId: null, page: 0 };
   const LL_PAGE = 3;
+  // a searched step of another method: like the pairs', without the options that are theirs
+  function renderSearchedPicks({ rows, busy, failed }, say, picksEl, title, actions) {
+    setThinking(busy);
+    if (rows.length) title.textContent = caseName(rows[0].label);
+    if (llRead.finished) { say.textContent = caption('suggest.stepDone', { label: caseName(llRead.finished.label) }); return; }
+    if (!rows.length) { say.textContent = caption(failed ? 'solve.searchFailed' : busy ? 'suggest.thinking' : 'suggest.none'); return; }
+    const { tokens, partial } = typedTail(), fits = tokenPrefixMatches(rows, tokens, partial), stepKey = `${activeIndex}|${llRead.cube}`;
+    if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: PICKS };
+    const every = searcherPicks(fits.map(m => ({ m, tpp: m.score, coreAlg: m.moves, rotation: m.hold, targetNodeId: m.step })), { answers: answers() }, morePicks.n + 1);
+    say.textContent = every.length ? '' : caption(busy ? 'suggest.thinking' : 'suggest.keepGoing');
+    for (const { r: { m } } of every.slice(0, morePicks.n)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pick';
+      b.innerHTML = pickHtml(m.toks.join(' '), m.label, Pace.text(m.seconds, hand()), m.moves);
+      b.dataset.preview = `${stepKey}|${m.toks.join(' ')}`;
+      b.addEventListener('click', () => commitLastLayer({ toks: m.toks, label: m.label }));
+      b.addEventListener('mouseenter', () => previewCandidate(null, b, [...llRead.steps.flatMap(st => st.toks), ...m.toks]));
+      b.addEventListener('mouseleave', endPreview);
+      picksEl.append(b);
+    }
+    if (every.length > morePicks.n) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn quiet';
+      more.textContent = 'More';
+      more.addEventListener('click', () => { morePicks.n += MORE_PICKS; renderSearcher(); });
+      actions.append(more);
+    }
+  }
   function renderLastLayerPicks(session, say, picksEl, title, actions) {
-    if (!Object.keys(LastLayer.LOADED).length) { say.textContent = caption('suggest.thinking'); ensureLastLayerData(); return; }
+    if (!llRead.method && !Object.keys(LastLayer.LOADED).length) { say.textContent = caption('suggest.thinking'); ensureLastLayerData(); return; }
     if (llRead.finished) { say.textContent = caption('suggest.ll.stepDone', { label: caseName(llRead.finished.label) }); return; }
-    const pool = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llSets);
+    const pool = nextRows().rows;
     const { tokens, partial } = typedTail();
     const fits = tokenPrefixMatches(pool, tokens, partial);
     if (!pool.length) { say.textContent = caption('suggest.ll.unknown'); return; }
@@ -1721,12 +1859,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (!p || !cubeProfiles) return;
     cubeProfiles.setMainAlg(p.id, caseId, alg);
     syncLastLayerPrefs();
+    for (const s of sessions.values()) if (s._guide) s._guide.found.clear();
     lastSlotMemo.clear();
   }
 
   const tabbedLL = new Set(); // alg texts written by tab or a pick
   function markTypedKnown(session) {
-    if (!llRead || !cubeProfiles || !profile()) return;
+    if (!llRead || llRead.method || !cubeProfiles || !profile()) return;
     if (!session._llBaseline) { session._llBaseline = new Set(llRead.steps.map(st => st.toks.join(' '))); return; }
     if (!llRead.steps.length) return;
     let cube = applyAlgorithm(scrambledState(session.scramble), solutionTokens(session).join(' '));
@@ -1838,8 +1977,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the turning hand or the allowed moves changed: the steps on screen are searched again
   function searchForHands() {
     for (const s of sessions.values()) s.mirrored = Hand.mirrored();
-    if (prunedTree) runSearch({ keepRows: true });
+    if (prunedTree) { showMethod(); if (editor && editorSession) syncEditor(); runSearch({ keepRows: true }); }
   }
+  const showMethod = () => { $('method-select').value = methodOf(getOrCreateSession(activeIndex)); };
   function bindHands() {
     const saveAnswers = (patch) => { const p = profile(); if (p) cubeProfiles.update(p.id, { answers: patch }); Hand.refresh(); };
     const left = $('left-handed'), oh = $('oh-hand'), avoid = $('avoid-m'), box = $('never-moves');
@@ -1953,6 +2093,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let at = list.findIndex(s => cleanScramble(s) === x.scramble);
     if (at < 0) { addScramble(x.scramble); at = list.length - 1; }
     const session = getOrCreateSession(at);
+    if (x.method !== undefined) session._method = x.method;
     if (at !== activeIndex) session._text = x.text;
     scrambleController.activeIndex = at;
     scrambleController.render();
@@ -1968,12 +2109,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function persistSessionState() {
     try {
       const here = sessions.get(activeIndex);
-      if (here && here._text !== undefined) history_().save(here.scramble, here._text, hand());
+      if (here && here._text !== undefined) history_().save(here.scramble, here._text, hand(), Date.now(), here._method || '');
       const sessionsOut = {};
-      const texts = {};
+      const texts = {}, methods = {};
       for (const [idx, session] of sessions.entries()) {
         if (session.committedRows.length) sessionsOut[idx] = session.committedRows;
         if (session._text) texts[idx] = session._text;
+        if (session._method) methods[idx] = session._method;
       }
       localStorage.setItem(scopedKey(SESSION_STATE_KEY), JSON.stringify({
         scrambles: criteria ? criteria.scrambles : [],
@@ -1981,7 +2123,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         advanced: criteria ? criteria.advanced : [],
         activeIndex,
         sessions: sessionsOut,
-        texts,
+        texts, methods,
       }));
     } catch (err) {
       console.error('Failed to persist session state', err);
@@ -2006,6 +2148,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // would use; the text comes back as it was typed.
   function rehydrateSessions(saved) {
     const n = scrambleController.sequenceList.length;
+    for (const [i, id] of Object.entries(saved.methods || {})) if (+i >= 0 && +i < n) getOrCreateSession(+i)._method = id;
     for (const [idxStr, rows] of Object.entries(saved.sessions || {})) {
       const idx = Number(idxStr);
       if (!Number.isInteger(idx) || idx < 0 || idx >= n) continue;
@@ -2039,6 +2182,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     bindSearcher();
     bindSettings();
     bindNewScramble();
+    bindMethod();
     const saved = loadPersistedState(crit);
     if (saved) {
       rehydrateSessions(saved);
@@ -2055,6 +2199,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     activeIndex = index;
     if (!prunedTree) return;
     const session = getOrCreateSession(index);
+    showMethod();
     if (editor) {
       editor.value = session._text !== undefined ? session._text : rowsText(session);
       editorSession = session;

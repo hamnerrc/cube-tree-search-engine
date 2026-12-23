@@ -21,7 +21,7 @@ const CAPTIONS = {
   'onboard.speed.title': 'Average',
   'onboard.speed.text': 'Sets which steps are suggested and whose times are shown. Options can change all of it.',
   'onboard.method.title': 'Method',
-  'onboard.method.text': 'Its alg sets come first on the Algs page. The Solve page covers CFOP so far.',
+  'onboard.method.text': 'Its alg sets come first on the Algs page. The Solve page starts with it; you can pick another for any scramble.',
   'onboard.lastlayer.title': 'Last layer',
   'onboard.lastlayer.text': 'What you know. The fastest of these is suggested.',
   'onboard.lastslot.title': 'Last slot',
@@ -85,6 +85,7 @@ const CAPTIONS = {
   // suggestions
   'suggest.thinking': 'Searching',
   'suggest.solved': 'Solved.',
+  'suggest.none': 'Nothing found for this step.',
   'suggest.offNode': 'No suggestion starts like that.',
   'suggest.following': 'Searching from your moves',
   'suggest.stepDone': '{label} done. Tab or enter for the next step.',

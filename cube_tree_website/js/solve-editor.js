@@ -189,6 +189,15 @@ function readSolution(session, text, candidates = []) {
   return { keep, steps, tail, lines: info, parsed: lines };
 }
 
+// the text without looking for steps in it: all of it is left over
+function readPlain(text) {
+  const parsed = editorLines(text), all = parsed.flatMap((l, line) => l.tokens.map(t => ({ ...t, line }))), last = all[all.length - 1];
+  return {
+    keep: 0, steps: [], parsed, lines: parsed.map(l => ({ kind: l.tokens.length ? 'tail' : 'empty', label: null })),
+    tail: { tokens: all.map(t => t.tok), partial: last && !/\s$/.test(String(text)) ? last.tok : '', line: last ? all[0].line : parsed.length - 1, onNewLine: !last },
+  };
+}
+
 function prefixMatches(results, typed, partial, isRoot) {
   typed = typed.map(normTok);
   const done = partial ? typed.slice(0, -1) : typed;
@@ -205,5 +214,5 @@ function prefixMatches(results, typed, partial, isRoot) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { solvedPairsOf, editorLines, readSolution, userStepRow, stepLabel, prefixMatches, rowTokens, committableRow, normTok };
+  module.exports = { solvedPairsOf, editorLines, readSolution, readPlain, userStepRow, stepLabel, prefixMatches, rowTokens, committableRow, normTok };
 }

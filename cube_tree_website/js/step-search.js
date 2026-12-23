@@ -4,6 +4,17 @@
  */
 'use strict';
 
+const inverseTurns = turns => turns.split(' ').reverse().map(t => (!t || t.endsWith('2') ? t : t.endsWith("'") ? t[0] : `${t}'`)).join(' ');
+
+// a table holds a byte for every way its pieces can lie
+const TABLE_LIMIT = 256e6;
+function tableBytes(pieces) {
+  if (pieces === 'EOALL') return 4096;
+  let n = 1, e = 0, c = 0;
+  for (const p of pieces.split(',')) n *= p.length === 2 ? 2 * (12 - e++) : 3 * (8 - c++);
+  return n;
+}
+
 class StepSearch {
   /** data: data/train/steps.json; createModule: the engine's factory; options: its Module options */
   static async create(data, createModule, options = {}) {
@@ -14,6 +25,7 @@ class StepSearch {
     s.module._ss_init();
     s.hand = null;
     s.goals = new Map();
+    s.bytes = 0;
     return s;
   }
   send(line) {
@@ -30,51 +42,76 @@ class StepSearch {
     this.hand = hand;
   }
   step(id) {
-    const s = this.data.steps.find(x => x.id === id);
+    const s = this.data.steps.find(x => x.id === id) || (this.data.later || []).find(x => x.id === id);
     if (!s) throw new Error(`no step ${id}`);
     return s;
   }
-  // a goal is sent, and its tables built, the first time it is needed
-  goal(step, i) {
+  // a goal is sent, and its tables built, the first time it is needed. usual: only with the turns the step is usually done with
+  goal(step, i, usual = false) {
     const id = `${step.id}-${i}`;
     if (!this.goals.has(id)) {
+      // the tables of earlier steps go when there are too many
+      const need = step.goals[i].tables.reduce((n, t) => n + tableBytes(t), 0);
+      if (this.bytes + need > TABLE_LIMIT) { this.send('RESET'); this.goals.clear(); this.bytes = 0; }
+      this.bytes += need;
       this.send(`GOAL ${id} ${step.goals[i].spec}`);
       for (const t of step.goals[i].tables) this.send(`HTABLE ${id} ${t}`);
-      this.goals.set(id, true);
+      this.goals.set(id, false);
     }
+    if (this.goals.get(id) !== usual) { this.send(`MAY ${id} ${usual ? step.usual.replace(/ /g, ',') : 'all'}`); this.goals.set(id, usual); }
     return id;
   }
   // the cube as the solver holds it, the pieces named as seen after a further turn (y: the slot at the
   // left stands in for the one at the right)
   start(scramble, hold, turn = '') {
-    const back = turn && (turn.endsWith('2') ? turn : turn.endsWith("'") ? turn[0] : `${turn}'`);
+    const back = inverseTurns(turn);
     return `#${this.send(`CANONAT ${`${scramble} ${hold} ${turn}`.trim()} | `)[0].split(' ')[3]} ${back}`.trim();
   }
+  // which of the 24 ways to hold the cube some turns lead to
+  frame(turns) { return this.send(`CANONAT  | ${turns}`)[0].split(' ')[1]; }
+  rotation(turns) {
+    if (!this.names) this.names = new Map(['', 'x', 'x2', "x'", 'z', "z'"].flatMap(a => ['', 'y', 'y2', "y'"].map(b => `${a} ${b}`.trim())).map(r => [this.frame(r), r]));
+    return this.names.get(this.frame(turns));
+  }
+  viewsOf(views, turns) { return [...new Set(views.flatMap(v => turns.map(t => this.rotation(`${v} ${t}`.trim()))))]; }
   /**
-   * The best solutions of a step on a scramble: [{ hold, moves, cost, seconds, goal }], best first.
+   * The best solutions of a step on a scramble: [{ hold, moves, cost, seconds, goal }], best first. First with the turns the
+   * step is usually done with, then with every move (up to nodeCap positions a part): `capped` says that it stopped there.
    * holds: how the cube may be picked up (default: all the step has). margin: moves above the shortest.
+   * views: a later step: the ways to look at the cube in which the step before is where the goal has it: [turns, slice], slice:
+   * what the blocks are turned by against the centres ('' or an x).
    * onUpdate(list) after each part that improves it; isCancelled() is asked between the parts.
    */
-  async solve({ step: stepId, hand = '2h', scramble, holds, topN = 10, margin = 1, nodeCap = 3e7 }, { onUpdate, isCancelled, pause } = {}) {
-    const step = this.step(stepId), use = holds || step.holds, unit = this.data.hands[hand].unit;
+  async solve({ step: stepId, hand = '2h', scramble, holds, views, topN = 10, margin = 1, nodeCap = 3e7, usual = true }, { onUpdate, isCancelled, pause } = {}) {
+    const step = this.step(stepId), use = holds || step.holds, unit = this.data.hands[hand].unit, seen = new Set();
     let list = [], shortest = Infinity, capped = false, nodes = 0;
     const parts = [];
-    for (let g = 0; g < step.goals.length; g++) for (let h = 0; h < use.length; h += 4) parts.push([g, use.slice(h, h + 4)]);
-    for (const [g, hs] of parts) {
+    // starts: [how the cube is held, the further turn after which its pieces have the goal's names]
+    const join = (...a) => a.filter(Boolean).join(' ');
+    const add = (first, startsOf) => step.goals.forEach(({ turns }, g) => { const l = startsOf(turns), n = first && views ? 8 : 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([first, g, l.slice(i, i + n)]); });
+    // (the usual turns: with the cube turned to where they are done)
+    if (usual && step.usual) add(true, turns => (views ? views.flatMap(([v, x]) => turns.map(t => [this.rotation(join(v, x)), join(inverseTurns(x), t)])) : use.flatMap(h => turns.map(t => [h, t]))));
+    add(false, turns => (views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : use.flatMap(h => turns.map(t => [h, t]))));
+    for (const [first, g, starts] of parts) {
       if (pause) await pause();
       if (isCancelled && isCancelled()) return null;
       this.setHand(hand);
-      const { turns } = step.goals[g];
-      const id = this.goal(step, g), max = Math.min(30, shortest + margin);
-      const out = this.send(`SOLVE ${id} ${topN} ${margin} 22 ${max} ${nodeCap} | ${hs.flatMap(h => turns.map(t => this.start(scramble, h, t))).join(' | ')}`);
+      const id = this.goal(step, g, first), max = Math.min(30, shortest + margin);
+      const out = this.send(`SOLVE ${id} ${topN} ${margin} 22 ${max} ${nodeCap} | ${starts.map(([h, t]) => this.start(scramble, h, t)).join(' | ')}`);
       let better = false;
       for (const l of out) {
         const m = l.match(/^SOL (\S+) (\d+) ?(.*) ; (\S+)$/);
         if (m) {
-          shortest = Math.min(shortest, +m[4]);
-          list.push({ hold: hs[Math.floor(+m[2] / turns.length)], moves: m[3].trim(), cost: +m[1], seconds: +m[1] * unit, length: +m[4], goal: g });
+          let hold = starts[+m[2]][0], moves = m[3].trim(), cost = +m[1], length = +m[4];
+          // after the first step the cube is turned in the solve: that takes its time
+          if (views && hold) { length += hold.split(' ').length; moves = `${hold} ${moves}`; hold = ''; cost = this.cost(moves); }
+          const key = `${hold}|${moves}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          shortest = Math.min(shortest, length);
+          list.push({ hold, moves, cost, seconds: cost * unit, length, goal: g });
           better = true;
-        } else if (l.startsWith('END')) { nodes += +l.split(' ')[2]; capped = capped || l.includes('capped'); }
+        } else if (l.startsWith('END')) { nodes += +l.split(' ')[2]; capped = capped || (!first && l.includes('capped')); }
       }
       if (!better) continue;
       list = list.filter(x => x.length <= shortest + margin).sort((a, b) => a.cost - b.cost || (a.moves < b.moves ? -1 : 1)).slice(0, topN);
@@ -82,12 +119,13 @@ class StepSearch {
     }
     return { list, capped, nodes };
   }
+  cost(moves) { return +this.send(`RSCORE ${moves}`)[0].split(' ')[1]; }
   /** a solution the user gives: { solved, cost, seconds } (hold: the turns before the first move) */
   grade({ step: stepId, hand = '2h', scramble, hold = '', moves }) {
     const step = this.step(stepId);
     this.setHand(hand);
     const solved = step.goals.some(({ turns }, g) => this.send(`SOLVE ${this.goal(step, g)} 1 0 0 0.001 10 | ${turns.map(t => `${this.start(scramble, hold, t)} ${moves}`).join(' | ')}`).some(l => l.startsWith('SOL')));
-    const cost = +this.send(`RSCORE ${moves}`)[0].split(' ')[1];
+    const cost = this.cost(moves);
     return { solved, cost, seconds: cost * this.data.hands[hand].unit };
   }
 }

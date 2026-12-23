@@ -1,4 +1,4 @@
-/** Every solve written on the Solve page, newest first: { t, scramble, text, hand }. Kept per profile in this browser. */
+/** Every solve written on the Solve page, newest first: { t, scramble, text, hand, method (if it was chosen for this solve) }. Kept per profile in this browser. */
 'use strict';
 
 const SolveHistory = (() => {
@@ -9,10 +9,10 @@ const SolveHistory = (() => {
     return {
       list: read,
       // one entry per scramble: writing on changes it, without moving it
-      save(scramble, text, hand, t = Date.now()) {
-        const l = read(), at = l.findIndex(x => x.scramble === scramble), clean = text.trim();
+      save(scramble, text, hand, t = Date.now(), method = '') {
+        const l = read(), at = l.findIndex(x => x.scramble === scramble), clean = text.trim(), as = method ? { method } : {};
         if (!scramble || (at < 0 && !clean)) return;
-        if (at >= 0) { if (l[at].text === clean) return; if (clean) l[at] = { ...l[at], text: clean, hand }; else l.splice(at, 1); } else l.unshift({ t, scramble, text: clean, hand });
+        if (at >= 0) { if (l[at].text === clean) return; if (clean) l[at] = { ...l[at], text: clean, hand, ...as }; else l.splice(at, 1); } else l.unshift({ t, scramble, text: clean, hand, ...as });
         write(l);
       },
       remove(scramble) { write(read().filter(x => x.scramble !== scramble)); },
