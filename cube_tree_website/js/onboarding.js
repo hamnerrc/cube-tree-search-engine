@@ -43,7 +43,7 @@
         method: { '2h': 'CFOP', oh: 'CFOP', ...(a.method || {}) },
         inspection: inspectionOption(a.inspection).id,
         goals: (a.goals || []).slice(),
-        lastLayer: (lastLayerOption(a.lastLayer) || LAST_LAYER_OPTIONS[1]).id,
+        llKnown: lastLayerKnown(a) || ['full'],
         lastSlot: Array.isArray(a.lastSlot) ? a.lastSlot.slice() : [],
         colours: (a.colours && a.colours.length ? a.colours : ['white']).slice(),
       },
@@ -191,7 +191,7 @@
       body.append(...heading('method'), el('div', { class: 'speed-row' }, h !== 'oh' ? pick('2h') : null, h !== '2h' ? pick('oh') : null));
     },
     lastlayer(body) {
-      body.append(...heading('lastlayer'), choiceList('lastlayer', LAST_LAYER_OPTIONS, draft.answers.lastLayer, false, (id) => { draft.answers.lastLayer = id; }));
+      body.append(...heading('lastlayer'), choiceList('lastlayer', LAST_LAYER_OPTIONS, draft.answers.llKnown, true, (id, on) => { draft.answers.llKnown = draft.answers.llKnown.filter(x => x !== id).concat(on ? id : []); }));
     },
     lastslot(body) {
       const toggle = (id, on) => {
@@ -292,11 +292,10 @@
   }
 
   function finish() {
-    const ll = lastLayerOption(draft.answers.lastLayer);
     const fields = {
       name: draft.name.trim() || 'cuber',
       searcher: draft.searcher,
-      answers: { ...draft.answers, speed: draft.answers.speed || (draft.answers.hands === 'oh' && draft.answers.speedOh ? Math.round(draft.answers.speedOh * 5.8) / 10 : null), speedOh: draft.answers.speedOh || null, knownSets: ll ? ll.knownSets.slice() : [] },
+      answers: { ...draft.answers, speed: draft.answers.speed || (draft.answers.hands === 'oh' && draft.answers.speedOh ? Math.round(draft.answers.speedOh * 5.8) / 10 : null), speedOh: draft.answers.speedOh || null, knownSets: draft.answers.llKnown.includes('full') ? ['oll', 'pll'] : [] },
       onboarded: true,
     };
     const profile = draft.editingId

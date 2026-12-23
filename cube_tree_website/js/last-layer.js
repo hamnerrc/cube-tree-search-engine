@@ -4,7 +4,7 @@
  * on the facelet cube (never taken from a claim): a line that moves the cube on
  * to a later stage is a step, named after the case it solved ("oll 27", "pll
  * t", "zbll t 12"). The ghost and the suggestions offer the algs of the case
- * on the cube (AlgData, for the hand in use), in the solver's last-layer method; at the last
+ * on the cube (AlgData, for the hand in use), from the sets the solver knows; at the last
  * pair, the last-slot sets (ZBLS, OLS) whose case matches.
  */
 'use strict';
@@ -41,13 +41,28 @@ const LastLayer = (() => {
     oriented: ['pll'],
     epll: ['pll'],
   };
-  function setsFor(stage, method = 'oll') {
-    const all = SETS_AT[stage] || [];
-    if (stage !== 'eo' && stage !== 'f2l') return all;
-    if (method === '1lll') return ['1lll', 'oll'];
-    if (method === 'coll') return ['coll', 'oll'];
-    if (method === 'zbll' && stage === 'eo') return ['zbll', 'oll'];
-    return ['oll'];
+  // the sets with a case here that the solver knows (OLL and PLL: always)
+  const setsFor = (stage, known = []) => (SETS_AT[stage] || []).filter(s => s === 'oll' || s === 'pll' || known.includes(s));
+
+  // Seconds the rest of the last layer takes on average after an alg of a set: its cases by how often they come up
+  // (an index has one entry for every angle of a case), each with its best alg, and the U turn before it.
+  const RESTS = new Map(), PLL_ANGLES = 288, EPLL_ANGLES = 48;
+  function restAfter(setId, data) {
+    const pll = (setId === 'oll' || setId === 'coll') && data.pll;
+    if (!pll) return 0;
+    const key = `${setId}|${hand}`, have = RESTS.get(key);
+    if (have && have.pll === pll) return have.s;
+    const angles = pll.data.cases.map(() => 0);
+    for (const h of pll.index.values()) angles[h.i]++;
+    let s = 0;
+    pll.data.cases.forEach((c, i) => {
+      if (setId === 'coll' && !(c.state && stageOf(c.state) === 'epll')) return;
+      const a = orderedAlgs('pll', c)[0];
+      s += angles[i] * ((c.rec || 0) + (a.cs || 0) / 100 + 0.75 * entry(['U']));
+    });
+    s /= setId === 'coll' ? EPLL_ANGLES : PLL_ANGLES;
+    RESTS.set(key, { pll, s });
+    return s;
   }
 
   function casesOf(facelets, data) {
@@ -66,8 +81,8 @@ const LastLayer = (() => {
 
   const caseLabel = (setId, data, kase) => AlgSets.caseTitle(data[setId] ? data[setId].data.name : setId, kase.name);
 
-  const PREFS = { method: 'oll', main: {}, known: {}, own: {}, lastSlot: { zbls: true, ols: false, vls: false, hls: false, wv: true, sv: true } };
-  function setPrefs(p) { Object.assign(PREFS, p || {}); }
+  const PREFS = { sets: [], main: {}, known: {}, own: {}, lastSlot: { zbls: true, ols: false, vls: false, hls: false, wv: true, sv: true } };
+  function setPrefs(p) { Object.assign(PREFS, p || {}); RESTS.clear(); }
   const caseId = (setId, kase) => kase.id || `${setId}/${String(kase.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
   const stmOf = alg => String(alg).split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
   // the solver's own algs of a case
@@ -93,7 +108,8 @@ const LastLayer = (() => {
     return (kase.tags || []).some(t => on[t]);
   }
 
-  function suggestions(facelets, data, method = 'oll') {
+  // the algs for the cube, set by set: first the set that is quickest to the end of the solve
+  function suggestions(facelets, data, known = []) {
     const stage = stageOf(facelets);
     if (!stage) return [];
     const { c, turn } = settle(facelets), first = turn ? [turn] : [];
@@ -103,7 +119,7 @@ const LastLayer = (() => {
       return k > 0 ? [{ setId: 'auf', label: 'auf', toks: [...first, AlgSets.AUF[k]], score: 0, src: 'auf' }] : [];
     }
     if (stage === 'done') return [];
-    const order = setsFor(stage, method);
+    const order = setsFor(stage, known), groups = [];
     const found = casesOf(facelets, data);
     const out = [];
     for (const setId of order) {
@@ -119,8 +135,10 @@ const LastLayer = (() => {
       }
       const own = rows.filter(r => r.main);
       if (own.length > 1) own.map(r => [(r.score || 0) / 100 + entry(r.toks), r]).sort((x, y) => x[0] - y[0]).forEach((x, i) => { rows[i] = x[1]; });
-      out.push(...rows);
+      if (rows.length) groups.push({ rows, s: rows[0].seconds + restAfter(setId, data) });
     }
+    groups.sort((a, b) => a.s - b.s);
+    for (const g of groups) out.push(...g.rows);
     return out;
   }
 
@@ -160,8 +178,8 @@ const LastLayer = (() => {
       return named('1lll');
     }
     if (to === 'oriented') return named('oll');
-    // an OLL that happens to solve the corners keeps its OLL name unless COLL is the method
-    if (to === 'epll') return PREFS.method !== 'coll' && found.some(x => x.setId === 'oll') ? named('oll') : named('coll');
+    // an OLL that happens to solve the corners keeps its OLL name unless the solver uses COLL
+    if (to === 'epll') return !PREFS.sets.includes('coll') && found.some(x => x.setId === 'oll') ? named('oll') : named('coll');
     if (to === 'eo') return 'eo';
     return 'last layer';
   }
@@ -212,7 +230,7 @@ const LastLayer = (() => {
     return best.score * AlgSets.llScore(body, null, setId) / AlgSets.llScore(best.alg, null, setId);
   }
 
-  function critique(start, steps, data, method = 'oll') {
+  function critique(start, steps, data) {
     const items = [];
     let cube = start;
     let at = 0;
@@ -329,7 +347,7 @@ const LastLayer = (() => {
 
   return {
     loadOlsMore, adopt, setHand, costOf, CRITIQUE_MARGIN, FROM,
-    stageOf, setsFor, casesOf, suggestions, readSteps, stepLabel, caseLabel, critique, bodyOf, lastSlotAlgs, load, LOADED, STAGE_RANK,
+    stageOf, setsFor, restAfter, casesOf, suggestions, readSteps, stepLabel, caseLabel, critique, bodyOf, lastSlotAlgs, load, LOADED, STAGE_RANK,
     PREFS, setPrefs, caseId, orderedAlgs, lastSlotAllowed, stmOf,
   };
 })();

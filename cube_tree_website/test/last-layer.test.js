@@ -105,7 +105,7 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
   });
   let seed = 7;
   const rand = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
-  test('every suggestion solves what it says, from the cube as it stands (random cases, AUFs, methods)', () => {
+  test('every suggestion solves what it says, from the cube as it stands (random cases, AUFs, known sets)', () => {
     for (let n = 0; n < 120; n++) {
       // a random last layer: a random case's state with random AUFs around it
       const setId = ['oll', 'pll', 'coll', 'zbll', '1lll'][rand(5)];
@@ -114,10 +114,12 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
       const pre = A.AUF[rand(4)], post = A.AUF[rand(4)];
       const cube = applyAlgorithm(after(post), `${applyAlgorithmText(kase.state)} ${pre}`);
       const stage = L.stageOf(cube);
-      for (const method of ['oll', 'coll', 'zbll', '1lll']) {
-        const sug = L.suggestions(cube, data, method);
-        assert.ok(sug.length > 0, `${setId} ${kase.name}: no suggestion (${stage}, ${method})`);
-        assert.strictEqual(sug[0].setId, L.setsFor(stage, method)[0]);
+      for (const known of [[], ['coll'], ['zbll'], ['1lll'], ['coll', 'zbll', '1lll']]) {
+        const sug = L.suggestions(cube, data, known);
+        assert.ok(sug.length > 0, `${setId} ${kase.name}: no suggestion (${stage}, ${known})`);
+        const sets = [...new Set(sug.map(s => s.setId))], total = k => { const s = sug.find(x => x.setId === k); return s.seconds + L.restAfter(k, data); };
+        assert.ok(sets.every(k => L.setsFor(stage, known).includes(k)));
+        for (let i = 1; i < sets.length; i++) assert.ok(total(sets[i - 1]) <= total(sets[i]), 'the quickest to the end first');
         for (const s of sug.slice(0, 4)) {
           const end = L.stageOf(applyAlgorithm(cube, s.toks.join(' ')));
           // an OLL may solve the corners too (epll); a COLL must
@@ -128,6 +130,12 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
     }
   });
 }
+
+test('what comes after an alg: every PLL, or an edge PLL after a COLL', () => {
+  const pll = L.restAfter('oll', SETS), epll = L.restAfter('coll', SETS), best = SETS.pll.data.cases.map(c => c.algs[0].cs / 100);
+  assert.ok(pll > Math.min(...best) && pll < Math.max(...best), `${pll}`); assert.ok(epll > 0.4 && epll < pll, `${epll} ${pll}`); assert.strictEqual(L.restAfter('zbll', SETS), 0);
+  console.log(`  after an OLL ${pll.toFixed(2)} s, after a COLL ${epll.toFixed(2)} s`);
+});
 
 {
   const data = { zbls: SETS.zbls, ols: SETS.ols };
@@ -181,7 +189,7 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
     const id = L.caseId('oll', kase);
     const last = kase.algs[kase.algs.length - 1].alg;
     L.setPrefs({ main: { [id]: last } });
-    const sug = L.suggestions(sune, data, 'oll');
+    const sug = L.suggestions(sune, data);
     assert.strictEqual(L.bodyOf(sug[0].toks), last);
     assert.ok(sug[0].main);
     L.setPrefs({ main: {} });
@@ -192,7 +200,7 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
     L.setPrefs({ main: { [id]: two } });
     const firsts = new Set();
     for (const u of ['', 'U', 'U2', "U'"]) {
-      const sug = L.suggestions(applyAlgorithm(sune, u || 'U U\''), data, 'oll');
+      const sug = L.suggestions(applyAlgorithm(sune, u || 'U U\''), data);
       assert.deepStrictEqual(sug.slice(0, 2).map(s => s.alg.alg).sort(), two.slice().sort()); assert.ok(sug[0].main && sug[1].main && !sug[2].main);
       firsts.add(sug[0].alg.alg);
     }
@@ -211,7 +219,7 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
       const i = cases.findIndex(c => T.fit(S.roles, c[1], found)), id = names[i][0], f = T.fit(S.roles, cases[i][1], found), alg = found.join(' ');
       L.setPrefs({ main: { [id]: alg }, own: { [id]: [{ alg, pre: f.pre, post: f.post, cs: { '2h': 150 }, cost: { '2h': 150 } }] } });
       for (const a of ['', 'U', 'U2', "U'"]) for (const b of ['', 'U', 'U2', "U'"]) {
-        const cube = after([a, A.invertAlg(alg), b].filter(Boolean).join(' ')), s = L.suggestions(cube, { [set]: SETS[set] }, 'oll')[0];
+        const cube = after([a, A.invertAlg(alg), b].filter(Boolean).join(' ')), s = L.suggestions(cube, { [set]: SETS[set] })[0];
         assert.ok(s.main && s.caseId === id, `${set} ${a} ${b}`);
         const end = L.stageOf(applyAlgorithm(cube, s.toks.join(' ')));
         assert.ok(set === 'pll' ? end === want : ['oriented', 'epll', 'auf', 'done'].includes(end), `${set} ${a}/${b}: ${s.toks.join(' ')} -> ${end}`);

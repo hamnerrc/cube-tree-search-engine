@@ -410,7 +410,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       } else {
         await ensureLastLayerData();
         if (!go() || !llRead) break;
-        const next = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llMethod)[0];
+        const next = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llSets)[0];
         if (!next) break;
         commitLastLayer({ toks: next.toks, label: next.label });
       }
@@ -466,7 +466,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   const view = {
     lookaheadDepth: 1, multislot: false, simplePseudo: false, planning: true,
-    llMethod: 'oll', // oll | coll | zbll | 1lll
+    llSets: null, // of coll, zbll, 1lll
     lsSets: null, // last-slot sets; with any on, the last two pairs are solved one at a time
   };
   const LS_SET_IDS = ['zbls', 'wv', 'sv', 'vls', 'hls', 'ols'];
@@ -498,14 +498,16 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     view.simplePseudo = !!view.simplePseudo;
     view.multislot = !!view.multislot;
     view.planning = view.planning !== false;
-    view.llMethod = ['oll', 'coll', 'zbll', '1lll'].includes(view.llMethod) ? view.llMethod : 'oll';
+    // (saved before the sets could be combined: one method)
+    view.llSets = LL_SETS.filter(k => (Array.isArray(view.llSets) ? view.llSets.includes(k) : view.llMethod === k));
+    delete view.llMethod;
     // the last-slot sets: saved, else the setup answer, else WV and SV (plus ZBLS with ZBLL)
     const a = answers();
     if (!view.lsSets || typeof view.lsSets !== 'object') {
       const fromAnswers = Array.isArray(a.lastSlot) ? a.lastSlot : null;
       const old = view.lastSlot;
       view.lsSets = Object.fromEntries(LS_SET_IDS.map(k => [k, fromAnswers ? fromAnswers.includes(k)
-        : old === false ? false : (k === 'wv' || k === 'sv' || (k === 'zbls' && view.llMethod === 'zbll'))]));
+        : old === false ? false : (k === 'wv' || k === 'sv' || (k === 'zbls' && view.llSets.includes('zbll')))]));
     }
     for (const k of LS_SET_IDS) view.lsSets[k] = !!view.lsSets[k];
     delete view.lastSlot;
@@ -517,7 +519,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const p = profile();
     const algs = p && cubeProfiles ? cubeProfiles.algs(p.id) : { main: {}, known: {}, own: {} };
     LastLayer.setPrefs({
-      method: view.llMethod,
+      sets: view.llSets,
       main: algs.main, known: algs.known, own: algs.own, knownSets: answers().knownSets || [],
       lastSlot: { ...(view.lsSets || {}) },
     });
@@ -537,7 +539,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     set('multislot', 'checked', view.multislot);
     set('simple-pseudo', 'checked', view.simplePseudo);
     set('pair-planning', 'checked', view.planning);
-    set('ll-method', 'value', view.llMethod);
+    for (const k of LL_SETS) set(`ll-${k}`, 'checked', view.llSets.includes(k));
     for (const k of LS_SET_IDS) set(`ls-${k}`, 'checked', !!(view.lsSets && view.lsSets[k]));
   }
 
@@ -552,9 +554,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     document.querySelectorAll('#colors-group input, [data-group="advanced"] input').forEach(x => x.addEventListener('change', () => { clearTimeout(applyTimer); applyTimer = setTimeout(applyCriteria, 500); }));
     on('pair-planning', 'change', (e) => { view.planning = e.target.checked; research(); });
     const relist = () => { saveViewPrefs(); syncViewControls(); syncLastLayerPrefs(); lastSlotMemo.clear(); renderSuggestions(); renderSearcher(); };
-    on('ll-method', 'change', (e) => {
-      view.llMethod = e.target.value;
-      if (view.llMethod === '1lll' && llAvailable() && !LastLayer.LOADED['1lll']) LastLayer.load('1lll').then(() => { renderSuggestions(); renderSearcher(); }).catch(() => null);
+    for (const k of LL_SETS) on(`ll-${k}`, 'change', (e) => {
+      view.llSets = LL_SETS.filter(x => (x === k ? e.target.checked : view.llSets.includes(x)));
+      if (k === '1lll' && e.target.checked && llAvailable() && !LastLayer.LOADED['1lll']) LastLayer.load('1lll').then(() => { renderSuggestions(); renderSearcher(); }).catch(() => null);
       relist();
     });
     for (const k of LS_SET_IDS) {
@@ -888,7 +890,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   let llLoading = null;
   function ensureLastLayerData() {
     if (llLoading || !llAvailable()) return llLoading;
-    llLoading = Promise.all(AlgSets.SETS.filter(s => s.id !== '1lll' || view.llMethod === '1lll').map(s => LastLayer.load(s.id).catch(() => null)))
+    llLoading = Promise.all(AlgSets.SETS.filter(s => s.id !== '1lll' || view.llSets.includes('1lll')).map(s => LastLayer.load(s.id).catch(() => null)))
       .then(() => (view.lsSets && view.lsSets.ols ? LastLayer.loadOlsMore() : null))
       .then(() => {
         lastSlotMemo.clear();
@@ -1112,7 +1114,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         const f = llRead.finished;
         suggestions.push({ kind: 'comment', text: `${f.auf.length ? `${f.auf.join(' ')} ` : ''}// ${f.label}`, final: f.stage === 'done' });
       } else {
-        const pool = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llMethod);
+        const pool = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llSets);
         for (const m of tokenPrefixMatches(pool, tokens, partial)) {
           if (suggestions.length >= 5) break;
           if (suggestions.some(x => x.toks && x.toks.join(' ') === m.toks.join(' '))) continue;
@@ -1167,7 +1169,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       return ols.map(r => ({ r }));
     }
     const zbls = ofSet('zbls');
-    if (zbls.length && view.llMethod === 'zbll' && !pickStages.some(st => st && st !== 'f2l')) {
+    if (zbls.length && view.llSets.includes('zbll') && !pickStages.some(st => st && st !== 'f2l')) {
       return zbls.map(r => ({ r }));
     }
     return [];
@@ -1638,7 +1640,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function renderLastLayerPicks(session, say, picksEl, title, actions) {
     if (!Object.keys(LastLayer.LOADED).length) { say.textContent = caption('suggest.thinking'); ensureLastLayerData(); return; }
     if (llRead.finished) { say.textContent = caption('suggest.ll.stepDone', { label: caseName(llRead.finished.label) }); return; }
-    const pool = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llMethod);
+    const pool = LastLayer.suggestions(llRead.cube, LastLayer.LOADED, view.llSets);
     const { tokens, partial } = typedTail();
     const fits = tokenPrefixMatches(pool, tokens, partial);
     if (!pool.length) { say.textContent = caption('suggest.ll.unknown'); return; }

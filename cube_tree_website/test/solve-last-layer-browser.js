@@ -56,6 +56,11 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     const two = await check([...F2L, `${oll[0]} // OLL`], ['done', 'auf'], '2H PLL, two of their own'); assert.strictEqual(two.length, 2); for (const a of [listed[2], listed[4]]) assert.ok(two.some(t => t.includes(a)), a); await shot('solve-two-own');
     await ev("document.querySelector('[data-hand=oh]').click()"); await sleep(1200);
     await check(F2L, ['oriented', 'epll', 'auf', 'done'], 'OH OLL'); await check([...F2L, `${oll[0]} // OLL`], ['done', 'auf'], 'OH PLL'); await shot('solve-oh');
+    // more sets known: the first one offered is the quickest to the end of the solve, and still solves
+    await ev("document.querySelector('[data-hand=\"2h\"]').click()"); await ev("['coll','zbll','1lll'].forEach(k=>document.getElementById('ll-'+k).click())"); await until("!!LastLayer.LOADED['1lll']", 60000); await sleep(800);
+    await check(F2L, ['done', 'auf', 'epll', 'oriented'], 'with 1LLL'); const totals = await ev("(()=>{const c=LastLayer.LOADED,s=LastLayer.suggestions(applyAlgorithm(applyAlgorithm(SOLVED_FACELETS," + JSON.stringify(SCRAMBLE) + ")," + JSON.stringify(F2L.map(l => l.replace(/\/\/.*/, '')).join(' ')) + "),c,['coll','zbll','1lll']),o=[];for(const x of s)if(!o.some(y=>y[0]===x.setId))o.push([x.setId,x.seconds+LastLayer.restAfter(x.setId,c)]);return o})()");
+    console.log(' ', totals.map(([k, t]) => `${k} ${t.toFixed(2)} s`).join(', ')); assert.ok(totals.length >= 3 && totals.every((x, i) => !i || totals[i - 1][1] <= x[1])); await shot('solve-sets');
+    await ev("(document.getElementById('settings-btn').click(),document.querySelector('[data-tab=ll]').click(),1)"); await sleep(200); await shot('options-ll');
     assert.deepStrictEqual(errors, []);
     console.log('the solving page offers algs that solve the case, 2H and OH'); code = 0;
   } catch (e) { console.error('FAIL', e.message, errors.length ? `\npage errors: ${[...new Set(errors)].join('\n')}` : ''); if (shotNow) await shotNow('fail'); }

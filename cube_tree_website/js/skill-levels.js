@@ -38,13 +38,14 @@ const ADVANCED_GOAL = { xcross: 'xcross', xxcross: 'xxcross', full_pseudo: 'pseu
 
 const CROSS_COLOURS = ['white', 'yellow', 'green', 'blue', 'red', 'orange'];
 
+// what a solver knows for the last layer
 const LAST_LAYER_OPTIONS = [
-  { id: 'twolook', caption: 'lastlayer.twolook', method: 'oll', knownSets: [] },
-  { id: 'full', caption: 'lastlayer.full', method: 'oll', knownSets: ['oll', 'pll'] },
-  { id: 'coll', caption: 'lastlayer.coll', method: 'coll', knownSets: ['oll', 'pll'] },
-  { id: 'zbll', caption: 'lastlayer.zbll', method: 'zbll', knownSets: ['oll', 'pll'] },
-  { id: '1lll', caption: 'lastlayer.1lll', method: '1lll', knownSets: ['oll', 'pll'] },
+  { id: 'full', caption: 'lastlayer.full' },
+  { id: 'coll', caption: 'lastlayer.coll' },
+  { id: 'zbll', caption: 'lastlayer.zbll' },
+  { id: '1lll', caption: 'lastlayer.1lll' },
 ];
+const LL_SETS = ['coll', 'zbll', '1lll'];
 const LAST_SLOT_OPTIONS = [
   { id: 'wv', caption: 'lastslot.wv' },
   { id: 'sv', caption: 'lastslot.sv' },
@@ -53,7 +54,13 @@ const LAST_SLOT_OPTIONS = [
   { id: 'ols', caption: 'lastslot.ols' },
   { id: 'zbls', caption: 'lastslot.zbls' },
 ];
-const lastLayerOption = id => LAST_LAYER_OPTIONS.find(o => o.id === id) || null;
+// (profiles from before the sets could be combined have one method: twolook, full, coll, zbll or 1lll)
+function lastLayerKnown(answers) {
+  const a = answers || {};
+  if (Array.isArray(a.llKnown)) return LAST_LAYER_OPTIONS.map(o => o.id).filter(x => a.llKnown.includes(x));
+  if (!a.lastLayer) return null;
+  return a.lastLayer === 'twolook' ? [] : ['full', ...LL_SETS.filter(x => x === a.lastLayer)];
+}
 
 function levelFor(seconds) {
   const t = Number(seconds);
@@ -105,8 +112,8 @@ function settingsFromAnswers(answers, fromAverage = true) {
     for (const x of g.settings.advanced || []) advanced.add(x);
     Object.assign(view, g.settings.view || {});
   }
-  const ll = lastLayerOption(a.lastLayer);
-  if (ll) view.llMethod = ll.method;
+  const ll = lastLayerKnown(a);
+  if (ll) view.llSets = LL_SETS.filter(x => ll.includes(x));
   if (Array.isArray(a.lastSlot)) view.lsSets = Object.fromEntries(LAST_SLOT_OPTIONS.map(o => [o.id, a.lastSlot.includes(o.id)]));
   const colors = (a.colours || []).filter(c => CROSS_COLOURS.includes(c));
   const order = ['xcross', 'xxcross', 'xxxcross', 'full_pseudo'];
@@ -119,7 +126,7 @@ function settingsFromAnswers(answers, fromAverage = true) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    SKILL_LEVELS, AVERAGE_RANGES, LEARNING_GOALS, INSPECTION_OPTIONS, CROSS_COLOURS, LAST_LAYER_OPTIONS, LAST_SLOT_OPTIONS, lastLayerOption,
+    SKILL_LEVELS, AVERAGE_RANGES, LEARNING_GOALS, INSPECTION_OPTIONS, CROSS_COLOURS, LAST_LAYER_OPTIONS, LAST_SLOT_OPTIONS, LL_SETS, lastLayerKnown,
     inspectionOption, levelFor, goalsFor, goalAllowed, averageDefaults, sameDefaults, settingsFromAnswers,
   };
 }
