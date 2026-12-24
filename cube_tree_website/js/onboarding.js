@@ -232,7 +232,7 @@
       body.append(...heading('lastslot'), choiceList('lastslot', LAST_SLOT_OPTIONS, draft.answers.lastSlot, true, toggle));
     },
     colours(body) {
-      const row = el('div', { class: 'colour-row', role: 'group', 'aria-label': 'cross colours' });
+      const row = el('div', { class: 'colour-row', role: 'group', 'aria-label': 'cross colors' });
       const HEX = { white: '#f4f4f4', yellow: '#ffd500', green: '#13c447', blue: '#1e5bff', red: '#e8231c', orange: '#ff8a00' };
       for (const c of CROSS_COLOURS) {
         const on = draft.answers.colours.includes(c);
@@ -278,7 +278,7 @@
     body.innerHTML = '';
     body.append(
       el('p', { class: 'intro', text: caption('welcome.text') }),
-      el('ul', { class: 'welcome-list' }, row('index.html?start', 'Solve', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Train', 'train')),
+      el('ul', { class: 'welcome-list' }, row('index.html?start', 'Reconstruct', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Trainer', 'train')),
       el('p', { class: 'sub', text: caption('welcome.times') }),
       el('div', { class: 'speed-row welcome-go' }, el('button', { type: 'button', class: 'btn primary', id: 'welcome-start', onclick: () => startDraft(null) }, caption('welcome.start')), el('a', { class: 'btn', href: 'algs.html', text: caption('welcome.look') })),
     );

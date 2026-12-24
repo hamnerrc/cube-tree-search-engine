@@ -1,4 +1,4 @@
-// Scrambles never hold up the page, in headless Chrome: New at once on a first and on a later visit, many in a row all different, Generate in Edit list.
+// Scrambles never hold up the page, in headless Chrome: New at once on a first and on a later visit, many in a row all different, Generate in Paste scrambles.
 // Needs Chrome:  node test/scrambles-browser.js [screenshot dir]
 const assert = require('assert');
 require('./browser-page')(async ({ ev, until, go, sleep }) => {

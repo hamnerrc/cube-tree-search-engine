@@ -108,7 +108,7 @@ class MethodGuide {
     if (flows.some(f => !f)) throw new Error(`no steps for ${[method, ...also].join(', ')}`);
     const steps = new Map([...data.steps, ...data.later].map(s => [s.id, s]));
     Object.assign(this, { method, algs, search, holds, hand, prefs, never, extras, known, prove, warm, onUpdate, ranks: data.hands, flow: (data.flow || {})[(hand || '2h').slice(0, 2)] || {} });
-    const node = n => ({ ...n, ...MethodGuide.goals(steps.get(n.step)), ...(steps.get(n.step).free ? { free: true } : {}), ...(MethodGuide.named(n.step) || {}) }), same = new Set();
+    const node = n => ({ ...n, ...MethodGuide.goals(steps.get(n.step)), ...(steps.get(n.step).free ? { free: true } : {}), ...(steps.get(n.step).first ? { first: steps.get(n.step).first } : {}), ...(MethodGuide.named(n.step) || {}) }), same = new Set();
     const from = after ? flow.steps.findIndex(n => n.step === after) + 1 : 0;
     this.paths = [];
     for (const f of flows) for (const p of f.paths || [[]]) {
@@ -252,7 +252,7 @@ class MethodGuide {
   }
   algRows(node, path, k, f) {
     const c = this.caseOf(node, null, f);
-    if (!c) return [];
+    if (!c) return this.onlyTurn(node, path, k, f);
     const key = `algs|${node.step}|${f}`;
     if (this.found.has(key)) return this.found.get(key);
     const last = k + 1 === path.length - 1, mains = [].concat((this.prefs.main || {})[c.id] || []), rows = [], label = MethodGuide.caseLabel(this.algs, c);
@@ -270,6 +270,11 @@ class MethodGuide {
     rows.sort((a, b) => b.main - a.main || a.score - b.score);
     this.remember(key, rows);
     return rows;
+  }
+  // no case of the set: all that is missing may be a turn of the top (EOLR: the edges are right among themselves)
+  onlyTurn(node, path, k, f) {
+    const all = this.algViews(path, k, f).flatMap(v => MethodGuide.PRES(node).filter(Boolean).map(u => `${v} ${u}`.trim())).filter(a => this.reached(node, applyAlgorithm(f, a))).map(a => a.split(' '));
+    return all.sort((a, b) => a.length - b.length).slice(0, 1).map(toks => ({ setId: 'auf', label: 'auf', toks, score: 0, seconds: 0 }));
   }
   // where a search starts after another step: its goal is met in these views of the cube
   static after(views) { return { holds: [''], views: [...new Map(views.map(([r, m]) => [r, [r, StepGoals.whole(m)]])).values()] }; }
@@ -375,6 +380,13 @@ class MethodGuide {
     const l = under ? StepGoals.ROTATIONS.map(at).filter(c => c[3] === under) : all;
     return /cross/.test(node.step) && !/^eo/.test(node.step) ? l.filter((c, i) => l.findIndex(x => x[3] === c[3]) === i) : [...new Set(l)];
   }
+  // the same turns with those of parallel layers that follow each other in every order (one that ends with a turn of the top, where the given one does not, is left out: that turn is free)
+  static orders(toks) {
+    const axis = t => ({ U: 0, D: 0, E: 0, R: 1, L: 1, M: 1, F: 2, B: 2, S: 2 }[/[MES]/.test(t[0]) ? t[0] : t[0].toUpperCase()] ?? -1), all = l => (l.length < 2 ? [l] : l.flatMap((x, i) => all([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [x, ...r])));
+    let out = [[]];
+    for (let i = 0, j; i < toks.length; i = j) { for (j = i + 1; j < toks.length && axis(toks[i]) >= 0 && axis(toks[j]) === axis(toks[i]);) j++; const runs = all(toks.slice(i, j)); out = out.flatMap(o => runs.map(r => [...o, ...r])); }
+    const top = t => t[0] === 'U'; return [toks, ...out.filter(o => o.join() !== toks.join() && (top(toks[toks.length - 1]) || !top(o[o.length - 1])))];
+  }
   /**
    * The step's first moves are typed and no suggestion begins with them: the best ways to finish it from there, each the whole step and
    * ranked as one: { rows, busy }. search: false: only what is known already.
@@ -394,17 +406,18 @@ class MethodGuide {
       // the pieces keep the names they had before the typed moves, by the colours of the centres; the blocks stay in the hands but for typed turns of the cube
       const before = this.views(path, k, f), nameOf = c => StepGoals.ROTATIONS.find(v => centres(at, v) === c), back = AlgTools.inverse(typed.filter(t => /^[xyz]/.test(t))).join(' ');
       const views = before ? before.map((v) => { const name = nameOf(centres(f, v[0])); return [name, StepGoals.rotation(`${AlgTools.inverse(name.split(' ').filter(Boolean)).join(' ')} ${back} ${StepGoals.held(v)}`)]; }) : this.beginnings(f, node, typed.slice(0, n).join(' ')).map(c => [nameOf(c), '']);
-      const entry = { rows: [], done: false }, costs = new Map(), last = typed[typed.length - 1][0].toLowerCase();
+      const entry = { rows: [], done: false }, costs = new Map(), last = typed[typed.length - 1][0];
       const rowOf = (x) => {
         const rest = `${x.hold} ${x.moves}`.split(' ').filter(Boolean);
-        if (!rest.length || (rest[0][0].toLowerCase() === last && !/[xyz]/.test(last))) return null;
-        const toks = [...typed, ...rest], own = toks.slice(before ? 0 : n).join(' '), a = rest.join(' ');
-        if (!costs.has(a)) costs.set(a, { ...StepSearch.rate(hand.length > 2 ? AlgTools.mirrorAlg(own) : own, two, this.ranks[two].rank), flow: this.flowCost(node, next, applyAlgorithm(at, a)) });
-        const c = costs.get(a);
+        if (!rest.length || (rest[0][0] === last && !/[xyz]/.test(last))) return null;
+        const a = rest.join(' '), whole = r => [...typed, ...r].slice(before ? 0 : n).join(' '), rate = r => StepSearch.rate(hand.length > 2 ? AlgTools.mirrorAlg(whole(r)) : whole(r), two, this.ranks[two].rank, StepSearch.firstCost(node.first, this.ranks[two]));
+        // (turns of parallel layers are in the order that suits the rest by itself; behind the typed moves another may)
+        if (!costs.has(a)) { const by = MethodGuide.orders(rest).filter(r => r[0][0] !== last || /[xyz]/.test(last)).map(r => ({ rest: r, ...rate(r) })); costs.set(a, { ...by.reduce((x, y) => (y.score < x.score - 1e-9 ? y : x)), flow: this.flowCost(node, next, applyAlgorithm(at, a)) }); }
+        const c = costs.get(a), toks = [...typed, ...c.rest], own = whole(c.rest);
         return Number.isFinite(c.seconds) ? { step: node.step, label: node.name, hold: '', moves: own, toks, seconds: c.seconds, flow: c.flow, score: c.score + c.flow, searched: true } : null;
       };
       this.remember(key, entry); busy = true;
-      this.ask(at, key, entry, { step: node.step, scramble: `${moves} ${text}`, topN: 200, ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : {}), ...MethodGuide.after(views) },
+      this.ask(at, key, entry, { step: node.step, scramble: `${moves} ${text}`, topN: 200, ...(n < typed.length ? { begun: true } : {}), ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : {}), ...MethodGuide.after(views) },
         l => l.map(rowOf).filter(Boolean).sort((a, b) => a.score - b.score).slice(0, 20), true);
     });
     return { rows: all.sort((a, b) => a.score - b.score), busy };

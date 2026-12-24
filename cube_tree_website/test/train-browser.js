@@ -7,7 +7,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await go('train.html#step/cross'); await until("/^[URFDLB]/.test(document.getElementById('train-problem').textContent)");   // (no profile)
   await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white','yellow'],method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);return 1})()");
   await go('train.html?1#step/cross'); await until("/^[URFDLB]/.test(document.getElementById('train-problem').textContent)");
-  assert.strictEqual(await text('#train-title'), 'Cross'); assert.match(await text('#train-menu'), /My algs\s+All my algs[\s\S]*OLL[\s\S]*My steps\s+Cross[\s\S]*1st pair[\s\S]*4th pair/i);
+  assert.strictEqual(await text('#train-title'), 'Cross'); assert.match(await text('#train-menu'), /Algs\s+All algs[\s\S]*OLL[\s\S]*Steps\s+Cross[\s\S]*1st pair[\s\S]*4th pair/i);
   assert.ok(+(await text('#train-clock')) <= 15); await shot('train-problem');
   await click('#train-show'); await until("document.querySelectorAll('.train-row').length === 10 && /Best solutions/.test(document.getElementById('train-answer').innerText)", 60000);
   const first = await text('#train-problem'), best = await ev('TrainPage.state.now.list.map(x=>({hold:x.hold,moves:x.moves,seconds:x.seconds,score:x.score}))');
@@ -15,12 +15,12 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await click('.train-play'); await sleep(300); await shot('train-best');
   console.log(`first step: ${first} | ${best[0].hold} | ${best[0].moves}`);
   // the day's problem, answered with its third best, typed without the hold
-  await click('#train-day'); await until("/Problem of the day/.test(document.getElementById('train-kind').textContent)"); const day = await text('#train-problem');
+  await click('#train-day'); await until("/Daily challenge/.test(document.getElementById('train-kind').textContent)"); const day = await text('#train-problem');
   assert.strictEqual(day, await ev("Train.daily('cross')")); await until('TrainPage.state.now.done', 60000);
   await key(' '); await key(' ');   // (planned, turned)
   await ev("(()=>{document.getElementById('train-own').value=TrainPage.state.now.list[2].moves;document.getElementById('train-form').requestSubmit();return 1})()");
   await until("document.querySelector('.train-row.own') && document.getElementById('train-history').hidden === false", 60000); assert.match(await text('#train-answer'), /^Yours is/); console.log(`${(await text('#train-answer')).split('\n')[0]}; ${await text('#train-history-title')}`); await shot('train-own');
-  await key(' '); await until("!/Problem of the day/.test(document.getElementById('train-kind').textContent) && !TrainPage.state.now.shown"); assert.notStrictEqual(await text('#train-problem'), day);
+  await key(' '); await until("!/Daily challenge/.test(document.getElementById('train-kind').textContent) && !TrainPage.state.now.shown"); assert.notStrictEqual(await text('#train-problem'), day);
   // a wrong one
   await until('TrainPage.state.now.done', 60000); await click('#train-show');
   await ev("(()=>{document.getElementById('train-own').value='R U';document.getElementById('train-form').requestSubmit();return 1})()"); await until("/finish the Cross/.test(document.getElementById('train-note').textContent)", 60000);
@@ -37,7 +37,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
     await until("document.querySelector('.train-row.own')", 60000); assert.match(await text('#train-answer'), /^Yours is/);
     console.log(`${name}: ${await text('#train-kind')} | ${(await ev('TrainPage.state.now.list[0]')).moves} | first answer after ${shownAfter} ms, all after ${Date.now() - t} ms`);
   }
-  await shot('train-later'); await click('#train-day'); await until("/Problem of the day/.test(document.getElementById('train-kind').textContent)"); { const a = await text('#train-problem'); await click('#train-day'); await sleep(300); assert.strictEqual(await text('#train-problem'), a); }
+  await shot('train-later'); await click('#train-day'); await until("/Daily challenge/.test(document.getElementById('train-kind').textContent)"); { const a = await text('#train-problem'); await click('#train-day'); await sleep(300); assert.strictEqual(await text('#train-problem'), a); }
   // one-handed: Roux's first block
   await ev("location.hash='step/fb'"); await click('[data-hand=oh]'); await until("document.getElementById('train-title').textContent === 'First block'"); await until('TrainPage.state.now && TrainPage.state.now.done', 90000);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(300); await click('#train-show'); await sleep(300); await shot('train-phone');

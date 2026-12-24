@@ -116,6 +116,11 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json')
       assert.strictEqual(goals.some(g => StepGoals.met(g, turn ? applyAlgorithm(f, turn) : f, true).length > 0), good, `EO seen after ${turn}`); yes += good;
     }
     assert.ok(yes > 50, `${yes}`); }
+  // the edges of EOLR right among themselves, the top a turn off: no case of the set, and still something to do
+  { const g = new MethodGuide('Roux-EOLR', { data, algs: AlgData, hand: '2h', search: () => new Promise(() => {}), holds: () => [''] }); await g.load();
+    for (const [m, u] of [["R2 F2 L2 D2 L2 F2 R2 U'", "U'"], ["D2 R2 B2 L2 U2 R2 F2 R2 D' x2", 'U']]) assert.deepStrictEqual(g.suggestions(applyAlgorithm(SOLVED_FACELETS, m), m).rows.map(r => r.toks.join(' ')), [u], m); }
   assert.ok(others <= 10, `${others} of ${tried} by another base`);
+  // parallel turns in every order, and never a free turn of the top put last
+  for (const [a, want] of [["r R D2", ["r R D2", "R r D2"]], ["F D' R L' D", ["F D' R L' D", "F D' L' R D"]], ['U D', ['U D']], ['D U', ['D U', 'U D']], ['R U M E', ['R U M E']], ['y U y D', ['y U y D']]]) assert.deepStrictEqual(MethodGuide.orders(a.split(' ')).map(x => x.join(' ')), want);
   console.log(`method-guide: ${seen.size} alg steps, ${tried} cases (${others} by another base), ${rows} algs; slowest ${slowest} ms (${where})`);
 })().catch((e) => { console.error(e); process.exit(1); });

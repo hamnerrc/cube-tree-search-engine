@@ -8,7 +8,7 @@
 const Pace = (() => {
   // average of the model's fastest solver, in seconds
   const FASTEST = { '2h': 4.53, oh: 7.9 };
-  const CHOICES = [['own', 'My average'], ['fastest', 'The fastest solver'], ...[5, 6, 8, 10, 12, 15, 20, 30].map(s => [String(s), `${s} s average`])];
+  const CHOICES = [['own', 'Your average'], ['fastest', 'The fastest solver'], ...[5, 6, 8, 10, 12, 15, 20, 30].map(s => [String(s), `${s} s average`])];
   // Real time against the model's, next to pros with CFOP in the same year (research/tools/hands.js): Roux 1.19, ZZ 1.21; one-handed 1.10. Algs of sets with
   // hundreds of cases (research/tools/turn-rate.js, ZBLL): 1.10. Methods without a pro to measure (Mehta, Nautilus) count as Roux does.
   const SLOWER = { '2h': { other: 1.2, big: 1.1 }, oh: { other: 1.1, big: 1 } };

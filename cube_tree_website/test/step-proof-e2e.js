@@ -55,7 +55,7 @@ function shortOnes(turns, holds, want) {
       const top = Math.min(best, ...p.list.map(x => x.score)), slots = Object.keys(SLOT).filter(s => !done.includes(s)), mine = [...Object.values(E), ...done.flatMap(s => SLOT[s])];
       let short = Infinity, alg = '';
       for (const want of first ? [mine] : slots.map(s => [...mine, ...SLOT[s]])) for (const [h, a] of shortOnes(turns, first ? args.holds : [''], want)) {
-        listed++; const s = StepSearch.rate(a, hand, data.hands[hand].rank).score; if (s < short) { short = s; alg = `${h} | ${a}`; }
+        listed++; const s = StepSearch.rate(a, hand, data.hands[hand].rank, StepSearch.firstCost(prover.step(id).first, data.hands[hand])).score; if (s < short) { short = s; alg = `${h} | ${a}`; }
       }
       n++; if (p.sure !== null) { proven++; assert.ok(short >= p.sure - 1e-9, `${id} after ${turns}: ${alg} scores ${short / unit}, "proven" ${p.sure / unit}`); }
       if (p.sure !== null) assert.ok(p.list.some(x => x.score <= best + 1e-9), `${id}: the proof did not come across a solution that scores ${best / unit}`);

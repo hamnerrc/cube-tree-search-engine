@@ -23,5 +23,12 @@ function engine(answers) {
   const best = score('R U'), wide = score("R U R' U'") + 1e-6, limits = new Set(), e = engine((g, l, k) => { limits.add(`${g} ${l > best + 1e-3 ? 'wide' : 'best'}`); return k === 0 && l > best + 1e-3 ? { sols: ["R U R' U'"] } : {}; });
   r = await e.prove({ ...args, best, wide, quick: true });
   assert.strictEqual(r.sure, null, 'a look proves nothing'); assert.deepStrictEqual(r.list.map(x => x.moves), ["R U R' U'"], 'worse by itself, listed'); assert.deepStrictEqual([...limits], ['GUIDE 2 2 wide', 'GUIDE 1.4 2 best']); assert.strictEqual(e.log.length, 8);
+  // a first step's habits: slice moves and the turn it starts with cost more, in a step that says so; quicker by its time alone is no better
+  const first = { slice: 0.25, start: { r: 0, U: 0.1, F: 0.1, R: 0.15 } }, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`), more = m => StepSearch.rate(m, '2h', 'time', first).score - score(m);
+  for (const [m, x] of [["M U' R", 0.35], ["M' E2 S", 0.85], ["r U' R", 0], ["l' U' R", 0], ["R U M'", 0.4], ['L2 D', 0.15], ["D' r", 0.1], ['B U', 0.1], ['x y L U', 0.15], ['f U', 0.1], ['', 0], ['x y', 0]]) near(more(m), x);
+  assert.deepStrictEqual(['slices', 'start', undefined].map(k => StepSearch.firstCost(k, { first })), [first, { ...first, slice: 0 }, null], 'slices cost only where the centres matter'); assert.strictEqual(StepSearch.habit("M' r", StepSearch.firstCost('slices', { first }, true)), 0.25, 'begun already'); assert.strictEqual(StepSearch.firstCost('slices', {}), null);
+  near(StepSearch.rate('M', '2h', 'time', first).seconds, StepSearch.rate('M', '2h', 'time').seconds);
+  const e2 = engine((g, l, k) => (k ? {} : { sols: ["M U'"] })), best2 = score("M U'") + 0.2; e2.step = () => ({ id: 's', holds: [''], first: 'slices', goals: [{ turns: [''] }] }); e2.data.hands['2h'].first = first; e2.setHabit = () => {};
+  r = await e2.prove({ ...args, best: best2 }); assert.deepStrictEqual(r.list, []); near(r.sure, best2);
   console.log('step-prove passes');
 })().catch((e) => { console.error(e); process.exit(1); });

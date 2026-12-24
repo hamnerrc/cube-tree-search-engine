@@ -19,7 +19,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await go('index.html');
   await ev(`(()=>{const p=cubeProfiles.create({name:'test',onboarded:true,answers:{speed:9.22,colours:['white']}});cubeProfiles.signIn(p.id);
     localStorage.setItem(scopedKey(STORAGE_KEY),JSON.stringify(normalizeCriteria({colors:['white'],advanced:[],scrambles:[${JSON.stringify(SCRAMBLE)}],version:CRITERIA_VERSION})));return 1})()`);
-  await go('solver.html');
+  await go('solver.html'); await until("document.getElementById('scramble-display').textContent.trim().split(' ').length > 9");   // (it may take two lines: they are there before anything is measured)
   const picks = () => ev("[...document.querySelectorAll('#picks .pick')].map(b=>b.querySelector('.alg').firstChild.textContent.trim())"), text = () => ev("document.getElementById('solution-input').value");
   const pick = (a, ms = 5000) => until(`[...document.querySelectorAll('#picks .pick')].some(b=>b.querySelector('.alg').firstChild.textContent.trim()===${JSON.stringify(a)})`, ms)
     .then(() => ev(`[...document.querySelectorAll('#picks .pick')].find(b=>b.querySelector('.alg').firstChild.textContent.trim()===${JSON.stringify(a)}).click()`)).then(() => sleep(150));
@@ -47,7 +47,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   console.log('picks for the last pair:', await picks());
   await pick(`x' ${PAIRS[3]}`);
   await until("/oll/i.test(document.getElementById('suggest-title').textContent + document.getElementById('picks').textContent)", 6000); await shot('cfop-oll');
-  await ev("document.getElementById('solve-btn').click()"); await until("document.getElementById('solve-btn').textContent === 'Write the solve'", 30000); await sleep(300);
+  await ev("document.getElementById('solve-btn').click()"); await until("document.getElementById('solve-btn').textContent === 'Best solution'", 30000); await sleep(300);
   const all = await text(); console.log(all); await shot('cfop-solved');
   for (const w of [/\/\/ cross/, /\/\/ 1st pair/, /\/\/ 2nd pair/, /\/\/ 4th pair/, /\/\/ oll/i, /\/\/ pll/i]) assert.match(all, w);
   assert.strictEqual(await ev("document.querySelectorAll('#editor-gutter .step-no').length"), 7); // (the typed pair is named beside its line)

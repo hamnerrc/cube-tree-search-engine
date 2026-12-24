@@ -646,7 +646,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function stopWriting() {
     writing = null;
     const b = $('solve-btn');
-    if (b) b.textContent = 'Write the solve';
+    if (b) b.textContent = 'Best solution';
   }
   async function writeSolve() {
     const mine = writing = { index: activeIndex };

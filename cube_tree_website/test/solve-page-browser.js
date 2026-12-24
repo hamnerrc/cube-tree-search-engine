@@ -44,7 +44,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await ev("document.getElementById('ghost-text').click()");
   // the whole solve
   await ev("document.getElementById('solve-btn').click()"); assert.strictEqual(await ev("document.getElementById('solve-btn').textContent"), 'Stop');
-  const ms = await until("document.getElementById('solve-btn').textContent === 'Write the solve'", 150000);
+  const ms = await until("document.getElementById('solve-btn').textContent === 'Best solution'", 150000);
   const solution = await ev("document.getElementById('solution-input').value"); console.log(`the rest of the solve took ${ms} ms\n${solution}`); await shot('solved');
   const moves = solution.split('\n').map(l => l.split('//')[0].trim()).filter(Boolean).join(' ');
   const end = C.applyAlgorithm(C.SOLVED_FACELETS, `${SCRAMBLE} ${moves}`);

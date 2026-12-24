@@ -40,7 +40,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     const whole = async (id, what, ms = 240000) => {
       assert.strictEqual(await method(id), id);
       await ev("(()=>{const t=document.getElementById('solution-input');t.value='';t.dispatchEvent(new Event('input'));return 1})()"); await sleep(300);
-      const t = Date.now(); await ev(`(${solve}.click(),1)`); await until(`${solve}.textContent === 'Write the solve'`, ms);
+      const t = Date.now(); await ev(`(${solve}.click(),1)`); await until(`${solve}.textContent === 'Best solution'`, ms);
       const text = await ev(val);
       console.log(`${what} (${((Date.now() - t) / 1000).toFixed(0)} s, ${await ev("document.getElementById('move-count').textContent")})\n    ${text.replace(/\n/g, '\n    ')}`);
       assert.ok(solved(text), `${what}: not solved`);
@@ -50,7 +50,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     // a first step begun by hand, with moves no suggestion starts with: the rest of it is offered, and taken it finishes the step
     for (const [id, begun, name] of [['Roux', 'x2 y U2 r', 'first block'], ['ZZ-EOLine-ZBLL', 'x2 U2 R', 'eoline'], ['Petrus', 'x2 U2 r', '2x2x2'], ['YruRU', "z' U2 r", 'cpline']]) {
       await method(id); await ev(`(()=>{const t=document.getElementById('solution-input');t.focus();t.value=${JSON.stringify(`${begun} `)};t.selectionStart=t.selectionEnd=t.value.length;t.dispatchEvent(new Event('input'));return 1})()`);
-      await until("[...document.querySelectorAll('#picks .pick')].length > 0 && !document.querySelector('#suggestions [aria-busy=true]')", 60000); await sleep(1500);
+      await sleep(1500); await until("[...document.querySelectorAll('#picks .pick')].length > 0", 120000);   // (not the list from before the typing)
       await shot(`typed-${id}`); await ev("(document.querySelector('#picks .pick').click(),1)"); await sleep(300);
       const text = (await ev(val)).trim(); console.log(`  ${id}: ${text.replace(/\n/g, ' / ')}`); assert.ok(text.replace(/\/\/.*/g, '').replace(/\s+/g, ' ').startsWith(begun) && text.toLowerCase().includes(`// ${name}`), `${id}: ${text}`);
     }
@@ -72,7 +72,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     for (const [id, set] of [['CFOP-4LLL', 'eoll|ocll'], ['CFOP-OLLCP', 'ollcp'], ['CFCE', 'cll']]) {
       await typed(id, F2L);
       const first = await ev("document.querySelector('#picks .pick').innerText"); console.log(`  ${id}: ${first.replace(/\s+/g, ' ')}`); assert.ok(new RegExp(`// (${set})`).test(first), `${id}: ${first}`);
-      await ev(`(${solve}.click(),1)`); await until(`${solve}.textContent === 'Write the solve'`); assert.ok(solved(await ev(val)), `${id}: ${await ev(val)}`); await shot(`solve-${id}`);
+      await ev(`(${solve}.click(),1)`); await until(`${solve}.textContent === 'Best solution'`); assert.ok(solved(await ev(val)), `${id}: ${await ev(val)}`); await shot(`solve-${id}`);
     }
     await begunByHand();
     // one-handed

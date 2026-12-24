@@ -13,7 +13,7 @@ const wait = async (ask) => { let r = ask(); while (r.busy) { await new Promise(
     for (const [k, node] of path0.entries()) {
       const before = k ? path0[k - 1] : null, key = `${before ? before.step : ''}>${node.step}`; if (node.set || (before && before.set) || seen.has(key)) continue; seen.add(key); if (++i % of !== part) continue;
       const rand = Train.seeded(`typed ${key}`), q = before ? Train.position(before.goals, node.goals, '', rand) : { scramble: Train.scramble ? Train.daily('typed', key) : '', hold: '' }, moves = `${q.scramble} ${q.hold}`.trim(), f = applyAlgorithm(SOLVED_FACELETS, moves), g = make();
-      const rows = (await wait(() => g.suggestions(f, moves))).rows.filter(r => r.searched && r.step === node.step && r.toks.filter(t => !/^[xyz]/.test(t)).length > 3), row = rows.find(r => /[MESa-w]/.test(r.toks.join('').slice(0, 6))) || rows[0];
+      const rows = (await wait(() => g.suggestions(f, moves))).rows.filter(r => r.searched && r.step === node.step && r.toks.filter(t => !/^[xyz]/.test(t)).length > 3 && (before || !/^[xyz]/.test(r.moves))), row = rows.find(r => /[MESa-w]/.test(r.toks.join('').slice(0, 6))) || rows[0];
       if (!row) { console.log(`${id} ${key}: nothing long enough`); continue; }
       const turns = row.toks.findIndex(t => !/^[xyz]/.test(t)), typed = row.toks.slice(0, turns + Math.floor((row.toks.length - turns) / 2)), t0 = Date.now(), T = await wait(() => g.typedRows(f, moves, typed)); n++;
       const mine = T.rows.filter(r => r.step === node.step), stage = g.stageOf(f), wrong = T.rows.filter(r => r.toks.slice(0, typed.length).join(' ') !== typed.join(' ') || !MethodGuide.further(stage, g.stageOf(applyAlgorithm(f, r.toks.join(' ')))));

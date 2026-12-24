@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29968997">
-    <script src="js/profile.js?v=29968997"></script>
+    <link rel="stylesheet" href="styles.css?v=29969106">
+    <script src="js/profile.js?v=29969106"></script>
     <script>
         (function () {
             var p = cubeProfiles && cubeProfiles.active();
@@ -19,9 +19,9 @@
     <header class="header">
         <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
         <nav class="tabs" aria-label="pages">
-            <a class="tab" href="solver.html" aria-current="page">Solve</a>
+            <a class="tab" href="solver.html" aria-current="page">Reconstruct</a>
             <a class="tab" href="algs.html">Algs</a>
-            <a class="tab" href="train.html">Train</a>
+            <a class="tab" href="train.html">Trainer</a>
         </nav>
         <div class="userbar">
             <span class="hand-switch seg" title="Every step is searched and timed for the hand you turn with"></span>
@@ -44,9 +44,9 @@
                     <input type="hidden" id="current-scramble-num" value="1">
                     <button type="button" class="btn tiny" id="scramble-prev" aria-label="previous scramble" title="Previous scramble">&lsaquo;</button>
                     <button type="button" class="btn tiny" id="scramble-next" aria-label="next scramble" title="Next scramble">&rsaquo;</button>
-                    <button type="button" class="btn tiny" id="new-scramble-btn" title="New random scramble">New</button>
-                    <button type="button" class="btn tiny" id="history-btn">History</button>
-                    <button type="button" class="btn tiny" id="scramble-edit-btn" aria-expanded="false" aria-controls="scramble-edit">Edit list</button>
+                    <button type="button" class="btn tiny" id="new-scramble-btn" title="New random scramble">New scramble</button>
+                    <button type="button" class="btn tiny" id="history-btn">Saved solves</button>
+                    <button type="button" class="btn tiny" id="scramble-edit-btn" aria-expanded="false" aria-controls="scramble-edit">Paste scrambles</button>
                 </div>
             </div>
             <div id="scramble-display" class="scramble-text" title="Click to type a scramble">loading…</div>
@@ -67,8 +67,8 @@
                 <canvas id="cube-canvas" aria-label="the cube at the playback position" role="img"></canvas>
                 <span class="stage-step" id="cube-step"></span>
                 <div class="zoom" role="group" aria-label="view">
-                    <select class="select tiny" id="stickers-shown" aria-label="stickers in colour" title="Stickers in colour">
-                        <option value="all">All stickers</option>
+                    <select class="select tiny" id="stickers-shown" aria-label="stickers in color" title="Stickers in color">
+                        <option value="all">See back faces</option>
                         <option value="cross">Cross</option>
                         <option value="f2l">F2L</option>
                         <option value="oll">OLL</option>
@@ -134,14 +134,14 @@
                             <div class="menu-body"><div class="menu-list">
                                 <span class="menu-head">Change the moves</span>
                                 <span class="menu-row"><button type="button" class="chip" data-tool="x" title="Turned by x">Rotate x</button><button type="button" class="chip" data-tool="y" title="Turned by y">y</button><button type="button" class="chip" data-tool="z" title="Turned by z">z</button></span>
-                                <button type="button" class="chip" data-tool="M">Mirror left and right</button>
-                                <button type="button" class="chip" data-tool="S">Mirror front and back</button>
-                                <button type="button" class="chip" data-tool="invert">Invert</button>
+                                <button type="button" class="chip" data-tool="M">L/R mirror</button>
+                                <button type="button" class="chip" data-tool="S">F/B mirror</button>
+                                <button type="button" class="chip" data-tool="invert">Inverse</button>
                                 <button type="button" class="chip" data-tool="bare">Remove comments</button>
                                 <label class="check" title="The cube starts where these moves solve it; the scramble is left out"><input type="checkbox" id="as-alg"> Play as an alg</label>
                             </div></div>
                         </details>
-                        <button type="button" class="btn" id="solve-btn" title="Write the best solve found, step by step">Write the solve</button>
+                        <button type="button" class="btn" id="solve-btn" title="Write the best solve found, step by step">Best solution</button>
                     </div>
                 </div>
             </section>
@@ -149,7 +149,7 @@
     </main>
 
     <dialog class="popup history-dialog" id="history" aria-labelledby="history-title">
-        <div class="popup-head"><h2 id="history-title">History</h2>
+        <div class="popup-head"><h2 id="history-title">Saved solves</h2>
             <span class="history-share" id="history-share"><label class="check"><input type="checkbox" id="history-all"> All</label><button type="button" class="btn" id="history-share-btn"></button></span><button type="button" class="close-x" id="history-close" aria-label="close">&times;</button></div>
         <div class="history-body" id="history-body"></div>
     </dialog>
@@ -174,7 +174,7 @@
                 </label>
                 <label class="field"><span class="name">Detail</span>
                     <select class="select" data-seg id="look-select" aria-label="detail">
-                        <option value="auto">By my average</option>
+                        <option value="auto">By your average</option>
                         <option value="simple">Simple</option>
                         <option value="full">Full</option>
                     </select>
@@ -182,7 +182,7 @@
                 <label class="field"><span class="name">Stickers</span>
                     <select class="select" data-seg id="stickers-select" aria-label="stickers">
                         <option value="usual">Usual</option>
-                        <option value="blind">Colour-blind</option>
+                        <option value="blind">Color-blind</option>
                     </select>
                 </label>
                 <label class="field"><span class="name">Cube</span>
@@ -195,7 +195,7 @@
                 <label class="field"><span class="name">Animation speed <output id="anim-readout"></output></span>
                     <input type="range" class="slider" id="anim-speed" min="0" max="8" step="1" aria-label="animation speed">
                 </label>
-                <label class="field"><span class="name">Times for</span>
+                <label class="field"><span class="name">Speed</span>
                     <select class="select pace-select" aria-label="whose times are shown"></select>
                 </label>
                 <label class="field"><span class="name">Move count</span>
@@ -214,8 +214,8 @@
             </div>
 
             <div class="tab-page" data-page="steps" hidden>
-                <div class="field"><span class="name">Cross colours</span>
-                    <div class="row" id="colors-group" role="group" aria-label="cross colours">
+                <div class="field"><span class="name">Cross colors</span>
+                    <div class="row" id="colors-group" role="group" aria-label="cross colors">
                         <label class="check"><input type="checkbox" value="white"> White</label>
                         <label class="check"><input type="checkbox" value="yellow"> Yellow</label>
                         <label class="check"><input type="checkbox" value="green"> Green</label>
@@ -242,12 +242,12 @@
                         <option value="right">Right hand</option>
                     </select>
                 </label>
-                <div class="field"><span class="name">Moves I never do</span>
-                    <div class="row" id="never-moves" role="group" aria-label="moves I never do"></div>
+                <div class="field"><span class="name">Moves to avoid</span>
+                    <div class="row" id="never-moves" role="group" aria-label="moves to avoid"></div>
                 </div>
                 <label class="field"><span class="name">M moves</span>
                     <select class="select" data-seg id="avoid-m" aria-label="M moves">
-                        <option value="rank">I do them</option>
+                        <option value="rank">Allow</option>
                         <option value="avoid">Avoid</option>
                     </select>
                 </label>
@@ -279,45 +279,45 @@
         </div>
     </dialog>
 
-    <script src="js/captions.js?v=29968997"></script>
-    <script src="js/info.js?v=29968997"></script>
-    <script src="js/segmented.js?v=29968997"></script>
-    <script src="js/skill-levels.js?v=29968997"></script>
-    <script src="js/pro-steps.js?v=29968997"></script>
-    <script src="js/script.js?v=29968997"></script>
-    <script src="js/facelet-cube.js?v=29968997"></script>
-    <script src="js/random-state-scramble.js?v=29968997"></script>
-    <script src="js/scrambles.js?v=29968997"></script>
-    <script src="js/facelet-flags.js?v=29968997"></script>
-    <script src="js/cross-optimization.js?v=29968997"></script>
-    <script src="js/spelling-search.js?v=29968997"></script>
-    <script src="crossSolver/solver-helper.js?v=29968997"></script>
-    <script src="pseudoCrossSolver/solver-helper.js?v=29968997"></script>
-    <script src="js/search-scheduler.js?v=29968997"></script>
-    <script src="js/solver-bridge.js?v=29968997"></script>
-    <script src="js/hand.js?v=29968997"></script>
-    <script src="js/pace.js?v=29968997"></script>
-    <script src="js/time-model.js?v=29968997"></script>
-    <script src="js/solve-time.js?v=29968997"></script>
-    <script src="js/moves.js?v=29968997"></script>
-    <script src="js/alg-tools.js?v=29968997"></script>
-    <script src="js/mirror-search.js?v=29968997"></script>
-    <script src="js/alg-data.js?v=29968997"></script>
-    <script src="js/alg-sets.js?v=29968997"></script>
-    <script src="js/last-layer.js?v=29968997"></script>
-    <script src="js/methods.js?v=29968997"></script>
-    <script src="js/train.js?v=29968997"></script>
-    <script src="js/step-search.js?v=29968997"></script>
-    <script src="js/method-guide.js?v=29968997"></script>
-    <script src="js/solve-review.js?v=29968997"></script>
-    <script src="js/pixel-cube.js?v=29968997"></script>
-    <script src="js/step-names.js?v=29968997"></script>
-    <script src="js/solve-history.js?v=29968997"></script>
-    <script src="js/solve-share.js?v=29968997"></script>
-    <script src="js/solve-editor.js?v=29968997"></script>
-    <script src="js/move-tools.js?v=29968997"></script>
-    <script src="js/suggest.js?v=29968997"></script>
-    <script src="js/solver-ui.js?v=29968997"></script>
+    <script src="js/captions.js?v=29969106"></script>
+    <script src="js/info.js?v=29969106"></script>
+    <script src="js/segmented.js?v=29969106"></script>
+    <script src="js/skill-levels.js?v=29969106"></script>
+    <script src="js/pro-steps.js?v=29969106"></script>
+    <script src="js/script.js?v=29969106"></script>
+    <script src="js/facelet-cube.js?v=29969106"></script>
+    <script src="js/random-state-scramble.js?v=29969106"></script>
+    <script src="js/scrambles.js?v=29969106"></script>
+    <script src="js/facelet-flags.js?v=29969106"></script>
+    <script src="js/cross-optimization.js?v=29969106"></script>
+    <script src="js/spelling-search.js?v=29969106"></script>
+    <script src="crossSolver/solver-helper.js?v=29969106"></script>
+    <script src="pseudoCrossSolver/solver-helper.js?v=29969106"></script>
+    <script src="js/search-scheduler.js?v=29969106"></script>
+    <script src="js/solver-bridge.js?v=29969106"></script>
+    <script src="js/hand.js?v=29969106"></script>
+    <script src="js/pace.js?v=29969106"></script>
+    <script src="js/time-model.js?v=29969106"></script>
+    <script src="js/solve-time.js?v=29969106"></script>
+    <script src="js/moves.js?v=29969106"></script>
+    <script src="js/alg-tools.js?v=29969106"></script>
+    <script src="js/mirror-search.js?v=29969106"></script>
+    <script src="js/alg-data.js?v=29969106"></script>
+    <script src="js/alg-sets.js?v=29969106"></script>
+    <script src="js/last-layer.js?v=29969106"></script>
+    <script src="js/methods.js?v=29969106"></script>
+    <script src="js/train.js?v=29969106"></script>
+    <script src="js/step-search.js?v=29969106"></script>
+    <script src="js/method-guide.js?v=29969106"></script>
+    <script src="js/solve-review.js?v=29969106"></script>
+    <script src="js/pixel-cube.js?v=29969106"></script>
+    <script src="js/step-names.js?v=29969106"></script>
+    <script src="js/solve-history.js?v=29969106"></script>
+    <script src="js/solve-share.js?v=29969106"></script>
+    <script src="js/solve-editor.js?v=29969106"></script>
+    <script src="js/move-tools.js?v=29969106"></script>
+    <script src="js/suggest.js?v=29969106"></script>
+    <script src="js/solver-ui.js?v=29969106"></script>
 </body>
 
 </html>

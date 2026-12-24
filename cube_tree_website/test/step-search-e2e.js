@@ -69,6 +69,14 @@ const SCRAMBLES = ["L2 F2 R F' U' B R' U' D' B' D2 F2 R' D2 R B2 R' L2 U2", "D' 
       n++; if (g.paths[0][at + 1].step !== 'eo' || !r.list.length || wrong.length) { bad++; console.log('FAIL Roux EO', at, r.list.length, wrong.slice(0, 2)); } else console.log(`Roux EO with the slice off: ${r.list.length} ways in ${Date.now() - t0} ms, best ${r.list[0].moves}`);
     }
   }
+  // a long step of ZBRoux that only the second, more trusting of the straight looks gets through
+  if (!only && !(opt.hands && !opt.hands.includes('2h'))) {
+    Object.assign(global, C); global.AlgTools = require(path.join(ROOT, 'js/alg-tools.js')).AlgTools; const { MethodGuide } = require(path.join(ROOT, 'js/method-guide.js')), g = new MethodGuide('ZBRoux', { data, hand: '2h' });
+    const scramble = "B D' L R B F R2 D' L F2 B2 U2 D' L' U L' B' R' D' R2 F2 L U R2 L2 B L' U' B' L2 U D' R2 U R' D2 B' U B2 F' x2 y2 U M2 D' F' R U x' M' U R' U R' U r' U R U' R' U' R", f = turn(C.SOLVED_FACELETS, scramble), p = g.paths[0], k = p.findIndex(x => x.step === 'eostripe') - 1;
+    const t0 = Date.now(), r = await engine.solve({ step: 'eostripe', hand: '2h', scramble, ...MethodGuide.after(g.views(p, k, f)), nodeCap: 2e6 }); n++;
+    if (!r.list.length || !r.list.every(x => g.reached(p[k + 1], turn(f, x.moves)))) { bad++; console.log('FAIL a long eostripe', r.list.slice(0, 2)); }
+    console.log(`a long eostripe: ${r.list.length} found in ${Date.now() - t0} ms`);
+  }
   console.log(`${n} searches, ${bad} wrong; ${(engine.module.HEAPU8.length / 1048576).toFixed(0)} MB`);
   process.exit(n && !bad ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

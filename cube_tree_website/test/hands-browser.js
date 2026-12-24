@@ -13,7 +13,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await until(done, 60000); const right = await picks();
   await open('hands'); await shot('options-hands'); await ev("document.getElementById('left-handed').click()"); await close(); await until(busy, 5000).catch(() => null); await until(done, 60000);
   const left = await picks(); console.log('right-handed', right, '\nleft-handed ', left); assert.notDeepStrictEqual(left, right); await shot('left-handed');
-  await ev("document.getElementById('solve-btn').click()"); const ms = await until("document.getElementById('solve-btn').textContent === 'Write the solve'", 150000);
+  await ev("document.getElementById('solve-btn').click()"); const ms = await until("document.getElementById('solve-btn').textContent === 'Best solution'", 150000);
   const text = await ev("document.getElementById('solution-input').value"), moves = text.split('\n').map(l => l.split('//')[0].trim()).filter(Boolean).join(' '), end = C.applyAlgorithm(C.SOLVED_FACELETS, `${SCRAMBLE} ${moves}`);
   assert.ok([0, 1, 2, 3, 4, 5].every(f => new Set(end.slice(f * 9, f * 9 + 9)).size === 1), 'solved'); console.log(`a left-hander's solve, ${ms} ms\n${text}`);
   assert.ok(count([moves], 'Ll') > count([moves], 'Rr'), 'more left than right turns');

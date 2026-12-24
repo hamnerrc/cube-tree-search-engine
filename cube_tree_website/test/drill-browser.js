@@ -9,7 +9,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   // (a step's engine that never answers: nothing is searched here)
   await send('Page.addScriptToEvaluateOnNewDocument', { source: "{const W=window.Worker;window.Worker=function(u,o){return /step-worker/.test(u)?{postMessage(){},terminate(){},addEventListener(){},removeEventListener(){}}:new W(u,o)}}" });
   await go('train.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white'],method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);return 1})()");
-  await go('train.html?1'); await until("DrillPage.state.cases.length === 78"); assert.strictEqual(await text('#train-title'), 'My algs'); assert.strictEqual(await phase(), 'start'); await shot('drill-start');
+  await go('train.html?1'); await until("DrillPage.state.cases.length === 78"); assert.strictEqual(await text('#train-title'), 'All algs'); assert.strictEqual(await phase(), 'start'); await shot('drill-start');
   const sum = await ev("DrillPage.state.cases.reduce((n,x)=>n+x.chance,0)"); assert.ok(Math.abs(sum - 2) < 1e-9, 'an OLL and a PLL a solve');
 
   for (let i = 0; i < 24; i++) {
