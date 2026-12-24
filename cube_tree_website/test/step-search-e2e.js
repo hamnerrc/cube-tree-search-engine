@@ -35,8 +35,10 @@ const GOAL = {
   223: has('DL', 'DF', 'DB', 'FL', 'BL', 'DFL', 'DBL'), cpline: f => has('DL', 'DFL', 'DBL')(f) && RU.has(cornersOf(f)),
   eopair: f => has('DL', 'DBL')(f) && eo(f), 'fb-mehta': f => ['', 'D', 'D2', "D'"].some(d => base(faces(turn(f, d)))),
 };
-// done, held any way round (the first block: with any turn of the middle slice)
-const done = (id, f) => (id === 'fb' ? ['', 'M', 'M2', "M'"] : ['']).some(m => ROT.some(r => GOAL[id](faces(turn(turn(f, r), m)))));
+// the same cube with its centres another way round
+const centred = (f, r) => { const t = turn(f, r); return [...f].map((x, i) => (i % 9 === 4 ? t[i] : x)).join(''); };
+// done, held any way round (the first block: with any turn of the middle slice; the CP-line: the centres anywhere)
+const done = (id, f) => (id === 'cpline' ? ROT.some(c => ROT.some(r => GOAL[id](faces(turn(centred(f, c), r))))) : (id === 'fb' ? ['', 'M', 'M2', "M'"] : ['']).some(m => ROT.some(r => GOAL[id](faces(turn(turn(f, r), m))))));
 
 const SCRAMBLES = ["L2 F2 R F' U' B R' U' D' B' D2 F2 R' D2 R B2 R' L2 U2", "D' R2 D R2 B2 D F2 D' L2 F2 R2 U' L F R' B' D' R' D' R' F' U'"];
 (async () => {

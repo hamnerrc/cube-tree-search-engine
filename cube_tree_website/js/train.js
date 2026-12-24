@@ -51,16 +51,19 @@ const Train = (() => {
     for (;;) {
       const goal = before[Math.floor(rand() * before.length)], mod = goal.mods[Math.floor(rand() * goal.mods.length)];
       const e = shuffled(EDGES, goal.solve, 2, rand), c = shuffled(CORNERS, goal.solve, 3, rand);
-      if (e.odd !== c.odd) { if (e.free.length > 1) swap(e.at, e.free[0], e.free[1]); else if (c.free.length > 1) swap(c.at, c.free[0], c.free[1]); else continue; }
-      // (a free x: the middle slice may be turned, the blocks stay where they are)
-      const free = mod.split(' '), slice = /^x/.test(free[0]) ? free.shift().replace('x', 'M') : '', f = applyAlgorithm(RandomStateScramble.cubieToFacelets({ cp: c.at, co: c.o, ep: e.at, eo: e.o }), inverse(free.join(' '))), g = applyAlgorithm(f, slice);
-      if (!StepGoals.met(goal, g, true).length || step.some(x => StepGoals.met(x, g, true).length)) continue;
-      return faceOf(f, hold, slice);
+      // (a free x: the middle slice may be turned, the blocks stay where they are; free y and z too: the centres sit any way round, and an odd turn of them takes two pieces more that are swapped)
+      const w = StepGoals.whole(mod), any = /[yz]/.test(w), slice = any ? '' : w.replace('x', 'M'), off = x => (any ? centred(x, w) : applyAlgorithm(x, slice));
+      if ((e.odd !== c.odd) !== (any && w.split(' ').filter(t => !/2/.test(t)).length % 2 === 1)) { if (e.free.length > 1) swap(e.at, e.free[0], e.free[1]); else if (c.free.length > 1) swap(c.at, c.free[0], c.free[1]); else continue; }
+      const f = applyAlgorithm(RandomStateScramble.cubieToFacelets({ cp: c.at, co: c.o, ep: e.at, eo: e.o }), inverse(mod.slice(w.length).trim())), g = off(f);
+      // (done where it was put: with the corners' condition another block may be done by chance while this one is not)
+      if (!StepGoals.met(goal, g, true).length || !StepGoals.met(goal, g).some(v => !StepGoals.held(v)) || step.some(x => StepGoals.met(x, g, true).length)) continue;
+      return faceOf(f, hold, off);
     }
   }
   // a position with white on top and green in front, and the turn of the whole cube after it; hold: how the solver has it
-  function faceOf(f, hold, slice = '') {
-    const colours = applyAlgorithm(SOLVED_FACELETS, hold), face = [...f].map((x) => { let k = 0; while (SOLVED_FACELETS[9 * k + 4] !== x) k++; return colours[9 * k + 4]; }).join(''), held = applyAlgorithm(face, slice);
+  const centred = (f, turn) => { const t = applyAlgorithm(f, turn); return [...f].map((x, i) => (i % 9 === 4 ? t[i] : x)).join(''); };
+  function faceOf(f, hold, off = x => x) {
+    const colours = applyAlgorithm(SOLVED_FACELETS, hold), face = [...f].map((x) => { let k = 0; while (SOLVED_FACELETS[9 * k + 4] !== x) k++; return colours[9 * k + 4]; }).join(''), held = off(face);
     for (const r of StepGoals.ROTATIONS) {
       const g = applyAlgorithm(held, r);
       if ([0, 1, 2, 3, 4, 5].some(k => g[9 * k + 4] !== SOLVED_FACELETS[9 * k + 4])) continue;

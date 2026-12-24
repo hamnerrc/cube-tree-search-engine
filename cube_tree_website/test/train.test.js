@@ -33,6 +33,20 @@ for (const f of D.flows) {
 }
 assert.ok(tried.size > 25, tried.size); console.log(`${made} positions before ${tried.size} later steps, the slowest in ${slowest} ms`);
 { const g = new MethodGuide('CFOP', { data: D }), at = d => Train.position(g.paths[0][1].goals, g.paths[0][2].goals, 'x2', Train.seeded(d)); assert.deepStrictEqual(at('a'), at('a')); assert.notDeepStrictEqual(at('a'), at('b')); }
+// YruRU as its author solves it (devagio.github.io/YruRU, example solves): the centres are off after the line, once the slice after the block; every step is seen as done where it is written
+// (F2L may end with the last layer on the right)
+{ const goals = new MethodGuide('YruRU', { data: D, hand: '2h', atOnce: true }).paths[0];
+  for (const l of [
+    ["L F' L2 R2 B D2 F' R2 B' L2 F2 D2 U' F D B' D2 L' B L R' y'", "U' f' U' F", "r' R u r' R' u", "R U' r U R2 U' r R U' r2", "U R' U R2 U' R U R U' R'"],
+    ["L2 U2 L2 U2 R2 B' L2 U2 R2 U2 B F R' B' D F2 U2 R2 B F R' y' x", "f U2 S'", "u' R r' u' R U' R u2 U' r", "r2 U' R' U' r' U r' U' r2"],
+    ["z2 U' F B2 D' R F' L' F B U' L2 U F2 R2 D' R2 F2 L2 B2 R2 U2 z2 z2 x'", "S2 U' F' U' F", "u U' r2 R u r", "U' r U R' U r R2 U' r2", "R' U' R' U R' U R2 U R U2 R"],
+    ["z2 L' B U2 D' R' U2 F U' B2 D' B2 L2 U L2 U R2 U F2 B' D L z2 z' y'", "r u' f U f", "u2 r' R' U' r' u2", "r' U2 r' U r' U' r U r2", "R U R2 U R' U R' U' R2 U R2 U'"]]) {
+    let f = applyAlgorithm(SOLVED_FACELETS, l[0]);
+    l.slice(1).forEach((a, k) => { assert.ok(!goals[k].goals.some(g => StepGoals.met(g, f, true).length), `${goals[k].step} before ${a}`); f = applyAlgorithm(f, a); const v = goals[k].goals.flatMap(g => StepGoals.met(g, f)); assert.ok(v.length && (k > 2 || v.some(x => !StepGoals.held(x))), `${goals[k].step} after ${a}`); });
+  }
+  const sat = new Set();
+  for (let i = 0; i < 60; i++) { const q = Train.position(goals[0].goals, goals[1].goals, ['', 'x2 y', 'z'][i % 3], Train.seeded(`line${i}`)), f = applyAlgorithm(SOLVED_FACELETS, `${q.scramble} ${q.hold}`), v = goals[0].goals.flatMap(g => StepGoals.met(g, f)); assert.ok(v.some(x => !StepGoals.held(x)), 'the line is where the solver holds it'); sat.add(f[40] === f[43]); }
+  assert.strictEqual(sat.size, 2, 'the left centre is home at times and at times not'); }
 // after a Roux block the middle slice may be turned, but the blocks are where the solver holds them, with the bottom colour asked for; and what the ending costs does not depend on the slice
 { const g = new MethodGuide('Roux', { data: D, hand: '2h', atOnce: true }), p = g.paths[0], slices = new Set();
   for (const k of [1, 2, 3, 4]) for (let i = 0; i < 24; i++) {

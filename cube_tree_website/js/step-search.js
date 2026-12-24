@@ -87,7 +87,9 @@ class StepSearch {
     return this.names.get(this.frame(turns));
   }
   // where the search for a goal starts: [how the cube is held, the further turn after which its pieces have the goal's names]
-  startsOf(turns, holds, views) { return views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : holds.flatMap(h => turns.map(t => [h, t])); }
+  // (free: the centres may end up anywhere, so the cube may be held in any way too: the hold only says which colours the pieces have)
+  startsOf(turns, holds, views, free = false) { return views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : free ? this.anyHold(holds, turns) : holds.flatMap(h => turns.map(t => [h, t])); }
+  anyHold(colours, turns) { this.rotation(''); return [...this.names.values()].flatMap(h => colours.flatMap(c => turns.map(t => [h, this.rotation(`${inverseTurns(h)} ${c} ${t}`.trim())]))); }
   // the ways to hold the cube with the solved blocks at the bottom, wherever the middle slice has the centres: the view, then the slice's turn back
   heldOf(views) { return [...new Set(views.map(([v, slice]) => this.rotation(`${v} ${slice || ''}`.trim())))]; }
   viewsOf(views, turns) { return [...new Set(views.flatMap(v => turns.map(t => this.rotation(`${v} ${t}`.trim()))))]; }
@@ -108,7 +110,7 @@ class StepSearch {
     let list = [], least = Infinity, nodes = 0, best = Infinity, sure = null;
     const exact = !!H.exact, unit = H.unit;
     const parts = [], stages = exact ? [0, 1, 2, 3].filter(x => x <= above) : above > 0 ? [0, above / 2, above] : [0], short = new Set();
-    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? this.heldOf(views).flatMap(h => turns.map(t => [h, t])) : this.startsOf(turns, use, views), n = 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
+    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? this.heldOf(views).flatMap(h => turns.map(t => [h, t])) : this.startsOf(turns, use, views, step.free), n = step.free && !views ? 48 : 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
     // a first look that counts on more than the tables prove: good solutions of a long step within half a second. For a later step it did not get
     // through: only the few moves its method does it with, the cube turned to where the solved blocks belong; else, or if that finds little, three
     // neighbouring faces, the way last pairs are done. Few moves to try, so far deeper
@@ -226,7 +228,7 @@ class StepSearch {
       if (!g) this.send(guide);
       const id = this.ready(step, g);
       this.goal(step, g, never);
-      const starts = this.startsOf(step.goals[g].turns, holds || step.holds, views), from = starts.map(([h, t]) => this.start(scramble, h, t)).join(' | ');
+      const starts = this.startsOf(step.goals[g].turns, holds || step.holds, views, step.free), from = starts.map(([h, t]) => this.start(scramble, h, t)).join(' | ');
       for (let part = 0, parts = 1; part < parts;) {
         if (pause) await pause();
         if (isCancelled && isCancelled()) return null;
@@ -259,7 +261,7 @@ class StepSearch {
   grade({ step: stepId, hand = '2h', scramble, hold = '', moves }) {
     const step = this.step(stepId);
     this.setHand(hand);
-    const solved = step.goals.some(({ turns }, g) => this.send(`SOLVE ${this.goal(step, g)} 1 0 0 0.001 10 | ${turns.map(t => `${this.start(scramble, hold, t)} ${moves}`).join(' | ')}`).some(l => l.startsWith('SOL')));
+    const solved = step.goals.some(({ turns }, g) => this.send(`SOLVE ${this.goal(step, g)} 1 0 0 0.001 10 | ${(step.free ? step.holds.map(c => this.rotation(`${inverseTurns(hold)} ${c}`)) : turns).map(t => `${this.start(scramble, hold, t)} ${moves}`).join(' | ')}`).some(l => l.startsWith('SOL')));
     return { solved, cost: this.cost(moves), ...StepSearch.rate(moves, hand, this.data.hands[hand].rank) };
   }
 }

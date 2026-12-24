@@ -420,7 +420,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   let typedTimer = 0, typedKey = '', typedReady = '';
   function typedNext(next, tokens, partial) {
     const session = sessions.get(activeIndex), g = session && guideOf(session), full = (partial ? tokens.slice(0, -1) : tokens).map(normTok), none = { rows: [], busy: false };
-    if (!g || g.waiting || next.busy || !llRead || llRead.finished || !full.length || full.some(t => !isMoveToken(t)) || (next.rows.length && !next.rows[0].searched) || tokenPrefixMatches(next.rows, full, '').length) return none;
+    if (!g || g.waiting || !llRead || llRead.finished || !full.length || full.some(t => !isMoveToken(t)) || (next.rows.length && !next.rows[0].searched) || tokenPrefixMatches(next.rows, full, '').length) return none;
     const key = `${g.key}|${llRead.cube}|${full.join(' ')}`, moves = [session.scramble, ...solutionTokens(session), ...llRead.steps.flatMap(st => st.toks)].join(' ');
     const found = g.typedRows(llRead.cube, moves, full, { search: typedReady === key });
     if (!found) return none;

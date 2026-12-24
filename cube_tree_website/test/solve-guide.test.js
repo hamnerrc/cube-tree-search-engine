@@ -56,6 +56,14 @@ const read = (g, lines) => g.readSteps(applyAlgorithm(SOLVED_FACELETS, SCRAMBLE)
   const T = t.typedRows(f, SCRAMBLE, typed);
   assert.strictEqual(T.busy, false); assert.deepStrictEqual(T.rows.map(r => r.toks.join(' ')), ["x2 y2 R F' r2 D R U' D"]);
   assert.strictEqual(T.rows[0].seconds, TimeModel.seconds("R F' r2 D R U' D", '2h')); assert.strictEqual(from.scramble, `${SCRAMBLE} ${typed.join(' ')}`);
-  assert.deepStrictEqual(from.views, [['x2', '']]);   // (r2 turned the cube over: the colour is at the top now)
+  assert.strictEqual(from.views.length, 1); assert.strictEqual(applyAlgorithm(SOLVED_FACELETS, from.views[0][0])[31], applyAlgorithm(SOLVED_FACELETS, 'x2')[31]);   // (r2 turned the cube over: the colour is at the top now)
+  // typed moves go before what is still searched for the step, which begins again after them; and a proof cut short is not waited for
+  { const runs = []; let open = null; const w = guide({ search: a => new Promise((r) => { if (open) open(null); open = r; runs.push(a.scramble === SCRAMBLE ? 'step' : 'typed'); }) }), pauseFor = () => new Promise(r => setTimeout(r, 5)), way = { hold: '', moves: "D R U' D", cost: 1, score: 0.1, seconds: 0.1 };
+    assert.strictEqual(w.suggestions(f, SCRAMBLE).busy, true); assert.deepStrictEqual(runs, ['step']); w.typedRows(f, SCRAMBLE, typed); assert.deepStrictEqual(runs, ['step', 'typed']); await pauseFor();
+    assert.strictEqual(w.suggestions(f, SCRAMBLE).busy, true); assert.deepStrictEqual(runs, ['step', 'typed'], 'the step does not push the typed moves aside');
+    { const o = open; open = null; o({ list: [way] }); } await pauseFor(); assert.strictEqual(w.typedRows(f, SCRAMBLE, typed).rows.length, 1); assert.deepStrictEqual(runs, ['step', 'typed', 'step']);
+    { const o = open; open = null; o({ list: [quick] }); } await pauseFor(); const s = w.suggestions(f, SCRAMBLE); assert.deepStrictEqual([s.busy, s.rows.length], [false, 1]); assert.strictEqual(runs.length, 3); }
+  { let told = 0, asked = 0; const p = guide({ prove: (a) => { if (!a) return null; asked++; return Promise.resolve(asked === 1 ? null : { list: [], sure: 9 }); }, onUpdate: () => { told++; }, search: async () => ({ list: [quick], sure: null }) });
+    p.suggestions(f, SCRAMBLE); await new Promise(r => setTimeout(r, 10)); assert.ok(told > 0 && asked === 1); assert.strictEqual(p.suggestions(f, SCRAMBLE).busy, false, 'cut short: shown as it is'); await new Promise(r => setTimeout(r, 10)); assert.ok(asked > 1, 'and taken up again'); }
   console.log('solve-guide passes');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

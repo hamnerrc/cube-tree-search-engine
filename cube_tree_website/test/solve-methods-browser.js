@@ -46,6 +46,16 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
       assert.ok(solved(text), `${what}: not solved`);
       return text;
     };
+    const begunByHand = async () => {
+    // a first step begun by hand, with moves no suggestion starts with: the rest of it is offered, and taken it finishes the step
+    for (const [id, begun, name] of [['Roux', 'x2 y U2 r', 'first block'], ['ZZ-EOLine-ZBLL', 'x2 U2 R', 'eoline'], ['Petrus', 'x2 U2 r', '2x2x2'], ['YruRU', "z' U2 r", 'cpline']]) {
+      await method(id); await ev(`(()=>{const t=document.getElementById('solution-input');t.focus();t.value=${JSON.stringify(`${begun} `)};t.selectionStart=t.selectionEnd=t.value.length;t.dispatchEvent(new Event('input'));return 1})()`);
+      await until("[...document.querySelectorAll('#picks .pick')].length > 0 && !document.querySelector('#suggestions [aria-busy=true]')", 60000); await sleep(1500);
+      await shot(`typed-${id}`); await ev("(document.querySelector('#picks .pick').click(),1)"); await sleep(300);
+      const text = (await ev(val)).trim(); console.log(`  ${id}: ${text.replace(/\n/g, ' / ')}`); assert.ok(text.replace(/\/\/.*/g, '').replace(/\s+/g, ' ').startsWith(begun) && text.toLowerCase().includes(`// ${name}`), `${id}: ${text}`);
+    }
+    };
+    if (process.argv[3] === 'typed') { await begunByHand(); assert.deepStrictEqual(errors, []); code = 0; } else {
     await method('Roux');
     await until("document.querySelectorAll('#picks .pick').length > 0", 60000); await shot('roux-start');
     const roux = await whole('Roux', 'Roux'); await shot('roux-solved');
@@ -64,6 +74,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
       const first = await ev("document.querySelector('#picks .pick').innerText"); console.log(`  ${id}: ${first.replace(/\s+/g, ' ')}`); assert.ok(new RegExp(`// (${set})`).test(first), `${id}: ${first}`);
       await ev(`(${solve}.click(),1)`); await until(`${solve}.textContent === 'Write the solve'`); assert.ok(solved(await ev(val)), `${id}: ${await ev(val)}`); await shot(`solve-${id}`);
     }
+    await begunByHand();
     // one-handed
     await ev("(document.querySelector('[data-hand=oh]').click(),1)"); await sleep(500);
     await whole('ZZ-OCLL', 'ZZ, one-handed'); await shot('zz-oh');
@@ -72,6 +83,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     await method('CFOP'); await sleep(500); assert.ok(/\/\/ cross/.test(await ev(val)) && !(await ev(val)).includes('eocross')); await method('ZZ-OCLL'); await sleep(300); assert.strictEqual(await ev(val), zz);
     assert.deepStrictEqual(errors, []);
     console.log('the solving page writes solves with other methods'); code = 0;
+    }
   } catch (e) { console.error('FAIL', e.message, errors.length ? `\npage errors: ${[...new Set(errors)].join('\n')}` : ''); if (shotNow) await shotNow('fail'); }
   if (ws) ws.close(); chrome.kill(); server.close(); await sleep(800);
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
