@@ -206,28 +206,31 @@ class StepSearch {
   /**
    * Is a solution with this score (`best`, seconds) the best one? Every other way is tried up to it: { list: the solutions as good or better that turned
    * up, sure: as with solve(), null when `limit` milliseconds were not enough or this hand's engine cannot tell }. null: cancelled. quick: no proof, only
-   * a look at what is likely to get there in time: a tenth of the work, and it hardly ever misses the best. onUpdate([solution]) for each better one. The rest as in solve().
+   * a look at what is likely to get there in time: a tenth of the work, and it hardly ever misses the best. wide: with quick, also a faster look at what scores
+   * up to this: worse than the best by itself, but perhaps with a better ending. onUpdate([solution]) for each better one. The rest as in solve().
    */
-  async prove({ step: stepId, hand = '2h', scramble, holds, views, never = '', best, quick = false, limit = quick ? 5000 : PROOF }, { onUpdate, isCancelled, pause } = {}) {
+  async prove({ step: stepId, hand = '2h', scramble, holds, views, never = '', best, wide = 0, quick = false, limit = quick ? 5000 : PROOF }, { onUpdate, isCancelled, pause } = {}) {
     const step = this.step(stepId), unit = this.data.hands[hand].unit, list = [], seen = new Set(), t0 = Date.now();
     this.setHand(hand);
     if (!await this.exact(hand)) return { list, sure: null, nodes: 0 };
-    this.send(quick ? LIKELY : 'GUIDE 0 0');
     let top = best, nodes = 0, left = 0;
-    for (let g = 0; g < step.goals.length; g++) {
+    const looks = quick ? [...(wide > best ? [[LIKELIER, wide, WIDER]] : []), [LIKELY, 0, limit]] : [['GUIDE 0 0', 0, limit]];
+    for (const [guide, upTo, most] of looks) look: for (let g = 0; g < step.goals.length; g++) {
+      if (!g) this.send(guide);
       const id = this.ready(step, g);
       this.goal(step, g, never);
       const starts = this.startsOf(step.goals[g].turns, holds || step.holds, views), from = starts.map(([h, t]) => this.start(scramble, h, t)).join(' | ');
       for (let part = 0, parts = 1; part < parts;) {
         if (pause) await pause();
         if (isCancelled && isCancelled()) return null;
-        if (Date.now() - t0 > limit || (left && !quick)) return { list, sure: null, nodes };
-        for (const l of this.send(`XPART ${id} 22 ${top / unit + 1e-6} ${part} ${SLICE} ${quick ? MOST / 5 : MOST} | ${from}`)) {
+        if (!quick && (left || Date.now() - t0 > most)) return { list, sure: null, nodes };
+        if (Date.now() - t0 > most) break look;
+        for (const l of this.send(`XPART ${id} 22 ${(upTo || top) / unit + 1e-6} ${part} ${SLICE} ${quick ? MOST / 5 : MOST} | ${from}`)) {
           const m = l.match(/^SOL (\S+) (\d+) ?(.*)$/), e = l.split(' ');
           if (e[0] === 'END') { nodes += +e[2]; part = +e[4]; parts = +e[5]; left += +e[6]; }
           if (!m) continue;
           const hold = starts[+m[2]][0], moves = m[3].trim(), key = `${hold}|${moves}`, rated = StepSearch.rate(moves, hand, this.data.hands[hand].rank);
-          if (seen.has(key) || rated.score > top + 1e-9) continue;
+          if (seen.has(key) || rated.score > (upTo || top) + 1e-9) continue;
           seen.add(key);
           list.push({ hold, moves, ...rated, goal: g });
           if (onUpdate && rated.score < top - 1e-9) onUpdate(list.slice(-1));
@@ -258,8 +261,8 @@ class StepSearch {
 // ENOUGH: so many known to be the best: no wider look. WIDE: positions of all the looks beyond the best score together
 const FEW = 3, ENOUGH = 40, WIDE = 2e7, SOON = { up: 1e6, soon: 3e6, own: 2e6, three: 1e6, longer: 2e7 }, TRUST = { soon: 1.5, own: 2, three: 2, longer: 1.5 };
 // PROOF: milliseconds for a proof, SLICE: for a part of it, MOST: after which one is given up; ENDS: how much an ending may cost to be in its tables (cost units)
-// LIKELY: what is left is taken as at least 1.4 times what the tables say, less 2
-const PROOF = 20000, SLICE = 40, MOST = 2500, ENDS = 14, LIKELY = 'GUIDE 1.4 2';
+// LIKELY: what is left is taken as at least 1.4 times what the tables say, less 2; LIKELIER: twice, for the wide look: ten times faster; WIDER: milliseconds for it
+const PROOF = 20000, SLICE = 40, MOST = 2500, ENDS = 14, LIKELY = 'GUIDE 1.4 2', LIKELIER = 'GUIDE 2 2', WIDER = 2000;
 // no step costs this much (cost units): where a search gives up
 StepSearch.MOST = 126;
 

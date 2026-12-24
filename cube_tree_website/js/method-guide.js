@@ -283,6 +283,8 @@ class MethodGuide {
     const flowOf = (x) => { const a = `${x.hold} ${x.moves}`.trim(); if (!costs.has(a)) costs.set(a, flows ? this.flowCost(node, next, applyAlgorithm(f, a)) : 0); return costs.get(a); };
     const rows = (list) => { const best = Math.min(...list.map(x => x.score)); return StepSearch.own(list).map(x => ({ step: node.step, label: node.name, hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, flow: flowOf(x), score: x.score + flowOf(x), searched: true, ...(x.score === best && best <= entry.sure + 1e-9 ? { proven: true } : {}) }))
       .sort((a, b) => a.score - b.score).filter((x, i) => i < 20 || x.proven); };
+    // (the least an ending costs: a solution that ranks first with its ending is no further from the best by itself than that)
+    if (flows) entry.least = Math.min(...Object.values(this.flow[`${node.step}>${next.step}`].hold));
     const args = { step: node.step, scramble: moves, topN: flows ? 200 : 20, ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : {}), ...(first ? { holds: this.holds(this.paths[0][0].step) } : MethodGuide.after(views)) };
     const early = first && this.known && this.known(args);
     entry.finish = (r) => {
@@ -330,7 +332,7 @@ class MethodGuide {
     if (e.cube !== this.shown) { over(); this.check(); return; }
     const join = (more, sure = NaN) => { e.sure = sure; e.list = StepSearch.join(e.list, more); e.rows = e.rowsOf(e.list); };
     this.checking = true;
-    this.prove({ ...e.args, quick: c.quick, best: Math.min(...e.list.map(x => x.score)) }, (more) => { join(more); this.onUpdate(!c.quick); }).then((r) => {
+    this.prove({ ...e.args, quick: c.quick, best: Math.min(...e.list.map(x => x.score)), ...(c.quick && e.least !== undefined ? { wide: Math.min(...e.rows.map(x => x.score)) - e.least } : {}) }, (more) => { join(more); this.onUpdate(!c.quick); }).then((r) => {
       if (!r) { over(); return; }
       join(r.list, r.sure === null ? NaN : r.sure);
       e.done = true;
