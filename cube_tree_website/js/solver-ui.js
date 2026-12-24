@@ -310,7 +310,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     let shown = 0;
     session._guide = new MethodGuide(id, {
-      data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, after: cfop ? 'pair4' : null, search: stepSearch, ...opts,
+      data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, after: cfop ? 'pair4' : null, search: session._search || stepSearch, known: args => firstLooks.get(lookKey(args)) || null, ...opts,
       never: Moves.letters() + (Moves.avoidM() ? 'M' : ''), extras: plain === 'CFOP' && !oh ? lastSlotRowsOf : null,
       holds: step => Train.holdsFor(stepData.data.steps.find(s => s.id === step).holds, getCheckedColors()),
       onUpdate: () => { if (shown || sessions.get(activeIndex) !== session) return; shown = requestAnimationFrame(() => { shown = 0; readAgain(); }); },
@@ -340,12 +340,38 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     // (per set the solver's own algs of the case, else the best)
     return ['ols', 'zbls'].flatMap((id) => { const l = rows.filter(x => x.setId === id).sort((x, y) => x.score - y.score), own = l.filter(x => x.main); return own.length ? own : l.slice(0, 1); });
   }
-  function stepSearch({ scramble, holds, views, ...args }, onUpdate) {
+  // (ahead: for the scramble that comes next, not for the one shown)
+  function stepSearch({ scramble, holds, views, ...args }, onUpdate, ahead = false) {
     const other = Hand.mirrored(), M = a => (other ? AlgTools.mirrorAlg(a) : a), back = l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) }));
     if (!stepClient) stepClient = new StepClient();
+    if (!ahead) { searching++; early.stop(); }
     return stepClient.solve({ ...args, hand: hand(), scramble: M(scramble), holds: holds.map(M), ...(views ? { views: views.map(v => v.map(M)) } : {}) }, l => onUpdate(back(l)))
-      .then(x => x && { ...x, list: back(x.list) });
+      .then(x => x && { ...x, list: back(x.list) })
+      .finally(() => { if (!ahead && !--searching) early.soon(); });
   }
+  // The scramble New will give: once nothing is searched, its first step is, so that New shows it at once. A search for the solver ends it; what it found is kept.
+  let searching = 0;
+  const firstLooks = new Map(), lookKey = ({ scramble, ...args }) => JSON.stringify([Hand.key(), applyAlgorithm(SOLVED_FACELETS, scramble), args]);
+  const early = (() => {
+    let timer = 0, run = null;
+    const stop = () => { clearTimeout(timer); if (run) run.on = false; run = null; };
+    const look = () => {
+      const scramble = Scrambles.peek();
+      if (!scramble || searching || document.hidden) return;
+      const mine = run = { on: true };
+      const guide = guideOf({ _search: async (args) => {
+        const key = lookKey(args), had = firstLooks.get(key), keep = (list, done) => { if (list.length || done) firstLooks.set(key, { list, done }); };
+        if (had && had.done) return had;
+        if (!mine.on) return null;
+        if (firstLooks.size > 40) firstLooks.clear();
+        const r = await stepSearch(args, l => keep(l, false), true);
+        if (r) keep(r.list, true);
+        return r;
+      } });
+      if (guide && guide.whole && !guide.waiting) guide.suggestions(applyAlgorithm(SOLVED_FACELETS, scramble), scramble);
+    };
+    return { stop, soon: () => { clearTimeout(timer); timer = setTimeout(look, 700); } };
+  })();
   // the typed text is read by a guide: LastLayer's, or the method's
   const inGuide = session => session.isComplete || !!(guideOf(session) || {}).whole;
   const isStage = (stage, what) => !!stage && (typeof stage === 'string' ? stage : stage.state) === what;
@@ -390,6 +416,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const session = sessions.get(activeIndex);
     if (!session || !reading) return;
     llRead = readLastLayer(session);
+    if (llRead && llRead.method && llRead.steps.length && lastSlotOn()) ensureLastLayerData();
     renderSuggestions();
     renderSearcher();
     renderPath(session);
@@ -558,7 +585,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         if (!top) break;
         commitSuggestion(top.r);
       } else {
-        await ensureLastLayerData();
+        if (!guideOf(session)) await ensureLastLayerData();
         if (!await until(() => llRead && (isStage(llRead.stage, 'done') || !nextRows().busy)) || isStage(llRead.stage, 'done')) break;
         const next = nextRows().rows[0];
         if (!next) break;
@@ -706,7 +733,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const relist = () => { saveViewPrefs(); syncViewControls(); syncLastLayerPrefs(); lastSlotMemo.clear(); renderSuggestions(); renderSearcher(); };
     for (const k of LL_SETS) on(`ll-${k}`, 'change', (e) => {
       view.llSets = LL_SETS.filter(x => (x === k ? e.target.checked : view.llSets.includes(x)));
-      if (k === '1lll' && e.target.checked && llAvailable() && !LastLayer.LOADED['1lll']) LastLayer.load('1lll').then(() => { renderSuggestions(); renderSearcher(); }).catch(() => null);
+      if (k === '1lll' && e.target.checked && llAvailable() && !LastLayer.LOADED['1lll'] && !guideOf(getOrCreateSession(activeIndex))) LastLayer.load('1lll').then(() => { renderSuggestions(); renderSearcher(); }).catch(() => null);
       relist();
     });
     for (const k of LS_SET_IDS) {
@@ -1021,10 +1048,19 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   const llAvailable = () => typeof LastLayer !== 'undefined' && typeof AlgSets !== 'undefined';
-  let llLoading = null;
+  let llLoading = null, llAsked = '';
+  // the sets this solve is read with: all of them, or with a guide (it has its own lists) the last slot's
+  function setsWanted() {
+    const session = sessions.get(activeIndex);
+    if (session && guideOf(session)) return lastSlotOn() ? ['zbls', 'ols'] : [];
+    return AlgSets.SETS.map(s => s.id).filter(id => id !== '1lll' || view.llSets.includes('1lll'));
+  }
   function ensureLastLayerData() {
-    if (llLoading || !llAvailable()) return llLoading;
-    llLoading = Promise.all(AlgSets.SETS.filter(s => s.id !== '1lll' || view.llSets.includes('1lll')).map(s => LastLayer.load(s.id).catch(() => null)))
+    if (!llAvailable()) return llLoading;
+    const want = setsWanted(), key = want.join();
+    if (llLoading && (llAsked === key || !want.length)) return llLoading;
+    llAsked = key;
+    llLoading = Promise.all(want.map(id => LastLayer.load(id).catch(() => null)))
       .then(() => (view.lsSets && view.lsSets.ols ? LastLayer.loadOlsMore() : null))
       .then(() => {
         lastSlotMemo.clear();
@@ -1111,14 +1147,16 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const gutter = $('editor-gutter');
     const shadow = $('editor-shadow');
     if (!gutter || !shadow || !reading) return;
+    const pos = player && !previewing ? player.pos : -1, groups = stepGroups();
+    // (nothing to mark: nothing to measure)
+    if (!groups.length && !(pos > 0 && reading.tail.tokens.length)) { if (gutter.firstChild) gutter.textContent = ''; return; }
     const lines = shadow.querySelectorAll('.ln');
     const box = gutter.getBoundingClientRect();
     if (!box.height) return;
     const rectsOf = (li) => { const el = lines[li]; return el ? el.getClientRects() : []; };
-    const pos = player && !previewing ? player.pos : -1;
     let html = '';
     let lit = false;
-    stepGroups().forEach((g, i) => {
+    groups.forEach((g, i) => {
       const a = rectsOf(g.first);
       const b = rectsOf(g.last);
       if (!a.length || !b.length) return;
@@ -2228,7 +2266,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   window.onPrunedTreeReady = function (tree, crit) {
-    setTimeout(ensureLastLayerData, 1500);
+    // (a solve with a guide asks for its lists once it is under way)
+    setTimeout(() => { const s = sessions.get(activeIndex); if (!s || !guideOf(s)) ensureLastLayerData(); }, 1500);
     prunedTree = tree;
     criteria = crit;
     sessions.clear();

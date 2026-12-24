@@ -112,6 +112,38 @@ function hexToRgb(hex) {
 
 const PC_ZOOM = [0.55, 2.6]; // the zoom range
 
+// one row of the picture (a function of its own, so that the browser has it compiled after a few rows)
+function pcRow(out, ib, sb, kinds, tones, lineInk, W, last, y, x0, x1) {
+  for (let x = x0, p = y * W + x0; x <= x1; x++, p++) {
+    const qi = ib[p], kind = qi < 0 ? -1 : kinds[qi];
+    if (kind < 0 || kind === 2) {
+      // the line around the cube
+      let k = y > 0 ? ib[p - W] : -1;
+      if (!(k >= 0 && kinds[k] !== 2)) { k = y < last ? ib[p + W] : -1; if (!(k >= 0 && kinds[k] !== 2)) { k = x > 0 ? ib[p - 1] : -1; if (!(k >= 0 && kinds[k] !== 2)) k = x < W - 1 ? ib[p + 1] : -1; } }
+      if (k >= 0 && kinds[k] !== 2) { out[p] = lineInk; continue; }
+      if (kind < 0) continue;
+    }
+    if (kind === 0 || kind === 3) { out[p] = tones[qi * 3]; continue; }
+    let t = sb[p];
+    if ((y > 0 && ib[p - W] !== qi) || (x > 0 && ib[p - 1] !== qi)) { if (t > 0) t--; } else if ((y < last && ib[p + W] !== qi) || (x < W - 1 && ib[p + 1] !== qi)) { if (t < 2) t++; }
+    out[p] = tones[qi * 3 + t];
+  }
+}
+// one row of a triangle: the nearest piece of each pixel
+function pcFill(z, ib, sb, p, minX, maxX, py, ax, ay, ad, bx, by, bd, cx, cy, cd, s, flip, far, qi, shade) {
+  const ua = ay - py, ub = by - py, uc = cy - py;
+  let inside = false;
+  for (let x = minX; x <= maxX; x++, p++) {
+    const px = x + 0.5;
+    let w0 = (bx - px) * uc - ub * (cx - px), w1 = (cx - px) * ua - uc * (ax - px), w2 = (ax - px) * ub - ua * (bx - px);
+    if (flip) { w0 = -w0; w1 = -w1; w2 = -w2; }
+    if (w0 < 0 || w1 < 0 || w2 < 0) { if (inside) break; continue; }
+    inside = true;
+    const depth = (w0 * ad + w1 * bd + w2 * cd) / s + far;
+    if (depth < z[p]) { z[p] = depth; ib[p] = qi; sb[p] = shade; }
+  }
+}
+
 class PixelCube {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
@@ -185,6 +217,9 @@ class PixelCube {
     this.zbuf = new Float32Array(w * h);
     this.ibuf = new Int32Array(w * h);
     this.sbuf = new Uint8Array(w * h);
+    // the same picture a pixel at a time
+    this.words = new Uint32Array(this.img.data.buffer);
+    this._word = new Uint32Array(1); this._px = new Uint8Array(this._word.buffer);
     this.draw();
   }
 
@@ -241,7 +276,6 @@ class PixelCube {
   _draw() {
     if (!this.img) return;
     const { W, H } = this;
-    const data = this.img.data;
     const z = this.zbuf;
     const ib = this.ibuf;
     const sb = this.sbuf;
@@ -283,50 +317,29 @@ class PixelCube {
         }
       }
     });
+    this._box = [W, H, -1, -1];
     quads.forEach((q, qi) => this._raster(q, qi));
-    const bg = this.theme.bg;
-    const line = this.theme.line;
-    const N = W * H;
-    const bgAlpha = this.theme.clear ? 0 : 255;
+    const bg = this.theme.bg, line = this.theme.line, out = this.words;
+    const word = (r, g, b, a = 255) => { this._px[0] = r; this._px[1] = g; this._px[2] = b; this._px[3] = a; return this._word[0]; };
+    out.fill(word(bg[0], bg[1], bg[2], this.theme.clear ? 0 : 255));
     const floor = this._floorMask();
-    const shadow = this.theme.shadow || bg.map((v, k) => Math.round(v * 0.8 + line[k] * 0.2));
-    const kinds = new Int8Array(quads.length);
-    const tones = quads.map((q, i) => { kinds[i] = q.kind; return q.kind ? (this.palette[q.colour] || this.palette.W) : null; });
-    const bodyRgb = this.bodyRgb[1];
-    for (let p = 0; p < N; p++) {
-      const o = p * 4;
-      const qi = ib[p];
-      if (qi < 0) {
-        const x = p % W;
-        const y = (p / W) | 0;
-        if (floor && floor[p]) { data[o] = shadow[0]; data[o + 1] = shadow[1]; data[o + 2] = shadow[2]; data[o + 3] = 255; continue; }
-        data[o] = bg[0]; data[o + 1] = bg[1]; data[o + 2] = bg[2]; data[o + 3] = bgAlpha;
-        continue;
-      }
-      const kind = kinds[qi];
-      if (kind === 3) { data[o] = PC_RING[0]; data[o + 1] = PC_RING[1]; data[o + 2] = PC_RING[2]; data[o + 3] = 255; continue; }
-      if (kind === 0) { data[o] = bodyRgb[0]; data[o + 1] = bodyRgb[1]; data[o + 2] = bodyRgb[2]; data[o + 3] = 255; continue; }
-      const x = p % W;
-      let t = sb[p];
-      if ((p >= W && ib[p - W] !== qi) || (x > 0 && ib[p - 1] !== qi)) { if (t > 0) t--; }
-      else if ((p + W < N && ib[p + W] !== qi) || (x < W - 1 && ib[p + 1] !== qi)) { if (t < 2) t++; }
-      const c = tones[qi][t];
-      if (kind === 2) {
-        data[o] = (c[0] * 0.62 + bg[0] * 0.38) | 0;
-        data[o + 1] = (c[1] * 0.62 + bg[1] * 0.38) | 0;
-        data[o + 2] = (c[2] * 0.62 + bg[2] * 0.38) | 0;
-      } else { data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; }
-      data[o + 3] = 255;
+    if (floor) {
+      const sh = this.theme.shadow || bg.map((v, k) => Math.round(v * 0.8 + line[k] * 0.2)), ink = word(sh[0], sh[1], sh[2]), [x0, y0, x1, y1] = this._floorBox;
+      for (let y = y0; y <= y1; y++) for (let p = y * W + x0, end = y * W + x1; p <= end; p++) if (floor[p]) out[p] = ink;
     }
-    const solid = (k) => { const qi = ib[k]; return qi >= 0 && kinds[qi] !== 2; };
-    for (let p = 0; p < N; p++) {
-      if (ib[p] >= 0 && kinds[ib[p]] !== 2) continue;
-      const x = p % W;
-      if ((p >= W && solid(p - W)) || (p + W < N && solid(p + W)) || (x > 0 && solid(p - 1)) || (x < W - 1 && solid(p + 1))) {
-        const o = p * 4;
-        data[o] = line[0]; data[o + 1] = line[1]; data[o + 2] = line[2]; data[o + 3] = 255;
+    // each piece's three tones as whole pixels
+    const kinds = new Int8Array(quads.length), tones = new Uint32Array(quads.length * 3), bodyInk = word(...this.bodyRgb[1]), ringInk = word(...PC_RING), lineInk = word(line[0], line[1], line[2]);
+    quads.forEach((q, i) => {
+      kinds[i] = q.kind;
+      const pal = q.colour === null ? null : this.palette[q.colour] || this.palette.W;
+      for (let t = 0; t < 3; t++) {
+        const c = pal && pal[t];
+        tones[i * 3 + t] = q.kind === 0 ? bodyInk : q.kind === 3 ? ringInk : q.kind === 1 ? word(c[0], c[1], c[2]) : word((c[0] * 0.62 + bg[0] * 0.38) | 0, (c[1] * 0.62 + bg[1] * 0.38) | 0, (c[2] * 0.62 + bg[2] * 0.38) | 0);
       }
-    }
+    });
+    // (only where the cube is, and a pixel around it for the outline)
+    const [bx0, by0, bx1, by1] = this._box, x0 = Math.max(0, bx0 - 1), x1 = Math.min(W - 1, bx1 + 1), y0 = Math.max(0, by0 - 1), last = H - 1, y1 = Math.min(last, by1 + 1);
+    for (let y = y0; y <= y1; y++) pcRow(out, ib, sb, kinds, tones, lineInk, W, last, y, x0, x1);
     this.ctx.putImageData(this.img, 0, 0);
   }
 
@@ -349,6 +362,7 @@ class PixelCube {
     for (const p of pts) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); }
     minX = Math.max(0, Math.floor(minX)); maxX = Math.min(W - 1, Math.ceil(maxX));
     minY = Math.max(0, Math.floor(minY)); maxY = Math.min(H - 1, Math.ceil(maxY));
+    this._floorBox = [minX, minY, maxX, maxY];
     for (let y = minY; y <= maxY; y++) {
       const py = y + 0.5;
       let lo = Infinity, hi = -Infinity;
@@ -410,26 +424,10 @@ class PixelCube {
     const maxY = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (Math.abs(area) < 1e-6) return;
-    const z = this.zbuf;
-    const ib = this.ibuf;
-    const sb = this.sbuf;
-    for (let y = minY; y <= maxY; y++) {
-      const py = y + 0.5;
-      for (let x = minX; x <= maxX; x++) {
-        const px = x + 0.5;
-        let w0 = (b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px);
-        let w1 = (c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px);
-        let w2 = (a[0] - px) * (b[1] - py) - (a[1] - py) * (b[0] - px);
-        if (area < 0) { w0 = -w0; w1 = -w1; w2 = -w2; }
-        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-        const s = Math.abs(area);
-        const d = (w0 * a[2] + w1 * b[2] + w2 * c[2]) / s;
-        const p = y * W + x;
-        // ghosts never hide the cube
-        const depth = ghost ? d + 50 : d;
-        if (depth < z[p]) { z[p] = depth; ib[p] = qi; sb[p] = shade; }
-      }
-    }
+    const z = this.zbuf, ib = this.ibuf, sb = this.sbuf, s = Math.abs(area), flip = area < 0, far = ghost ? 50 : 0;   // ghosts never hide the cube
+    const ax = a[0], ay = a[1], ad = a[2], bx = b[0], by = b[1], bd = b[2], cx = c[0], cy = c[1], cd = c[2], box = this._box;
+    if (minX < box[0]) box[0] = minX; if (minY < box[1]) box[1] = minY; if (maxX > box[2]) box[2] = maxX; if (maxY > box[3]) box[3] = maxY;
+    for (let y = minY; y <= maxY; y++) pcFill(z, ib, sb, y * W + minX, minX, maxX, y + 0.5, ax, ay, ad, bx, by, bd, cx, cy, cd, s, flip, far, qi, shade);
   }
 }
 PixelCube.DEFAULT_YAW = -0.62;

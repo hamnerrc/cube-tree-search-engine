@@ -23,6 +23,9 @@ const read = (g, lines) => g.readSteps(applyAlgorithm(SOLVED_FACELETS, SCRAMBLE)
   assert.deepStrictEqual(read(long, [`${STEPS[0][1]} ${STEPS[1][1]}`, `${STEPS[2][1]} ${STEPS[3][1]}`]).steps.map(s => s.label), ['xcross', '2nd/3rd pairs']);
   assert.deepStrictEqual(read(long, STEPS.map(s => s[1])).steps.map(s => s.label), STEPS.map(s => s[0]));
   assert.deepStrictEqual(read(plain, [`${STEPS[0][1]} ${STEPS[1][1]}`]).steps.map(s => s.label.includes('cross')), [true]);
+  // with the cross in, an XCross is no first step any more (it would come with a free turn of the cube): only the first pair is searched, and two pairs at once
+  const steps = async (moves) => { const seen = [], y = guide({ leaps, search: async (a) => { seen.push([a.step, a.holds.join()]); return { list: [] }; } }), at = `${SCRAMBLE} ${moves}`.trim(); y.suggestions(applyAlgorithm(SOLVED_FACELETS, at), at); await new Promise(r => setTimeout(r, 40)); return seen.map(x => x.join(':')).sort(); };
+  assert.deepStrictEqual(await steps(''), ['cross:z2', 'pair3:z2', 'xcross:z2']); assert.deepStrictEqual(await steps(STEPS[0][1]), ['pair1:']); assert.deepStrictEqual(await steps(`${STEPS[0][1]} ${STEPS[1][1]}`), ['pair2:', 'pair3:']);
   // the last-layer sets of Options as other ways on, each once
   const sets = names(guide({ also: ['CFOP-COLL', 'CFOP-ZBLL'] }));
   assert.ok(sets.some(p => p.endsWith('pair4>coll>epll')) && sets.some(p => p.endsWith('pair4>zbll')) && sets.length === new Set(sets).size && sets.length === 3, sets.join('\n'));
@@ -34,6 +37,11 @@ const read = (g, lines) => g.readSteps(applyAlgorithm(SOLVED_FACELETS, SCRAMBLE)
   const rows = g.suggestions(f, SCRAMBLE).rows;
   assert.strictEqual(asked.never, 'M'); assert.deepStrictEqual(asked.holds, ['z2']); assert.strictEqual(asked.margin, undefined);
   assert.deepStrictEqual(rows.map(r => [r.moves.endsWith('x'), r.seconds]), [[false, 0.6], [true, 0.5]]);
+  // what is known of a first step is there at once, and stays until its search is through
+  let tell = null, end_ = null; const [quick, better] = [{ hold: 'z2', moves: "R F' r2 D R U' D", cost: 1, score: 0.6, seconds: 0.6 }, { hold: 'z2', moves: "R F' r2 D R U' D U", cost: 1, score: 0.4, seconds: 0.4 }];
+  const k = guide({ known: a => (a.step === 'cross' ? { list: [quick], done: false } : null), search: (a, on) => { tell = on; return new Promise((r) => { end_ = r; }); } }), now = () => k.suggestions(f, SCRAMBLE), costs = () => now().rows.map(r => r.seconds);
+  assert.deepStrictEqual([costs(), now().busy], [[0.6], true]); tell([better]); assert.deepStrictEqual(costs(), [0.4, 0.6]); end_({ list: [better] }); await new Promise(r => setTimeout(r, 5)); assert.deepStrictEqual([costs(), now().busy], [[0.4], false]);
+  const all = guide({ known: () => ({ list: [quick], done: true }), search: () => assert.fail('searched again') }).suggestions(f, SCRAMBLE); assert.deepStrictEqual([all.rows.map(r => r.seconds), all.busy], [[0.6], false]);
   // algs for the last pair: with the cube held otherwise, first turned back
   let cube = null;
   const end = applyAlgorithm(SOLVED_FACELETS, `${SCRAMBLE} ${turned.slice(0, 4).join(' ')}`), x = guide({ extras: (c) => { cube = c; return [{ setId: 'zbls', label: 'zbls', toks: ['y2', "L'", 'U2', 'L', "U'", 'L', "F'", "L'", 'F'], seconds: 1, score: 1 }]; } });

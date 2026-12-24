@@ -96,16 +96,21 @@ class StepSearch {
     let list = [], least = Infinity, nodes = 0;
     const parts = [], stages = above > 0 ? [0, above / 2, above] : [0], short = new Set();
     // starts: [how the cube is held, the further turn after which its pieces have the goal's names]
-    const add = (stage, faces = '') => step.goals.forEach(({ turns }, g) => { const l = views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : use.flatMap(h => turns.map(t => [h, t])), n = 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
-    // (a first look that counts on more than the tables prove: good solutions of a long step within half a second)
-    // (then, for a later step it did not get through, three neighbouring faces, the way last pairs are done: few moves to try, so far deeper)
+    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? views.flatMap(v => turns.map(t => [v[0], t])) : views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : use.flatMap(h => turns.map(t => [h, t])), n = 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
+    // a first look that counts on more than the tables prove: good solutions of a long step within half a second. For a later step it did not get
+    // through: only the few moves its method does it with, the cube turned to where the solved blocks belong; else, or if that finds little, three
+    // neighbouring faces, the way last pairs are done. Few moves to try, so far deeper
     add('soon');
+    if (views) for (const o of step.own || []) add('own', o, true);
     if (views) for (const u of 'UD') for (const r of 'RL') for (const f of 'FB') add('three', u + r + f);
+    if (views) for (const o of step.own || []) add('longer', o, true);
     for (const stage of ['longer', ...stages]) add(stage);
     let last = 0, through = true;
     for (const [stage, g, starts, faces] of parts) {
       const soon = typeof stage === 'string', more = soon ? 0 : stage;
-      if ((stage === 'three' && (through || [...never].some(x => faces.includes(x)))) || (stage === 'longer' && (list.length >= FEW || extra))) continue;
+      if (stage === 'three' && step.own && list.length >= FEW) continue;
+      if (faces && [...never].some(x => faces.includes(x))) continue;
+      if (((stage === 'three' || stage === 'own') && through) || (stage === 'longer' && (list.length >= FEW || extra))) continue;
       if (more !== last && short.size) break;   // (stopped at the limit: a wider look would stop there too)
       last = more;
       if (pause) await pause();
@@ -155,7 +160,7 @@ class StepSearch {
 }
 
 // fewer solutions than this: a longer look. SOON: positions of the first looks, a part; TRUST: how many times they count the tables' bound
-const FEW = 3, SOON = { soon: 3e6, three: 1e6, longer: 2e7 }, TRUST = { soon: 1.5, three: 2, longer: 1.5 };
+const FEW = 3, SOON = { soon: 3e6, own: 2e6, three: 1e6, longer: 2e7 }, TRUST = { soon: 1.5, own: 2, three: 2, longer: 1.5 };
 // no step costs this much (cost units): where a search gives up
 StepSearch.MOST = 126;
 
