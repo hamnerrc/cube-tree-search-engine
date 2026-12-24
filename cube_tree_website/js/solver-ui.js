@@ -315,7 +315,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, after: cfop ? 'pair4' : null, search: session._search || stepSearch, known: args => firstLooks.get(lookKey(args)) || null, ...opts,
       never: Moves.letters() + (Moves.avoidM() ? 'M' : ''), extras: plain === 'CFOP' && !oh ? lastSlotRowsOf : null,
       holds: step => Train.holdsFor(stepData.data.steps.find(s => s.id === step).holds, getCheckedColors()),
-      onUpdate: () => { if (shown || sessions.get(activeIndex) !== session) return; shown = requestAnimationFrame(() => { shown = 0; readAgain(); }); },
+      prove: session._search || !(stepData.data.hands[hand()] || {}).proof || navigator.deviceMemory < 4 ? null : proveStep,
+      warm: session._search ? null : steps => (proofClient ? proofClient.warm({ steps, hand: hand() }) : Promise.resolve(true)),
+      onUpdate: (late) => {
+        if (shown || sessions.get(activeIndex) !== session) return;
+        // (a list somebody is about to click in does not change under the pointer)
+        const list = late && $('picks'), at = list && list.matches(':hover');
+        if (at) { list.addEventListener('mouseleave', () => session._guide && readAgain(), { once: true }); return; }
+        shown = requestAnimationFrame(() => { shown = 0; readAgain(); });
+      },
     });
     session._guide.key = key;
     session._guide.load();
@@ -351,6 +359,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       .then(x => x && { ...x, list: back(x.list) })
       .finally(() => { if (!ahead && !--searching) early.soon(); });
   }
+  // proofs have an engine of their own: the searches do not wait for them
+  let proofClient = null;
+  function proveStep(args, onUpdate) {
+    if (!args) { if (proofClient) proofClient.stop(); return null; }
+    if (!proofClient) proofClient = new StepClient(StepClient.PROOFS);
+    return proofClient.prove({ ...args, hand: hand() }, onUpdate);
+  }
   // The scramble New will give: once nothing is searched, its first step is, so that New shows it at once. A search for the solver ends it; what it found is kept.
   let searching = 0;
   const firstLooks = new Map(), lookKey = ({ scramble, ...args }) => JSON.stringify([Hand.key(), applyAlgorithm(SOLVED_FACELETS, scramble), args]);
@@ -367,7 +382,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         if (!mine.on) return null;
         if (firstLooks.size > 40) firstLooks.clear();
         const r = await stepSearch(args, l => keep(l, false), true);
-        if (r) keep(r.list, true);
+        if (r) { keep(r.list, true); firstLooks.get(key).sure = r.sure; }
         return r;
       } });
       if (guide && guide.whole && !guide.waiting) guide.suggestions(applyAlgorithm(SOLVED_FACELETS, scramble), scramble);
@@ -1812,7 +1827,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   const comment = label => (label ? `<span class="kind"> // ${esc(label)}</span>` : '');
 
-  const pickHtml = (tokens, label, time, counted) => `<span class="alg">${esc(tokens)}${comment(label)}</span><span class="cnt">${countText(counted)}</span><span class="time">${esc(time)}</span>`;
+  const pickHtml = (tokens, label, time, counted, proven = false) => `<span class="alg">${esc(tokens)}${proven ? ` <span class="proven-mark" title="${esc(caption('suggest.proven'))}">◆</span>` : ''}${comment(label)}</span><span class="cnt">${countText(counted)}</span><span class="time">${esc(time)}</span>`;
 
   // what the next step is, in a sentence, on the simple page
   function showHint(step) {
@@ -1940,7 +1955,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';
-      b.innerHTML = pickHtml(m.toks.join(' '), m.label, Pace.text(m.seconds, hand()), m.moves);
+      b.innerHTML = pickHtml(m.toks.join(' '), m.label, Pace.text(m.seconds, hand()), m.moves, m.proven);
       b.dataset.preview = `${stepKey}|${m.toks.join(' ')}`;
       b.addEventListener('click', () => commitLastLayer({ toks: m.toks, label: m.label }));
       b.addEventListener('mouseenter', () => previewCandidate(null, b, [...llRead.steps.flatMap(st => st.toks), ...m.toks]));

@@ -2,6 +2,7 @@
 'use strict';
 const assert = require('assert'), fs = require('fs'), path = require('path'), J = f => require(path.join(__dirname, '../js', f));
 Object.assign(global, J('facelet-cube.js'), J('alg-tools.js'));
+global.StepSearch = J('step-search.js').StepSearch;
 const { MethodGuide, StepGoals } = J('method-guide.js'), data = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/train/steps.json'), 'utf8'));
 const hold = Object.fromEntries(StepGoals.ROTATIONS.map(r => [r, r.startsWith('x') || r.startsWith('z') ? 0.2 : 0]));
 // R2 U2 finishes the cross at the bottom, and only that one; an x after it leaves it at the side

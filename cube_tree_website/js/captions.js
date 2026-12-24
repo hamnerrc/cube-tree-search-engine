@@ -116,6 +116,7 @@ const CAPTIONS = {
   'solve.time.title': 'Turning, recognition and pauses at the pace in Options, the inspection not counted. Real solves of the same moves are typically within 7% of it.',
   'suggest.solved': 'Solved.',
   'suggest.none': 'Nothing found for this step.',
+  'suggest.proven': 'Every way to do this step was searched: none is better by itself. One listed above it leads better into the next step.',
   'suggest.offNode': 'No suggestion starts like that.',
   'suggest.following': 'Searching from your moves',
   'suggest.stepDone': '{label} done. Tab or enter for the next step.',

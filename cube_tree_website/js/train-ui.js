@@ -12,7 +12,7 @@ const TrainPage = (() => {
   const method = () => methodById((answers().method || {})[Hand.get()]) || methodById('CFOP');
   const LEVELS = [['any', 'Any'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
   const INSPECT = 15;
-  let STEPS = [], DATA = null, MAN = null, client = null, log = null, cube = null, player = null;
+  let STEPS = [], DATA = null, MAN = null, client = null, prover = null, log = null, cube = null, player = null;
   let drill = null;       // { kind: 'step' | 'set' | 'algs' | 'ahead', id }
   let now = null;         // the problem on screen
   let ahead = null;       // { key, job }: the next one, being made
@@ -26,9 +26,17 @@ const TrainPage = (() => {
     const withEnd = x => (end ? { ...x, score: x.score + end(applyAlgorithm(f, full(x))) } : x);
     return { topN: end ? 200 : n, withEnd, list: l => Train.distinct(l.map(x => withEnd({ ...x, hold: M(x.hold), moves: M(x.moves) })).sort((a, b) => a.score - b.score)).slice(0, n) };
   }
+  // the search, then a look for anything better (rough: without it)
+  async function searched({ rough, ...args }, onUpdate) {
+    const r = await client.solve(args, onUpdate);
+    if (rough || !r || !r.list.length || !DATA.hands[args.hand].proof) return r;
+    prover = prover || new StepClient(StepClient.PROOFS);
+    const more = await prover.prove({ ...args, quick: true, best: r.list[0].score }).catch(() => null);
+    return more ? { ...r, list: StepSearch.join(r.list, more.list) } : r;
+  }
   function solve(step, scramble, { topN = 10, ...opts }, onUpdate) {
     const s = STEPS.find(x => x.id === step), holds = Train.holdsFor(s.holds, answers().colours).map(M), R = ranked(step, { scramble }, topN), back = R.list;
-    const mine = era, job = chain.then(() => mine === era && client.solve({ step, hand: Hand.get(), scramble: M(scramble), holds, topN: R.topN, ...opts }, onUpdate && (l => onUpdate(back(l)))));
+    const mine = era, job = chain.then(() => mine === era && searched({ step, hand: Hand.get(), scramble: M(scramble), holds, topN: R.topN, ...opts }, onUpdate && (l => onUpdate(back(l)))));
     chain = job.catch(() => null);
     return job.then(r => (r ? back(r.list) : []));
   }
@@ -57,7 +65,7 @@ const TrainPage = (() => {
     if (STEPS.some(s => s.id === step)) return solve(step, p.scramble, { topN, ...opts }, onUpdate);
     const R = ranked(step, p, topN);
     const { guide, path, k } = laterStep(step), { holds, views } = MethodGuide.after(guide.views(path, k - 1, faceOf(p))), back = R.list;
-    const mine = era, job = chain.then(() => mine === era && client.solve({ step, hand: Hand.get(), scramble: M(startOf(p)), holds, views: views.map(v => v.map(M)), nodeCap: 3e6, topN: R.topN, ...opts }, onUpdate && (l => onUpdate(back(l)))));
+    const mine = era, job = chain.then(() => mine === era && searched({ step, hand: Hand.get(), scramble: M(startOf(p)), holds, views: views.map(v => v.map(M)), nodeCap: 3e6, topN: R.topN, ...opts }, onUpdate && (l => onUpdate(back(l)))));
     chain = job.catch(() => null);
     return job.then(r => (r ? back(r.list) : []));
   }
@@ -77,7 +85,7 @@ const TrainPage = (() => {
   async function makeStep(step, lv) {
     const n = Train.DRAWS[lv] || 1, list = [];
     if (n === 1) return problem(step);
-    for (let i = 0; i < n; i++) { const p = await problem(step), best = (await answer(step, p, { topN: 1 }))[0]; if (best) list.push({ ...p, seconds: best.seconds }); }
+    for (let i = 0; i < n; i++) { const p = await problem(step), best = (await answer(step, p, { topN: 1, rough: true }))[0]; if (best) list.push({ ...p, seconds: best.seconds }); }
     return Train.pick(lv, list);
   }
 

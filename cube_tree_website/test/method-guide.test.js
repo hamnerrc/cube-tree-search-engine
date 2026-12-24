@@ -5,6 +5,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 Object.assign(global, require(path.join(ROOT, 'js/facelet-cube.js')));
 const { AlgTools } = require(path.join(ROOT, 'js/alg-tools.js')); global.AlgTools = AlgTools;
+global.StepSearch = require(path.join(ROOT, 'js/step-search.js')).StepSearch;
 global.fetch = async (url) => { const text = fs.readFileSync(path.join(ROOT, String(url).replace('../', '').replace(/\?.*/, '')), 'utf8'); return { ok: true, json: async () => JSON.parse(text) }; };
 const AlgData = new Function('AlgTools', `${fs.readFileSync(path.join(ROOT, 'js/alg-data.js'), 'utf8')}; return AlgData;`)(AlgTools);
 const { StepGoals, MethodGuide } = require(path.join(ROOT, 'js/method-guide.js'));
@@ -20,6 +21,30 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json')
     assert.ok(!goals.some(g => StepGoals.met(g, mixed, true).length), s.id);
   }
   assert.deepStrictEqual([StepGoals.rotation('y y'), StepGoals.rotation("x x'"), StepGoals.rotation('')], ['y2', '', '']);
+
+  // a searched step: a quick check for anything better, then the proof; the best is marked when it is known to be that
+  {
+    const list = [{ hold: '', moves: 'R U', score: 1, seconds: 1 }, { hold: '', moves: 'F', score: 1.2, seconds: 1.2 }, { hold: '', moves: "R U U'", score: 1.3, seconds: 1.3 }], wait = () => new Promise(r => setTimeout(r, 5));
+    const make = (sure, prove) => new MethodGuide('CFOP', { data, algs: AlgData, hand: '2h', holds: () => [''], prove, search: async () => ({ list, sure }) });
+    const row = r => [r.moves, r.score, !!r.proven];
+    let g = make(1.1, null); g.suggestions(mixed, ''); await wait();
+    let s = g.suggestions(mixed, ''); assert.ok(!s.busy); assert.deepStrictEqual(s.rows.map(row), [['R U', 1, true], ['F', 1.2, false]], 'proven by the search itself');
+    g = make(null, null); g.suggestions(mixed, ''); await wait();
+    assert.ok(!g.suggestions(mixed, '').rows.some(r => r.proven), 'a limit was met: no mark');
+    const asked = [], warmed = []; let answer;
+    g = make(null, (args) => { asked.push(args && [args.quick, args.best]); if (!args) { answer(null); return null; } return new Promise((r) => { answer = r; }); }); g.warm = async (l) => { warmed.push(l.length); return warmed.length > 1; };
+    g.suggestions(mixed, ''); await wait();
+    s = g.suggestions(mixed, ''); assert.ok(s.busy && s.rows.length === 2, 'the list shows while the quick check runs');
+    answer({ list: [{ hold: '', moves: 'D', score: 0.9, seconds: 0.9 }, list[0]], sure: null }); await wait();
+    s = g.suggestions(mixed, ''); assert.ok(!s.busy); assert.deepStrictEqual(s.rows.map(row), [['D', 0.9, false], ['R U', 1, false], ['F', 1.2, false]]);
+    const other = applyAlgorithm(mixed, 'R'); g.suggestions(other, ''); await wait();
+    assert.deepStrictEqual(asked, [[true, 1], [false, 0.9], null, [true, 1]], 'another cube: the proof stops');
+    answer({ list: [], sure: null }); await wait(); answer({ list: [], sure: 1 }); await wait();
+    assert.ok(g.suggestions(other, '').rows[0].proven);
+    g.suggestions(mixed, ''); await wait(); answer({ list: [], sure: null }); await wait(); answer({ list: [], sure: 0.9 }); await wait();
+    assert.deepStrictEqual(warmed, [5, 5], 'the tables of the steps to come: asked for until they are there');
+    s = g.suggestions(mixed, ''); assert.deepStrictEqual(s.rows.map(row)[0], ['D', 0.9, true], 'back again: proven after all'); assert.ok(!s.rows[1].proven);
+  }
 
   let where = '', others = 0, tried = 0, rows = 0, slowest = 0; const seen = new Set();
   for (const hand of ['2h', 'oh', '2hm']) for (const flow of data.flows) {

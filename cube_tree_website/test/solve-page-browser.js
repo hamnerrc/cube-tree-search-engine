@@ -28,6 +28,11 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   // one step in, then a colour more: the solution stays, the search starts again
   await ev("document.getElementById('settings').close()");
   await ev("document.querySelector('#picks .pick').click()"); console.log(`first pair after ${await until(done, 60000)} ms`);
+  // (a proof takes a moment, and is given up after a while: seen at one of the first pairs at the latest)
+  { let marked = null; const mark = "[...document.querySelectorAll('#picks .pick')].filter(b => b.querySelector('.proven-mark')).length";
+    for (let i = 0; marked === null && i < 3; i++) { if (i) { await ev("document.querySelector('#picks .pick').click()"); await until(done, 60000); } const t = Date.now(); while (marked === null && Date.now() - t < 26000) { if (await ev(mark)) marked = Date.now() - t; else await sleep(200); } }
+    assert.notStrictEqual(marked, null, 'no step proven'); assert.strictEqual(await ev(mark), 1, 'one best'); console.log(`the best is proven ${marked} ms after the list`); await shot('solve-proven');
+  }
   const text = await ev("document.getElementById('solution-input').value");
   await ev("document.querySelector('#colors-group input[value=yellow]').click()"); await sleep(700);
   assert.deepStrictEqual(await ev('loadSearchCriteria().colors'), ['white', 'yellow']);

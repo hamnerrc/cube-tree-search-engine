@@ -38,7 +38,7 @@ const read = (g, lines) => g.readSteps(applyAlgorithm(SOLVED_FACELETS, SCRAMBLE)
   assert.strictEqual(asked.never, 'M'); assert.deepStrictEqual(asked.holds, ['z2']); assert.strictEqual(asked.margin, undefined);
   assert.deepStrictEqual(rows.map(r => [r.moves.endsWith('x'), r.seconds]), [[false, 0.6], [true, 0.5]]);
   // what is known of a first step is there at once, and stays until its search is through
-  let tell = null, end_ = null; const [quick, better] = [{ hold: 'z2', moves: "R F' r2 D R U' D", cost: 1, score: 0.6, seconds: 0.6 }, { hold: 'z2', moves: "R F' r2 D R U' D U", cost: 1, score: 0.4, seconds: 0.4 }];
+  let tell = null, end_ = null; const [quick, better] = [{ hold: 'z2', moves: "R F' r2 D R U' D", cost: 1, score: 0.6, seconds: 0.6 }, { hold: 'z2', moves: "R F' r2 D R U' D y", cost: 1, score: 0.4, seconds: 0.4 }];
   const k = guide({ known: a => (a.step === 'cross' ? { list: [quick], done: false } : null), search: (a, on) => { tell = on; return new Promise((r) => { end_ = r; }); } }), now = () => k.suggestions(f, SCRAMBLE), costs = () => now().rows.map(r => r.seconds);
   assert.deepStrictEqual([costs(), now().busy], [[0.6], true]); tell([better]); assert.deepStrictEqual(costs(), [0.4, 0.6]); end_({ list: [better] }); await new Promise(r => setTimeout(r, 5)); assert.deepStrictEqual([costs(), now().busy], [[0.4], false]);
   const all = guide({ known: () => ({ list: [quick], done: true }), search: () => assert.fail('searched again') }).suggestions(f, SCRAMBLE); assert.deepStrictEqual([all.rows.map(r => r.seconds), all.busy], [[0.6], false]);

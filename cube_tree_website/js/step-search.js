@@ -20,7 +20,10 @@ function tableBytes(table) {
 if (typeof TimeModel === 'undefined' && typeof require === 'function') globalThis.TimeModel = require('./time-model.js').TimeModel;
 
 class StepSearch {
-  /** data: data/train/steps.json; createModule: the engine's factory; options: its Module options */
+  /**
+   * data: data/train/steps.json; createModule: the engine's factory; options: its Module options, and least(file): the bytes of a file of data/train;
+   * space: only tables with the pieces where they are held (all that prove() reads)
+   */
   static async create(data, createModule, options = {}) {
     const s = new StepSearch();
     s.data = data;
@@ -28,6 +31,9 @@ class StepSearch {
     s.module = await createModule({ ...options, print: l => s.out.push(l), printErr: () => {} });
     s.module._ss_init();
     s.hand = null;
+    s.least = options.least || null;
+    s.space = !!options.space;
+    s.ends = new Set();
     s.goals = new Map();
     s.tables = new Set();
     s.bytes = 0;
@@ -57,11 +63,11 @@ class StepSearch {
     if (!this.goals.has(id)) {
       // the tables of earlier steps go when there are too many
       // (goals share a table of the same pieces with the same free turns)
-      const free = (step.goals[i].spec.match(/mod=\S*/) || [''])[0], add = () => step.goals[i].tables.filter(t => !this.tables.has(`${t} ${free}`));
-      if (this.bytes + add().reduce((n, t) => n + tableBytes(t), 0) > TABLE_LIMIT) { this.send('RESET'); this.goals.clear(); this.tables.clear(); this.bytes = 0; }
+      const free = (step.goals[i].spec.match(/mod=\S*/) || [''])[0], tables = this.space ? [...new Set(step.goals[i].tables.map(t => `s:${t.replace('s:', '')}`))] : step.goals[i].tables, add = () => tables.filter(t => !this.tables.has(`${t} ${free}`));
+      if (this.bytes + add().reduce((n, t) => n + tableBytes(t), 0) > TABLE_LIMIT) { this.send('RESET'); this.goals.clear(); this.tables.clear(); this.ends.clear(); this.bytes = 0; }
       for (const t of add()) { this.tables.add(`${t} ${free}`); this.bytes += tableBytes(t); }
       this.send(`GOAL ${id} ${step.goals[i].spec}`);
-      for (const t of step.goals[i].tables) this.send(t.startsWith('s:') ? `STABLE ${id} ${t.slice(2)}` : `HTABLE ${id} ${t}`);
+      for (const t of tables) this.send(t.startsWith('s:') ? `STABLE ${id} ${t.slice(2)}` : `HTABLE ${id} ${t}`);
       this.goals.set(id, 'all');
     }
     const may = faces ? [...faces].flatMap(x => [x, `${x}2`, `${x}'`]).join(',') : !never ? 'all' : (this.tokens || (this.tokens = this.send('TOKENS')[0].split(' '))).filter(t => !never.includes(t[0])).join(',');
@@ -80,11 +86,15 @@ class StepSearch {
     if (!this.names) this.names = new Map(['', 'x', 'x2', "x'", 'z', "z'"].flatMap(a => ['', 'y', 'y2', "y'"].map(b => `${a} ${b}`.trim())).map(r => [this.frame(r), r]));
     return this.names.get(this.frame(turns));
   }
+  // where the search for a goal starts: [how the cube is held, the further turn after which its pieces have the goal's names]
+  startsOf(turns, holds, views) { return views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : holds.flatMap(h => turns.map(t => [h, t])); }
   viewsOf(views, turns) { return [...new Set(views.flatMap(v => turns.map(t => this.rotation(`${v} ${t}`.trim()))))]; }
   /**
    * The best solutions of a step on a scramble: [{ hold, moves, score, seconds, cost, goal }], best score first (score, seconds: of the
    * fastest solver; cost: the engine's). First a quick look, then the least cost of all, then all that costs up to half the margin more, then up to the margin; up to nodeCap positions a part. `capped` says that it stopped there,
-   * `within` how far above the least cost it has looked at everything.
+   * `within` how far above the least cost it has looked at everything. A hand whose prices are the least a move can cost (`exact`) is searched by
+   * the score itself instead: up to the best score found (nothing better is left then), then 1, 2 and 3 units more; `sure`: every solution
+   * with a score up to this (seconds) is known, null when a limit was met before.
    * holds: how the cube may be picked up (default: all the step has). margin: how far above the least cost it looks (cost units).
    * views: a later step: the ways to look at the cube in which the step before is where the goal has it: [turns, slice], slice:
    * what the blocks are turned by against the centres ('' or an x).
@@ -93,33 +103,49 @@ class StepSearch {
    */
   async solve({ step: stepId, hand = '2h', scramble, holds, views, topN = 10, margin = null, nodeCap = 3e7, never = '', extra = false }, { onUpdate, isCancelled, pause } = {}) {
     const step = this.step(stepId), use = holds || step.holds, H = this.data.hands[hand], above = margin === null ? H.margin : margin, seen = new Set();
-    let list = [], least = Infinity, nodes = 0;
-    const parts = [], stages = above > 0 ? [0, above / 2, above] : [0], short = new Set();
-    // starts: [how the cube is held, the further turn after which its pieces have the goal's names]
-    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? views.flatMap(v => turns.map(t => [v[0], t])) : views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : use.flatMap(h => turns.map(t => [h, t])), n = 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
+    let list = [], least = Infinity, nodes = 0, best = Infinity, sure = null;
+    const exact = !!H.exact, unit = H.unit;
+    const parts = [], stages = exact ? [0, 1, 2, 3].filter(x => x <= above) : above > 0 ? [0, above / 2, above] : [0], short = new Set();
+    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? views.flatMap(v => turns.map(t => [v[0], t])) : this.startsOf(turns, use, views), n = 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
     // a first look that counts on more than the tables prove: good solutions of a long step within half a second. For a later step it did not get
     // through: only the few moves its method does it with, the cube turned to where the solved blocks belong; else, or if that finds little, three
     // neighbouring faces, the way last pairs are done. Few moves to try, so far deeper
+    // (exact: that is only for when a short look from the least cost upwards does not get through)
+    if (exact) add('up');
     add('soon');
     if (views) for (const o of step.own || []) add('own', o, true);
     if (views) for (const u of 'UD') for (const r of 'RL') for (const f of 'FB') add('three', u + r + f);
     if (views) for (const o of step.own || []) add('longer', o, true);
     for (const stage of ['longer', ...stages]) add(stage);
-    let last = 0, through = true;
+    let last = 0, through = true, up = exact, wide = WIDE;
+    const done = () => { if (short.size || best === Infinity) return; sure = (best + last) * unit; };
     for (const [stage, g, starts, faces] of parts) {
       const soon = typeof stage === 'string', more = soon ? 0 : stage;
+      if (soon && stage !== 'up' && up) continue;
       if (stage === 'three' && step.own && list.length >= FEW) continue;
       if (faces && [...never].some(x => faces.includes(x))) continue;
       if (((stage === 'three' || stage === 'own') && through) || (stage === 'longer' && (list.length >= FEW || extra))) continue;
-      if (more !== last && short.size) break;   // (stopped at the limit: a wider look would stop there too)
+      if (more !== last) {
+        if (short.size) break;   // (stopped at the limit: a wider look would stop there too)
+        if (exact) { done(); if (last > 1 && list.filter(x => x.score <= sure).length >= Math.min(ENOUGH, topN)) { stages.length = stages.indexOf(more); break; } }
+      }
       last = more;
       if (pause) await pause();
       if (isCancelled && isCancelled()) return null;
       this.setHand(hand);
-      const id = this.goal(step, g, never, faces), max = Math.min(StepSearch.MOST, least + more);
-      if (soon) this.send(`WEIGHT ${TRUST[stage]}`);
-      const out = this.send(`SOLVE ${id} ${topN} ${soon ? above : more} 22 ${max} ${soon ? SOON[stage] : nodeCap} ${more ? max : 0} | ${starts.map(([h, t]) => this.start(scramble, h, t)).join(' | ')}`);
-      if (soon) this.send('WEIGHT 1');
+      const id = this.goal(step, g, never, faces), from = starts.map(([h, t]) => this.start(scramble, h, t)).join(' | '), trust = soon && stage !== 'up';
+      // everything of cost `at` (0: the first there is) up to `max`, and up to margin more than the least of it
+      const ask = (margin, max, cap, at) => { if (trust) { this.send(`WEIGHT ${TRUST[stage]}`); if (H.quick) this.send(H.quick); } const o = this.send(`SOLVE ${id} ${topN} ${margin} 22 ${at ? max - 1e-7 : max} ${cap} ${at ? max : 0} | ${from}`); if (trust) { this.send('WEIGHT 1'); if (H.quick) this.send(H.init.find(l => l.startsWith('COSTS'))); } return o; };
+      let out;
+      if (exact && !trust) {
+        // up to the best score so far in one go; when there is none yet, to the first solution: its score is the limit then
+        const first = best === Infinity, cap = stage === 'up' ? SOON.up : more ? Math.min(nodeCap, wide) : nodeCap, top = () => Math.min(StepSearch.MOST, best + more + 1e-6);
+        out = ask(0, top(), cap, !first);
+        if (first && stage !== 'up' && !out.some(l => l.includes('capped'))) {
+          for (const l of out) { const m = l.match(/^SOL (\S+)/); if (m) best = Math.min(best, +m[1]); }
+          if (best < Infinity) out = [...out, ...ask(0, top(), cap, true)];
+        }
+      } else out = ask(soon ? above : more, Math.min(StepSearch.MOST, exact ? best : least + more), soon ? SOON[stage] : nodeCap, more > 0);
       let better = false;
       for (const l of out) {
         const m = l.match(/^SOL (\S+) (\d+) ?(.*) ; (\S+)$/);
@@ -130,17 +156,86 @@ class StepSearch {
           const key = `${hold}|${moves}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          least = Math.min(least, add);
-          list.push({ hold, moves, ...StepSearch.rate(moves, hand, H.rank), cost, add, goal: g });
+          const rated = StepSearch.rate(moves, hand, H.rank);
+          least = Math.min(least, add); best = Math.min(best, rated.score / unit);
+          list.push({ hold, moves, ...rated, cost, add, goal: g });
           better = true;
-        } else if (l.startsWith('END')) { nodes += +l.split(' ')[2]; if (l.includes('capped')) { if (!soon) short.add(more); else if (stage === 'soon') through = false; } }
+        } else if (l.startsWith('END')) { const n = +l.split(' ')[2]; nodes += n; if (exact && more) wide = Math.max(1, wide - n); if (l.includes('capped')) { if (!soon) short.add(more); else if (stage === 'up') up = false; else if (stage === 'soon') through = false; } }
       }
       if (!better) continue;
-      list = list.filter(x => x.add <= least + above + 1e-9).sort((a, b) => a.score - b.score || (a.moves < b.moves ? -1 : 1)).slice(0, topN);
+      list = list.filter(x => exact || x.add <= least + above + 1e-9).sort((a, b) => a.score - b.score || (a.moves < b.moves ? -1 : 1)).slice(0, topN);
       if (onUpdate) onUpdate(list);
     }
+    if (exact) done();
     const whole = stages.filter(x => x <= last && !short.has(x));
-    return { list, capped: short.size > 0, within: whole.length ? Math.max(...whole) : -1, nodes };
+    // (of more than were asked for, those left out are not better than the last)
+    if (sure !== null && list.length === topN) sure = Math.min(sure, list[topN - 1].score);
+    return { list, capped: short.size > 0, within: whole.length ? Math.max(...whole) : -1, sure, nodes };
+  }
+  // the exact search needs the least a move can cost: ready made, as the engine takes a minute for it. false: not for this hand, or it cannot be had
+  async exact(hand) {
+    const P = this.data.hands[hand].proof;
+    if (!P || !this.least) return false;
+    if (this.proves !== undefined) return this.proves;
+    this.proves = false;
+    const packed = new Uint8Array(await new Response(new Blob([await this.least(P.least.file)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    const n = new DataView(packed.buffer).getUint32(0, true), values = new Float32Array(packed.buffer.slice(4, 4 + 4 * n));
+    // (packed: a byte for each cost instead of four)
+    const count = (P.least.bytes - (packed.length - 4 - 4 * n)) / 3, raw = new Float32Array(count);
+    for (let i = 0, o = 4 + 4 * n; i < count; i++) raw[i] = values[packed[o + i]];
+    const at = this.module.ccall('ss_least', 'number', ['string', 'number'], [P.least.key, P.least.bytes]);
+    this.module.HEAPU8.set(new Uint8Array(raw.buffer), at);
+    this.module.HEAPU8.set(packed.subarray(4 + 4 * n + count), at + 4 * count);
+    for (const l of P.init) this.send(l);
+    this.proves = true;
+    return true;
+  }
+  // a goal with its tables and those of its endings (which may use every move)
+  ready(step, g) {
+    const id = this.goal(step, g);
+    if (!this.ends.has(id)) { this.send(`ENDS ${id} ${ENDS}`); this.ends.add(id); }
+    return id;
+  }
+  /** what prove() needs for these steps, made before it is asked for: true when all of it is there */
+  async warm({ steps, hand = '2h' }, { isCancelled, pause } = {}) {
+    this.setHand(hand);
+    if (!await this.exact(hand)) return true;
+    for (const step of steps.map(id => this.step(id))) for (let g = 0; g < step.goals.length; g++) { if (pause) await pause(); if (isCancelled && isCancelled()) return false; this.ready(step, g); }
+    return true;
+  }
+  /**
+   * Is a solution with this score (`best`, seconds) the best one? Every other way is tried up to it: { list: the solutions as good or better that turned
+   * up, sure: as with solve(), null when `limit` milliseconds were not enough or this hand's engine cannot tell }. null: cancelled. quick: no proof, only
+   * a look at what is likely to get there in time: a tenth of the work, and it hardly ever misses the best. onUpdate([solution]) for each better one. The rest as in solve().
+   */
+  async prove({ step: stepId, hand = '2h', scramble, holds, views, never = '', best, quick = false, limit = quick ? 5000 : PROOF }, { onUpdate, isCancelled, pause } = {}) {
+    const step = this.step(stepId), unit = this.data.hands[hand].unit, list = [], seen = new Set(), t0 = Date.now();
+    this.setHand(hand);
+    if (!await this.exact(hand)) return { list, sure: null, nodes: 0 };
+    this.send(quick ? LIKELY : 'GUIDE 0 0');
+    let top = best, nodes = 0, left = 0;
+    for (let g = 0; g < step.goals.length; g++) {
+      const id = this.ready(step, g);
+      this.goal(step, g, never);
+      const starts = this.startsOf(step.goals[g].turns, holds || step.holds, views), from = starts.map(([h, t]) => this.start(scramble, h, t)).join(' | ');
+      for (let part = 0, parts = 1; part < parts;) {
+        if (pause) await pause();
+        if (isCancelled && isCancelled()) return null;
+        if (Date.now() - t0 > limit || (left && !quick)) return { list, sure: null, nodes };
+        for (const l of this.send(`XPART ${id} 22 ${top / unit + 1e-6} ${part} ${SLICE} ${quick ? MOST / 5 : MOST} | ${from}`)) {
+          const m = l.match(/^SOL (\S+) (\d+) ?(.*)$/), e = l.split(' ');
+          if (e[0] === 'END') { nodes += +e[2]; part = +e[4]; parts = +e[5]; left += +e[6]; }
+          if (!m) continue;
+          const hold = starts[+m[2]][0], moves = m[3].trim(), key = `${hold}|${moves}`, rated = StepSearch.rate(moves, hand, this.data.hands[hand].rank);
+          if (seen.has(key) || rated.score > top + 1e-9) continue;
+          seen.add(key);
+          list.push({ hold, moves, ...rated, goal: g });
+          if (onUpdate && rated.score < top - 1e-9) onUpdate(list.slice(-1));
+          top = Math.min(top, rated.score);
+        }
+      }
+    }
+    return { list: list.sort((a, b) => a.score - b.score), sure: quick || left ? null : top, nodes };
   }
   // score: what a solution is ranked by, as an alg of the lists; seconds: the turning alone
   static rate(moves, hand, rank) {
@@ -160,9 +255,18 @@ class StepSearch {
 }
 
 // fewer solutions than this: a longer look. SOON: positions of the first looks, a part; TRUST: how many times they count the tables' bound
-const FEW = 3, SOON = { soon: 3e6, own: 2e6, three: 1e6, longer: 2e7 }, TRUST = { soon: 1.5, own: 2, three: 2, longer: 1.5 };
+// ENOUGH: so many known to be the best: no wider look. WIDE: positions of all the looks beyond the best score together
+const FEW = 3, ENOUGH = 40, WIDE = 2e7, SOON = { up: 1e6, soon: 3e6, own: 2e6, three: 1e6, longer: 2e7 }, TRUST = { soon: 1.5, own: 2, three: 2, longer: 1.5 };
+// PROOF: milliseconds for a proof, SLICE: for a part of it, MOST: after which one is given up; ENDS: how much an ending may cost to be in its tables (cost units)
+// LIKELY: what is left is taken as at least 1.4 times what the tables say, less 2
+const PROOF = 20000, SLICE = 40, MOST = 2500, ENDS = 14, LIKELY = 'GUIDE 1.4 2';
 // no step costs this much (cost units): where a search gives up
 StepSearch.MOST = 126;
+
+// a turn of the top after the step is done is no other solution
+StepSearch.own = (list) => { const all = new Set(list.map(x => `${x.hold}|${x.moves}`)); return list.filter(x => !/ U['2]?$/.test(x.moves) || !all.has(`${x.hold}|${x.moves.replace(/ U['2]?$/, '')}`)); };
+// what prove() found with what was known already
+StepSearch.join = (list, more) => { const has = new Set(list.map(x => `${x.hold}|${x.moves}`)); return [...list, ...more.filter(x => !has.has(`${x.hold}|${x.moves}`))].sort((a, b) => a.score - b.score); };
 
 class StepClient {
   constructor(url = 'js/step-worker.js') {
@@ -185,7 +289,14 @@ class StepClient {
   /** a new solve cancels the one before it, which resolves to null */
   solve(args, onUpdate) { return this.call('solve', args, onUpdate); }
   grade(args) { return this.call('grade', args); }
+  /** StepSearch.prove, by a client made for it (PROOFS) */
+  prove(args, onUpdate) { return this.call('prove', args, onUpdate); }
+  warm(args) { return this.call('warm', args); }
+  /** nothing is waited for any more */
+  stop() { this.worker.postMessage({ id: this.next++, type: 'stop' }); }
   close() { this.worker.terminate(); this.jobs.clear(); }
 }
+// a worker that only proves: the searches do not wait for it
+StepClient.PROOFS = 'js/step-worker.js?proof';
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StepSearch, StepClient };
