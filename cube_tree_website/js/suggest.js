@@ -54,6 +54,24 @@ function searcherPicks(results, ctx = {}, count = PICKS) {
   return picks.sort((a, b) => a.rank - b.rank);
 }
 
+/**
+ * The best of every kind of step among the n shown: a longer step always leaves less to do, and with several kinds ticked only the longest would be seen.
+ * shown, rows: best first; kind(row). The best stays, and what is proven.
+ */
+function eachKind(shown, rows, n, kind = m => m.step || m.setId) {
+  const out = shown.slice(), seen = new Set();
+  for (const m of rows) {
+    if (seen.has(kind(m))) continue;
+    seen.add(kind(m));
+    if (out.some(x => kind(x) === kind(m))) continue;
+    if (out.length < n) { out.push(m); continue; }
+    let i = out.length - 1;
+    while (i > 0 && (out[i].proven || out.filter(x => kind(x) === kind(out[i])).length < 2)) i--;
+    if (i > 0) out[i] = m;
+  }
+  return out.sort((a, b) => rows.indexOf(a) - rows.indexOf(b));
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { searcherPicks, pickFamily, stmOf, countMoves, PICKS };
+  module.exports = { searcherPicks, eachKind, pickFamily, stmOf, countMoves, PICKS };
 }

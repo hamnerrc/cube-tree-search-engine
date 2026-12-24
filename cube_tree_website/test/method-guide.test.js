@@ -88,6 +88,25 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json')
       }
     }
   }
+  // Roux's second block: a square, then the pair; at once only when asked for, and called by its name either way
+  { const make = o => new MethodGuide('Roux', { data, algs: AlgData, hand: '2h', holds: () => [''], search: async () => ({ list: [] }), ...o }), ids = g => g.paths.map(p => p.map(n => n.step).slice(0, 4).join(' '));
+    assert.deepStrictEqual(ids(make()), ['fb ss sp cmll']); assert.deepStrictEqual(ids(make({ atOnce: true })), ['fb ss sp cmll', 'fb sb cmll eo']);
+    const g = make(), pair = "R U' R' U R U' R'", back = "r U r' U2 R' U R", tok = a => a.split(' ');
+    const start = applyAlgorithm(SOLVED_FACELETS, AlgTools.inverse(tok(`${back} ${pair}`)).join(' ')), names = (lines, o) => make(o).readSteps(start, lines.map(l => ({ tokens: tok(l) }))).steps.map(s => s.label);
+    const split = names([back, pair]), whole = names([`${back} ${pair}`]);
+    assert.ok(split.length === 2 && split[0] === 'second square', split.join()); assert.ok(/^second block/.test(whole[0]) && whole.length === 1, whole.join());
+    assert.deepStrictEqual(names([`${back} ${pair}`], { atOnce: true }), whole); }
+  // a longer step against a shorter one: what is left to do counts in the unit the steps are ranked in
+  { const P = MethodGuide.PAIRS; for (const h of ['2h', 'oh']) assert.deepStrictEqual(Object.keys(P[h].mean), Object.keys(P[h].score));
+    const row = score => ({ hold: '', moves: `R${score > 1 ? " U R'" : ''}`, score, seconds: score }), first = async (hand, cross, x, more = []) => { const g = new MethodGuide('CFOP', { data, algs: AlgData, hand, holds: () => [''], leaps: [{ steps: ['cross', 'pair1'], as: 'xcross' }, ...more], search: async a => ({ list: [] }) });
+      g.lists = Object.fromEntries(g.sets.map(s => [s, { cases: [], mean: 1, score: 1 }])); g.searchRows = node => ({ rows: [{ step: node.step, toks: ['R'], seconds: 1, score: node.step === 'cross' ? cross : x, searched: true }], done: true }); return g.suggestions(SOLVED_FACELETS.split('').reverse().join(''), '', { at: g.paths.map(() => -1), state: '' }).rows[0].step; };
+    assert.strictEqual(await first('2h', 1, 1.8), 'xcross'); assert.strictEqual(await first('2h', 1, 1.9), 'cross');
+    { const g = new MethodGuide('CFOP', { data, algs: AlgData, hand: '2h', holds: () => [''], leaps: [{ steps: ['cross', 'pair1'], as: 'xcross' }], search: async () => ({ list: [] }) }); g.lists = Object.fromEntries(g.sets.map(s => [s, { cases: [], mean: 1, score: 1 }]));
+      g.searchRows = node => ({ rows: ['R', ...(node.step === 'cross' ? ['F'] : [])].map(m => ({ step: node.step, toks: [m], seconds: 1, score: 1, searched: true })), done: true });
+      assert.deepStrictEqual(g.suggestions(SOLVED_FACELETS.split('').reverse().join(''), '', { at: g.paths.map(() => -1), state: '' }).rows.map(r => `${r.step} ${r.toks}`), ['xcross R', 'cross F']); }
+    // (two pairs at once leave as much to do as one after the other)
+    const two = [{ steps: ['pair1', 'pair2'], as: 'pair2' }]; assert.strictEqual(await first('2h', 1, 1.8, two), 'xcross'); assert.strictEqual(await first('2h', 1, 1.9, two), 'cross');
+    assert.strictEqual(await first('oh', 0.5, 0.75), 'xcross'); assert.strictEqual(await first('oh', 0.5, 0.85), 'cross'); }
   // Roux: EO is done when a top or bottom colour is on top of all six last edges with the centres right, whichever side the blocks are at
   { const step = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json'), 'utf8')).later.find(s => s.id === 'eo'), goals = step.goals.map(g => StepGoals.compile(g.spec)), pick = l => l[Math.floor(Math.random() * l.length)], ud = c => c === SOLVED_FACELETS[4] || c === SOLVED_FACELETS[31];
     let yes = 0;

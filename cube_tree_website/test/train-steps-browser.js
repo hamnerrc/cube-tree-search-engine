@@ -15,8 +15,8 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await go('index.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:6,colours:['yellow'],method:{'2h':'CFOP'}}});cubeProfiles.signIn(p.id);return 1})()");
   await go('train.html#step/cross'); await until("TrainPage.state.now && TrainPage.state.now.done", 8000);
   const list = await ev("TrainPage.state.now.list.map(x=>[x.moves.split(' ').pop(), +x.score.toFixed(3)])"), hold = await ev("fetch('data/train/steps.json').then(r=>r.json()).then(d=>d.flow['2h']['cross>pair1'].hold)");
-  // (with the cross alone done, the four ways to hold it on one side are the same)
-  const down = Math.min(hold[''], hold.y, hold.y2, hold["y'"]), side = Math.min(hold['x y'], hold.z, hold["x' y'"], hold["z' y2"]);
+  // (with the cross alone done, a turn back to the bottom may be followed by any y)
+  const down = Math.min(hold[''], hold.y, hold.y2, hold["y'"]), side = Math.min(hold["z'"], hold["z' y"], hold["z' y2"], hold["z' y'"]);
   assert.deepStrictEqual(list.map(x => x[1]), [+(1.5 + down).toFixed(3), +(1.4 + side).toFixed(3)], JSON.stringify(list)); assert.strictEqual(list[1][0], 'y');   // (the ones with a turn too many are left out)
   const txt = q => ev(`(document.querySelector(${JSON.stringify(q)})||{}).textContent`), click = q => ev(`(()=>{document.querySelector(${JSON.stringify(q)}).click();return 1})()`), hid = q => ev(`document.querySelector(${JSON.stringify(q)}).offsetParent === null`);
   const key = k => ev(`(()=>{document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true}));return 1})()`), past = () => ev("JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('cubetree.train'))||'')||'{\"steps\":[]}').steps");

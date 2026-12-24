@@ -43,17 +43,23 @@ const TrainPage = (() => {
   // ---- steps after the first: { node, path, k } on the solver's method, else on the first that has the step
   const guides = new Map();
   function guideOf(id) {
-    if (!guides.has(id)) guides.set(id, new MethodGuide(id, { data: DATA }));
+    if (!guides.has(id)) guides.set(id, new MethodGuide(id, { data: DATA, atOnce: true }));
     return guides.get(id);
   }
+  // the searched steps of a method after its first; what can also be done as one step in front of its parts
+  function afterFirst(f) {
+    const l = [...new Set([...f.steps, ...(f.paths || []).flat()].slice(1).filter(n => !n.set).map(n => n.step))];
+    for (const o of f.asOne || []) { const at = l.indexOf(o.steps[0]); if (at >= 0) l.splice(at, 0, o.as); }
+    return l;
+  }
   function laterStep(id) {
-    const with_ = f => [...f.steps, ...(f.paths || []).flat()].slice(1).some(n => n.step === id && !n.set), f = DATA.flows.find(x => x.id === method().id && with_(x)) || DATA.flows.find(with_);
+    const with_ = f => afterFirst(f).includes(id), f = DATA.flows.find(x => x.id === method().id && with_(x)) || DATA.flows.find(with_);
     if (!f) return null;
     const guide = guideOf(f.id), path = guide.paths.find(p => p.some((n, i) => i && n.step === id)), k = path.findIndex((n, i) => i && n.step === id);
     return { guide, path, k, node: path[k], first: STEPS.find(s => s.id === path[0].step) };
   }
   const stepName = id => (STEPS.find(s => s.id === id) || (DATA.later || []).find(s => s.id === id)).name;
-  const laterOf = m => { const f = DATA.flows.find(x => x.id === m.id); return f ? [...new Set([...f.steps, ...(f.paths || []).flat()].slice(1).filter(n => !n.set).map(n => n.step))] : []; };
+  const laterOf = m => { const f = DATA.flows.find(x => x.id === m.id); return f ? afterFirst(f) : []; };
   function position(id, rand = Math.random) {
     const { path, k, first } = laterStep(id), holds = Train.holdsFor(first.holds, answers().colours);
     return Train.positionLater(path[k - 1].goals, path[k].goals, holds[Math.floor(rand() * holds.length)], rand);
@@ -75,7 +81,7 @@ const TrainPage = (() => {
     const starts = f => f.steps[0].step === step, flow = (STEPS.some(s => s.id === step)
       ? DATA.flows.find(f => f.id === method().id && STEPS.some(s => s.id === step && s.methods.includes(f.id))) || DATA.flows.find(starts)
       : DATA.flows.find(f => f.id === laterStep(step).guide.method)), key = flow && `${flow.id} ${Hand.key()}`;
-    if (flow && !looking.has(key)) looking.set(key, new MethodGuide(flow.id, { data: DATA, algs: AlgData, hand: Hand.key(), leaps: [{ steps: ['cross', 'pair1'], as: 'xcross' }, { steps: ['cross', 'pair1', 'pair2'], as: 'xxcross' }] }));
+    if (flow && !looking.has(key)) looking.set(key, new MethodGuide(flow.id, { data: DATA, algs: AlgData, hand: Hand.key(), atOnce: true, leaps: [{ steps: ['cross', 'pair1'], as: 'xcross' }, { steps: ['cross', 'pair1', 'pair2'], as: 'xxcross' }] }));
     return flow ? looking.get(key) : null;
   }
   // another drill: what the last one still had to search is dropped (the running search stops at its next part)

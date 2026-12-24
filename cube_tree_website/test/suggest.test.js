@@ -8,7 +8,7 @@ const assert = require('assert');
 const path = require('path');
 const js = f => path.join(__dirname, '..', 'js', f);
 for (const f of ['script.js', 'facelet-cube.js', 'skill-levels.js']) Object.assign(global, require(js(f)));
-const { searcherPicks, pickFamily, countMoves } = require(js('suggest.js'));
+const { searcherPicks, eachKind, pickFamily, countMoves } = require(js('suggest.js'));
 const { Pace } = require(js('pace.js'));
 
 let failures = 0;
@@ -68,6 +68,18 @@ test('whose times: the own average, the OH average for OH, a picked speed, the f
   assert.strictEqual(+Pace.factor('oh', { set: 'eolr' }).toFixed(2), 1.1);
   assert.deepStrictEqual(['zbll', 'pll', 'cmll'].map(s => Pace.among(s, '2hm')).concat(Pace.among('zbll', 'oh')), [1.1, 1, 1, 1]); delete global.cubeProfiles; delete global.methodById;
   assert.ok(Pace.factorOf('10', {}, '2h') > 2);
+});
+
+test('every kind of step is among those shown', () => {
+  const m = (id, step, proven) => ({ id, step, proven }), ids = l => l.map(x => x.id).join('');
+  const rows = [m('a', 'xx'), m('b', 'xx'), m('c', 'xx'), m('d', 'x'), m('e', 'x'), m('f', 'cross')];
+  assert.strictEqual(ids(eachKind(rows.slice(0, 4), rows, 4)), 'abdf');
+  assert.strictEqual(ids(eachKind(rows.slice(0, 3), rows, 3)), 'adf');
+  assert.strictEqual(ids(eachKind(rows.slice(0, 3), rows, 5)), 'abcdf', 'room left: nothing goes');
+  assert.strictEqual(ids(eachKind(rows.slice(0, 2), rows, 2)), 'ad', 'more kinds than rows: the best ones');
+  const sure = [m('a', 'x'), m('b', 'x'), m('c', 'x', true), m('d', 'cross')];
+  assert.strictEqual(ids(eachKind(sure.slice(0, 3), sure, 3)), 'acd', 'what is proven stays');
+  assert.strictEqual(ids(eachKind(rows.slice(0, 2), rows.slice(0, 3), 4)), 'ab', 'one kind: as it was');
 });
 
 if (failures) { console.error(`\n${failures} test(s) failed.`); process.exit(1); }

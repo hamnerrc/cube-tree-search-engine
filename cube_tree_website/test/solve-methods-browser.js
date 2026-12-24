@@ -49,7 +49,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     await method('Roux');
     await until("document.querySelectorAll('#picks .pick').length > 0", 60000); await shot('roux-start');
     const roux = await whole('Roux', 'Roux'); await shot('roux-solved');
-    assert.ok(/\/\/ first block/.test(roux) && /\/\/ second block/.test(roux) && /\/\/ cmll/.test(roux));
+    assert.ok(/\/\/ first block/.test(roux) && /\/\/ second square\n/.test(roux) && /\/\/ second pair/.test(roux) && /\/\/ cmll/.test(roux));
     assert.strictEqual((await ev("document.querySelectorAll('#editor-gutter .step-no').length")), roux.split('\n').filter(l => /\/\//.test(l) && !/inspection/.test(l)).length);
     // undo takes back a step; a reload keeps the method and the text
     await ev("(document.getElementById('undo-btn').click(),1)"); await sleep(300);

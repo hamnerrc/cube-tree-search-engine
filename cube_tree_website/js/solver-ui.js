@@ -336,6 +336,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return {
       leaps: !isCfop ? [] : [...(on('xcross') ? [first(1, 'xcross')] : []), ...(on('xxcross') ? [first(2, 'xxcross')] : []), ...(on('xxxcross') ? [first(3, 'pair3')] : []),
         ...(view.multislot ? [1, 2, 3].filter(n => n < 3 || !sets || !lastSlotOn()).map(two) : [])],
+      atOnce: !!view.multislot,
       also: sets ? LL_SETS.filter(k => view.llSets.includes(k)).map(k => ({ coll: 'CFOP-COLL', zbll: 'CFOP-ZBLL', '1lll': 'CFOP-1LLL' }[k])) : [],
     };
   }
@@ -1962,10 +1963,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: rowsShown() };
     const every = searcherPicks(fits.map(m => ({ m, tpp: m.score, coreAlg: m.moves, rotation: m.hold, targetNodeId: m.step || m.setId })), { answers: answers() }, morePicks.n + 1);
     // (the one that nothing beats by itself is always among those shown, also when others lead better into the next step)
-    const shown = every.slice(0, morePicks.n), sure = fits.find(m => m.proven);
-    if (sure && !shown.some(p => p.r.m.proven)) shown.splice(Math.max(1, Math.min(shown.length, morePicks.n - 1)), 1, { r: { m: sure } });
+    const best = every.slice(0, morePicks.n).map(p => p.r.m), sure = fits.find(m => m.proven);
+    if (sure && !best.some(m => m.proven)) best.splice(Math.max(1, Math.min(best.length, morePicks.n - 1)), 1, sure);
+    const shown = eachKind(best, fits, morePicks.n);
     say.textContent = every.length ? '' : caption(from && from.busy ? 'suggest.following' : busy ? 'suggest.thinking' : 'suggest.keepGoing');
-    for (const { r: { m } } of shown) {
+    for (const m of shown) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';

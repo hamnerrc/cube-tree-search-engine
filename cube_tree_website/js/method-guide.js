@@ -95,11 +95,11 @@ class MethodGuide {
   /**
    * data: steps.json; algs: AlgData; search(step, args, onUpdate): StepClient's solve, for the hand in use; holds(step): the ways to
    * hold the cube for the first step; after: the id of a step that is done elsewhere (the guide starts after it); leaps: steps that may be done as one: [{ steps, as: the one step
-   * for all of them, name }]; also: other methods that go on differently (their paths count as well); never: letters of the moves left out; extras(cube, turns):
+   * for all of them, name }]; atOnce: offer what the method can also do as one step (asOne in the data; without it only the name is used); also: other methods that go on differently (their paths count as well); never: letters of the moves left out; extras(cube, turns):
    * algs for the last pair, with the cube turned so; known(args): what a first step's search is known to find already, { list, done: all of it, sure }, or null; prove(args, onUpdate): StepClient's prove (null: stop), for
    * steps whose search does not tell by itself that its best is the best; warm(steps): StepClient's warm; onUpdate(late): there is more to show (late: only by a proof, some time after the rest)
    */
-  constructor(method, { data, algs, search, holds, hand, prefs = {}, after = null, leaps = [], also = [], never = '', extras = null, known = null, prove = null, warm = null, onUpdate = () => {} }) {
+  constructor(method, { data, algs, search, holds, hand, prefs = {}, after = null, leaps = [], atOnce = false, also = [], never = '', extras = null, known = null, prove = null, warm = null, onUpdate = () => {} }) {
     const flows = [method, ...also].map(id => data.flows.find(f => f.id === id)), flow = flows[0];
     if (flows.some(f => !f)) throw new Error(`no steps for ${[method, ...also].join(', ')}`);
     const steps = new Map([...data.steps, ...data.later].map(s => [s.id, s]));
@@ -111,7 +111,8 @@ class MethodGuide {
       const l = [...f.steps.slice(from), ...p], key = l.map(n => n.step).join();
       if (!same.has(key)) { same.add(key); this.paths.push(l.map(node)); }
     }
-    for (const p of this.paths.slice()) for (const l of leaps) {
+    this.asOne = (flow.asOne || []).map(o => ({ ...o, node: { ...node({ step: o.as }), covers: o.steps } }));
+    for (const p of this.paths.slice()) for (const l of [...leaps, ...(atOnce ? this.asOne : [])]) {
       const n = l.steps.length, at = p.findIndex((_, i) => l.steps.every((s, k) => p[i + k] && p[i + k].step === s));
       if (at >= 0) this.paths.push([...p.slice(0, at), { ...node({ step: l.as }), ...(l.name ? { name: l.name } : {}), leap: true, covers: l.steps }, ...p.slice(at + n)]);
     }
@@ -141,7 +142,8 @@ class MethodGuide {
         // (what each case's alg does, worked out in slices so that the page stays free)
         let until = Date.now() + 8;
         for (const c of use) { MethodGuide.perms(c.raw[0][0]); if (Date.now() > until) { await new Promise(r => setTimeout(r)); until = Date.now() + 8; } }
-        this.lists[set] = { cases: use, mean: rec + use.reduce((s, c) => s + c.raw[0][3], 0) / 100 / Math.max(1, use.length) };
+        const sum = i => use.reduce((s, c) => s + c.raw[0][i], 0) / 100, mean = rec + sum(3) / Math.max(1, use.length);
+        this.lists[set] = { cases: use, mean, score: mean * (sum(4) / sum(3) || 0) };      // (recognition counted as its algs' time is)
       })).then(() => this.onUpdate());
     }
     return this.loading;
@@ -166,7 +168,10 @@ class MethodGuide {
     b.at.forEach((k, i) => { if (k - a.at[i] > b.at[best] - a.at[best]) best = i; });
     const part = i => this.paths[i].slice(a.at[i] + 1, b.at[i] + 1), l = part(best), covered = p => p.flatMap(n => n.covers || [n.step]).join(), all = covered(l);
     // (done as one step, and there is a name for that)
-    return l.length > 1 ? this.paths.map((_, i) => part(i)).find(p => p.length === 1 && p[0].leap && covered(p) === all) || l : l;
+    const one = l.length > 1 && this.paths.map((_, i) => part(i)).find(p => p.length === 1 && p[0].leap && covered(p) === all);
+    if (one) return one;
+    for (const o of this.asOne) { const i = l.findIndex((_, j) => o.steps.every((s, k) => l[j + k] && l[j + k].step === s)); if (i >= 0) return [...l.slice(0, i), o.node, ...l.slice(i + o.steps.length)]; }
+    return l;
   }
   labelOf(before, a, b) {
     const steps = this.between(a, b);
@@ -390,25 +395,27 @@ class MethodGuide {
     if (stage.state === 'done') return { rows: [], busy: false };
     if (stage.state === 'auf') { const t = MethodGuide.finish(f); if (t) return { rows: [{ setId: 'auf', label: 'auf', toks: t.split(' '), score: 0 }], busy: false }; }
     const among = id => (typeof Pace === 'undefined' || !id ? 1 : Pace.among(id, this.hand));
-    const groups = new Map(), mean = n => (n.set ? (this.lists[n.set] ? this.lists[n.set].mean * among(n.set) : 0) : MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)][n.step] || 0);
-    const restOf = (path, k) => path.slice(k).reduce((t, n) => t + mean(n), 0);
+    const groups = new Map(), PAIR = MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)];
+    const mean = (n, unit) => (n.set ? (this.lists[n.set] ? this.lists[n.set][unit] * among(n.set) : 0) : (n.covers || [n.step]).reduce((t, x) => t + (PAIR[unit][x] || 0), 0));      // (several at once: as much as one by one)
+    const restOf = (path, k) => ['mean', 'score'].map(unit => path.slice(k).reduce((t, n) => t + mean(n, unit), 0)), less = (a, b) => a.map((x, i) => Math.min(x, b[i]));
     let busy = false, failed = false;
     this.paths.forEach((path, i) => {
       const k = stage.at[i], node = path[k + 1];
       if (!node || this.begun(node, k, stage)) return;
       const rest = restOf(path, k + 2), old = groups.get(node.step);
-      if (old) { old.rest = Math.min(old.rest, rest); return; }
+      if (old) { old.rest = less(old.rest, rest); return; }
       let rows;
       if (node.set) { if (!this.lists[node.set]) { busy = true; this.load(); } rows = this.algRows(node, path, k, f); } else {
         const s = this.searchRows(node, path, k, f, moves);
         rows = s.rows; busy = busy || !s.done; failed = failed || !!s.failed;
-        if (this.extras && node.step === 'pair4' && !node.leap) this.extraRows(path, k, f).forEach((x) => { const at = this.stageOf(applyAlgorithm(f, x.toks.join(' '))).at; groups.set(`extra ${x.toks.join(' ')}`, { rows: [x], rest: Math.min(...this.paths.map((p, q) => restOf(p, at[q] + 1))) }); });
+        if (this.extras && node.step === 'pair4' && !node.leap) this.extraRows(path, k, f).forEach((x) => { const at = this.stageOf(applyAlgorithm(f, x.toks.join(' '))).at; groups.set(`extra ${x.toks.join(' ')}`, { rows: [x], rest: this.paths.map((p, q) => restOf(p, at[q] + 1)).reduce(less) }); });
       }
       if (rows.length) groups.set(node.step, { rows, rest });
     });
     // the searched steps in one list, by what the step and all that follows takes; an alg set's algs stay together
-    const all = [...groups.values()], first = g => g.rows[0].seconds * among(g.rows[0].setId) + (g.rows[0].flow || 0) + g.rest;
-    const free = all.filter(g => g.rows[0].searched).flatMap(g => g.rows.map(x => ({ x, total: x.score + g.rest }))).sort((a, b) => a.total - b.total).map(y => y.x);
+    const all = [...groups.values()], first = g => g.rows[0].seconds * among(g.rows[0].setId) + (g.rows[0].flow || 0) + g.rest[0];
+    // (moves that do a longer step as well are that step)
+    const had = new Set(), free = all.filter(g => g.rows[0].searched).flatMap(g => g.rows.map(x => ({ x, total: x.score + g.rest[1] }))).sort((a, b) => a.total - b.total).map(y => y.x).filter((x) => { const m = x.toks.join(' '); return !had.has(m) && had.add(m); });
     const blocks = all.filter(g => !g.rows[0].searched).map(g => ({ rows: g.rows, at: first(g) }));
     if (free.length) blocks.push({ rows: free, at: Math.min(...all.filter(g => g.rows[0].searched).map(first)) });
     return { rows: blocks.sort((a, b) => a.at - b.at).flatMap(b => b.rows), busy, failed };
@@ -425,7 +432,10 @@ class MethodGuide {
   }
 }
 
-// what a pair takes on average in pros' solves, by the time model: to weigh a longer first step against a shorter one
-MethodGuide.PAIRS = { '2h': { pair1: 0.39, pair2: 0.47, pair3: 0.5, pair4: 0.51 }, oh: { pair1: 0.72, pair2: 0.88, pair3: 0.88, pair4: 0.92 } };
+// what a pair takes on average in pros' solves, by the time model (mean: seconds) and in the unit steps are ranked in (score): to weigh a longer step against a shorter one
+MethodGuide.PAIRS = {
+  '2h': { mean: { pair1: 0.38, pair2: 0.45, pair3: 0.49, pair4: 0.51, sp: 0.44 }, score: { pair1: 0.85, pair2: 1, pair3: 1.05, pair4: 1.06, sp: 1.02 } },
+  oh: { mean: { pair1: 0.72, pair2: 0.88, pair3: 0.88, pair4: 0.92, sp: 0.73 }, score: { pair1: 0.3, pair2: 0.37, pair3: 0.37, pair4: 0.4, sp: 0.38 } },
+};
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StepGoals, MethodGuide };
