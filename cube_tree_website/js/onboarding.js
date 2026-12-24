@@ -278,7 +278,7 @@
     body.innerHTML = '';
     body.append(
       el('p', { class: 'intro', text: caption('welcome.text') }),
-      el('ul', { class: 'welcome-list' }, row('index.html?start', 'Solve', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Train', 'train'), row('methods.html', 'Methods', 'methods')),
+      el('ul', { class: 'welcome-list' }, row('index.html?start', 'Solve', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Train', 'train')),
       el('p', { class: 'sub', text: caption('welcome.times') }),
       el('div', { class: 'speed-row welcome-go' }, el('button', { type: 'button', class: 'btn primary', id: 'welcome-start', onclick: () => startDraft(null) }, caption('welcome.start')), el('a', { class: 'btn', href: 'algs.html', text: caption('welcome.look') })),
     );

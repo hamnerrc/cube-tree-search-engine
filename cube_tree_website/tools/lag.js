@@ -1,6 +1,6 @@
 // How long every page holds up its user: opening it, then every visible control pressed once, then keys. Time to the next frame after the press
 // and the longest block in the second after it. Needs Chrome:  node tools/lag.js [page ...] [--phone: a small touch screen and a processor four times slower]    (timings only mean something against another run on the same machine)
-const PAGES = { solver: 'solver.html', algs: 'algs.html', zbll: 'algs.html#zbll', train: 'train.html', methods: 'methods.html' };
+const PAGES = { solver: 'solver.html', algs: 'algs.html', zbll: 'algs.html#zbll', train: 'train.html' };
 const want = process.argv.slice(2).filter(a => PAGES[a]), pages = want.length ? want : Object.keys(PAGES);
 const KEYS = { algs: ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowDown'], zbll: ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowDown'] };
 require('../test/browser-page')(async ({ ev, until, go, sleep, send }) => {

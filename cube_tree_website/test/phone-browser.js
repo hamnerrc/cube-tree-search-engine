@@ -9,6 +9,6 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await go('solver.html'); await until("document.querySelectorAll('#picks .pick').length > 0", 90000); await wide('solve-simple');
   await ev("cubeProfiles.update(cubeProfiles.active().id,{prefs:{look:'full'}})&&1"); await go('solver.html'); await until("document.querySelectorAll('#picks .pick').length > 0", 90000); await wide('solve');
   await ev("(document.getElementById('settings-btn').click(),1)"); await sleep(200); await wide('options'); await ev("(document.getElementById('settings-close').click(),1)");
-  for (const p of ['algs', 'train', 'methods']) { await go(`${p}.html`); await sleep(2500); await wide(p); }
+  for (const p of ['algs', 'train']) { await go(`${p}.html`); await sleep(2500); await wide(p); }
   await go('algs.html#oll'); await sleep(1500); await ev("(document.querySelector('.case-grid button, .case-grid .case').click(),1)"); await sleep(1500); await wide('case');
 });

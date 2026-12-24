@@ -7,7 +7,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   const next = async () => { await ev("document.getElementById('onboard-next').click()"); await sleep(300); await until("location.pathname.endsWith('solver.html') && document.readyState==='complete' && !!window.treeFor"); };
   const options = () => ev("[...document.querySelectorAll('[data-group=advanced] input, #multislot, #pair-planning')].filter(x=>x.checked).map(x=>x.id||x.value).sort()");
   const edit = async (average) => { await go('index.html?profiles'); await until("!!document.querySelector('[aria-label=average]')"); await set('average', average); await next(); return options(); };
-  await go('index.html'); await until("!!document.getElementById('welcome-start')"); await shot('welcome'); assert.strictEqual(await ev("document.querySelectorAll('.welcome-list li').length"), 4);
+  await go('index.html'); await until("!!document.getElementById('welcome-start')"); await shot('welcome'); assert.strictEqual(await ev("document.querySelectorAll('.welcome-list li').length"), 3);
   await ev("document.getElementById('welcome-start').click()"); await until("!!document.querySelector('[aria-label=average]')");
   assert.ok(!/style|working on|inspection/i.test(await ev("document.getElementById('screen').innerText")));
   await set('name', 'test'); await set('average', '9'); await set('one-handed average', '17.5'); await shot('setup');

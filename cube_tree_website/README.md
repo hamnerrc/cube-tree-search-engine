@@ -245,13 +245,6 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   best alg we generated, from the git-ignored `data/algs/dev.json`. Users
   never see it. Speed budgets: `tools/perf-algs.js`, or
   `tools/perf-quiet.sh` to pause the searches while it measures.
-- **The Methods page** (`methods.html`, `js/methods-ui.js`): the 29 methods in the
-  order of the better supported time model, in groups that say in words how each
-  compares with CFOP; one opened (steps, algs to learn, moves, how sure, the gap
-  in seconds behind "In numbers") or two side by side; "Use this method" sets the
-  profile's. Data: `data/methods.json` and the report, both written by
-  `research/tools/export-ranking.js`. Two-handed only so far. Tests:
-  `test/methods.test.js`, `test/methods-browser.js`.
 - **Offline cache** (`sw.js`, registered by `js/hand.js` on https only): files with a
   `?v=` come from the cache, pages and the manifest from the network. A changed
   script or stylesheet therefore needs a new `?v=`. Test: `test/offline-browser.js`.
