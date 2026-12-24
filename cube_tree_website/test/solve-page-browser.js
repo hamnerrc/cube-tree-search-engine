@@ -45,9 +45,9 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   const end = C.applyAlgorithm(C.SOLVED_FACELETS, `${SCRAMBLE} ${moves}`);
   assert.ok([0, 1, 2, 3, 4, 5].every(f => new Set(end.slice(f * 9, f * 9 + 9)).size === 1), 'solved');
   // the link
-  await ev("navigator.clipboard.writeText = async (t) => { window.copied = t; }"); await ev("document.getElementById('share-btn').click()"); await sleep(100);
-  const link = await ev('window.copied'); assert.ok(link.startsWith('https://cubedb.net/?puzzle=3x3&scramble=D2_L2_F2_U-'), link);
-  assert.strictEqual(decodeURIComponent(link.split('&alg=')[1]).replace(/_/g, ' ').replace(/-/g, "'").split('\n').map(l => l.split('//')[0].trim()).filter(Boolean).join(' '), moves);
+  await ev("navigator.clipboard.writeText = async (t) => { window.copied = t; }"); await ev("document.getElementById('share-btn').click()"); await until('window.copied', 3000);
+  const link = await ev('window.copied'), shared = await ev(`SolveShare.unpack(${JSON.stringify(link.slice(link.indexOf('#')))})`);
+  assert.ok(link.includes('solver.html#share=')); assert.strictEqual(shared.solves[0].scramble, SCRAMBLE); assert.strictEqual(shared.solves[0].text, solution.trim());
   // the history: a new scramble with a step under the solver's own names, then the first solve opened again
   await ev("(()=>{const i=document.querySelector('[aria-label=\"name for cross\"]');i.value='Cross!';i.dispatchEvent(new Event('change'));return 1})()");
   await ev("document.getElementById('new-scramble-btn').click()"); await sleep(300); assert.strictEqual(await ev("document.getElementById('solution-input').value"), '');

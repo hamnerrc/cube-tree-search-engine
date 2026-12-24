@@ -6,8 +6,7 @@
 'use strict';
 
 // Brackets by average solve time in seconds, slowest first: a time t falls in
-// the first bracket with t >= minSeconds. Each has a note (captions.js
-// `<caption>.note`) the onboarding shows with it.
+// the first bracket with t >= minSeconds.
 const SKILL_LEVELS = [
   { id: 'building', minSeconds: 10, caption: 'level.building' },
   { id: 'intermediate', minSeconds: 8, caption: 'level.intermediate' },

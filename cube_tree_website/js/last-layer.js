@@ -221,48 +221,6 @@ const LastLayer = (() => {
     while (b > a && /^U(2|'|)$/.test(toks[b - 1])) b--;
     return toks.slice(a, b).join(' ');
   }
-  const CRITIQUE_MARGIN = 1.08; // times the best alg's cost: less is noise
-  // an alg that is not in the list: its cost next to the best one's, by the page's own rougher score
-  function costOf(body, algs, setId) {
-    const known = algs.find(a => a.alg === body);
-    if (known) return known.score;
-    const best = algs[0];
-    return best.score * AlgSets.llScore(body, null, setId) / AlgSets.llScore(best.alg, null, setId);
-  }
-
-  function critique(start, steps, data) {
-    const items = [];
-    let cube = start;
-    let at = 0;
-    for (const st of steps) {
-      const label = st.label;
-      const stage = stageOf(cube);
-      const sets = SETS_AT[stage] || [];
-      const found = casesOf(cube, data).filter(f => sets.includes(f.setId) && label.startsWith(caseLabel(f.setId, data, f.case)));
-      const body = bodyOf(st.toks);
-      const f = found[0];
-      if (!f || !body) items.push({ key: 'critique.ll.unknown', vars: { label }, at });
-      else {
-        const algs = orderedAlgs(f.setId, f.case);
-        const rank = algs.findIndex(a => a.alg === body);
-        const best = algs[0], mine = costOf(body, algs, f.setId);
-        const mains = mainsOf(caseId(f.setId, f.case)), main = mains[0];
-        if (mains.includes(body)) items.push({ key: 'critique.ll.main', vars: { label }, at });
-        else if (main) {
-          const w = AlgSets.algFor(f.case.algs.find(a => a.alg === main) || best, f.hit, f.setId);
-          items.push({ key: 'critique.ll.notMain', vars: { label }, alt: { key: 'critique.ll.yourAlt', vars: { alg: w.text } }, at });
-        } else if (rank === 0) items.push({ key: 'critique.ll.best', vars: { label }, at });
-        else if (mine <= best.score * CRITIQUE_MARGIN) items.push({ key: 'critique.ll.good', vars: { label }, at });
-        else {
-          const w = AlgSets.algFor(best, f.hit, f.setId);
-          items.push({ key: 'critique.ll.slower', vars: { label }, alt: { key: 'critique.ll.alt', vars: { alg: w.text } }, at });
-        }
-      }
-      try { cube = applyAlgorithm(cube, st.toks.join(' ')); } catch (e) { break; }
-      at += st.toks.length;
-    }
-    return items;
-  }
 
   // The sets as this page asks for them, from the lists of the algs page (AlgData). COLL is asked for
   // from any OLL, so it is OLLCP there; the last-slot subsets are lists of their own there.
@@ -346,8 +304,8 @@ const LastLayer = (() => {
   }
 
   return {
-    loadOlsMore, adopt, setHand, costOf, CRITIQUE_MARGIN, FROM,
-    stageOf, setsFor, restAfter, casesOf, suggestions, readSteps, stepLabel, caseLabel, critique, bodyOf, lastSlotAlgs, load, LOADED, STAGE_RANK,
+    loadOlsMore, adopt, setHand, FROM,
+    stageOf, setsFor, restAfter, casesOf, suggestions, readSteps, stepLabel, caseLabel, bodyOf, lastSlotAlgs, load, LOADED, STAGE_RANK,
     PREFS, setPrefs, caseId, orderedAlgs, lastSlotAllowed, stmOf,
   };
 })();

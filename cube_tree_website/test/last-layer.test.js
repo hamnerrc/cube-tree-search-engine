@@ -81,20 +81,6 @@ test('lines after the F2L read as steps by replay; a line that moves nothing on 
 });
 
 {
-  test('critique: the Sune on the Sune case is my favourite or great; seven Sunes are slower, with an alt', () => {
-    const data = { oll: SETS.oll };
-    const start = after(A.invertAlg(SUNE));
-    const one = L.critique(start, [{ label: 'OLL 27', toks: SUNE.split(' ') }], data);
-    assert.ok(['critique.ll.best', 'critique.ll.good'].includes(one[0].key), one[0].key);
-    const seven = Array(7).fill(SUNE).join(' ').split(' ');
-    assert.strictEqual(L.stageOf(applyAlgorithm(start, seven.join(' '))), 'done');
-    const slow = L.critique(start, [{ label: 'OLL 27', toks: seven }], data);
-    assert.strictEqual(slow[0].key, 'critique.ll.slower');
-    // the alt solves the case from the cube as it stands
-    assert.ok(['oriented', 'auf', 'done'].includes(L.stageOf(applyAlgorithm(start, slow[0].alt.vars.alg))));
-  });
-}
-{
   const data = SETS;
   test('labels name the case: "OLL 27", "PLL T"', () => {
     const start = after(`${TPERM} ${A.invertAlg(SUNE)}`);

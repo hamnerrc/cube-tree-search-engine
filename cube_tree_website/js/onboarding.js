@@ -75,7 +75,7 @@
         }, 'Edit'),
         el('button', {
           type: 'button', class: 'btn quiet', title: 'a code that copies this profile to another device', 'aria-label': `export ${p.name}`,
-          onclick: () => showCode(cubeProfiles.exportCode(p.id)),
+          onclick: () => renderCopy(p.id),
         }, 'Export'),
         el('button', {
           type: 'button', class: 'btn quiet', 'aria-label': `delete ${p.name}`,
@@ -83,43 +83,66 @@
         }, 'Delete'),
       ));
     }
-    const importBox = el('textarea', { class: 'textarea code-box', placeholder: 'paste a profile code', 'aria-label': 'profile code', hidden: true });
-    const importGo = el('button', {
-      type: 'button', class: 'btn', hidden: true,
-      onclick: () => {
-        const p = cubeProfiles.importCode(importBox.value);
-        if (!p) { renderProfiles(caption('profiles.importFailed')); return; }
-        applyProfileLook(p);
-        if (p.onboarded) location.href = 'solver.html'; else startDraft(p);
-      },
-    }, 'Import');
+    const paste = pasteBox();
     const active = cubeProfiles.active();
     body.append(...[
       list,
       message ? el('p', { class: 'sub', text: message }) : null,
       el('div', { class: 'speed-row' },
         active && active.onboarded ? el('a', { class: 'btn primary', href: 'solver.html' }, `Solve as ${active.name} ›`) : null,
-        el('button', { type: 'button', class: 'link-btn', onclick: () => { importBox.hidden = false; importGo.hidden = false; importBox.focus(); } }, caption('profiles.import')),
+        el('button', { type: 'button', class: 'link-btn', onclick: () => { paste.hidden = false; paste.querySelector('textarea').focus(); } }, caption('profiles.import')),
       ),
-      importBox,
-      importGo,
+      paste,
     ].filter(Boolean));
     $('#onboard-nav').hidden = true;
   }
 
-  function showCode(code) {
-    const body = $('#screen');
-    body.innerHTML = '';
-    const box = el('textarea', { class: 'textarea code-box', readonly: true, 'aria-label': 'profile code' });
-    box.value = code;
-    body.append(
-      el('p', { class: 'sub', text: caption('profiles.exported') }),
-      box,
-      el('div', { class: 'speed-row' },
-        el('button', { type: 'button', class: 'btn', onclick: () => { box.select(); try { navigator.clipboard.writeText(code); } catch (e) { document.execCommand('copy'); } } }, 'Copy'),
-        el('button', { type: 'button', class: 'btn quiet', onclick: () => (cubeProfiles.list().length > 1 ? renderProfiles() : startDraft(cubeProfiles.active())) }, 'Back'),
-      ),
-    );
+  // ---- a profile on another device (profile-copy.js) ----
+  const button = (text, onclick, cls = 'btn') => el('button', { type: 'button', class: cls, onclick }, text);
+  const leave = () => (cubeProfiles.list().length > 1 ? renderProfiles() : cubeProfiles.active() ? startDraft(cubeProfiles.active()) : renderWelcome());
+  function screen(title, ...kids) { draft = null; $('#onboard-title').textContent = title; $('#onboard-nav').hidden = true; const body = $('#screen'); body.innerHTML = ''; body.append(...kids.filter(Boolean)); }
+  async function renderCopy(id) {
+    const bundle = cubeProfiles.bundle(id), hash = await ProfileCopy.pack(bundle), link = `${location.href.replace(/[?#].*$/, '')}${hash}`;
+    const file = new File([link], `cubetree-${bundle.profile.name.replace(/[^\p{L}\p{N}]+/gu, '-')}.txt`, { type: 'text/plain' }), copy = button(caption('copy.link'), async () => {
+      try { await navigator.clipboard.writeText(link); copy.textContent = caption('share.copied'); } catch (e) { copy.textContent = 'Copy failed'; }
+    }, 'btn primary');
+    const save = button(caption('copy.file'), () => { const a = el('a', { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+    const send = navigator.canShare && navigator.canShare({ files: [file] }) ? button(caption('copy.send'), () => navigator.share({ files: [file] }).catch(() => null)) : null;
+    screen(caption('profiles.export'), el('p', { class: 'sub', text: caption('copy.out', { what: contents(bundle) }) }),
+      link.length > SolveShare.LONG ? el('p', { class: 'sub', text: caption('copy.long', { n: Math.ceil(link.length / 1000).toLocaleString() }) }) : null, el('div', { class: 'speed-row' }, copy, save, send, button('Back', leave, 'btn quiet')));
+  }
+  // '120 cases marked, 45 solves'
+  function numbers(o) {
+    return ['settings', 'algs', 'solves', 'gone', 'reps', 'steps'].filter(k => o[k]).map(k => caption(`copy.n.${k}${o[k] === 1 ? '.one' : ''}`, { n: o[k].toLocaleString() })).join(', ');
+  }
+  const contents = b => numbers(ProfileCopy.holds(b)) || caption('copy.empty');
+  function pasteBox() {
+    const box = el('textarea', { class: 'textarea code-box', placeholder: caption('copy.paste'), 'aria-label': caption('copy.paste') }), note = el('p', { class: 'sub' });
+    const read = async (text) => { const b = await ProfileCopy.unpack(text); if (b) renderArrival(b); else if (String(text).trim()) note.textContent = caption('profiles.importFailed'); };
+    const file = el('input', { type: 'file', accept: '.txt,text/plain', 'aria-label': caption('copy.pick'), onchange: async () => { if (file.files[0]) read(await file.files[0].text()); } });
+    box.addEventListener('input', () => { note.textContent = ''; read(box.value); });
+    return el('div', { class: 'paste-box', hidden: true }, box, el('label', { class: 'sub' }, caption('copy.pick'), ' ', file), note);
+  }
+  // a profile that has come in: what is in it, and what to do with the one that is here
+  function renderArrival(bundle) {
+    const list = cubeProfiles.list(), here = list.find(p => (p.uid || p.id) === bundle.profile.uid) || cubeProfiles.active() || list[0], own = !!here && (here.uid || here.id) === bundle.profile.uid, name = String(bundle.profile.name || 'cuber');
+    const from = el('p', { class: 'sub', text: caption(bundle.saved ? 'copy.in' : 'copy.in.old', { name, what: contents(bundle), when: new Date(bundle.saved || 0).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }) });
+    const open = () => { applyProfileLook(cubeProfiles.active()); if (cubeProfiles.active().onboarded) location.href = 'solver.html'; else startDraft(cubeProfiles.active()); };
+    if (!here) { screen(caption('copy.title'), from, el('div', { class: 'speed-row' }, button(caption('copy.use'), () => { if (cubeProfiles.restore(bundle)) open(); }, 'btn primary'))); return; }
+    const before = cubeProfiles.bundle(here.id), both = ProfileCopy.merge(before, bundle), news = numbers(both.changes);
+    const put = (b, id, done) => {
+      const p = cubeProfiles.restore(b, id);
+      if (!p) { cubeProfiles.restore(before, here.id); from.textContent = caption('copy.full'); return; }
+      applyProfileLook(cubeProfiles.active());
+      screen(caption('copy.title'), el('p', { class: 'sub', text: done }), el('div', { class: 'speed-row' }, button(caption('copy.go', { name: p.name }), open, 'btn primary'),
+        button(caption('copy.undo'), () => { if (!id) cubeProfiles.remove(p.id); cubeProfiles.restore(before, here.id); applyProfileLook(cubeProfiles.active()); renderArrival(bundle); }, 'btn quiet')));
+    };
+    const choice = (label, text, go, main) => el('div', { class: 'copy-choice' }, button(label, go, `btn${main ? ' primary' : ''}`), el('span', { class: 'sub', text }));
+    screen(caption('copy.title'), from,
+      choice(caption('copy.merge', { name: here.name }), news ? caption('copy.merge.text', { news }) : caption('copy.merge.none'), () => put(both.bundle, here.id, news ? caption('copy.merged', { news }) : caption('copy.merge.none')), true),
+      choice(caption('copy.replace', { name: here.name }), caption('copy.replace.text', { what: contents(before) }), () => put(bundle, here.id, caption('copy.replaced', { name: here.name }))),
+      own ? null : choice(caption('copy.both'), caption('copy.both.text'), () => put(bundle, null, caption('copy.kept', { name }))),
+      el('div', { class: 'speed-row' }, button('Cancel', leave, 'btn quiet')));
   }
 
   function heading(key) {
@@ -235,20 +258,10 @@
 
   // to another device, and back
   function deviceRow() {
-    const box = el('textarea', { class: 'textarea code-box', placeholder: 'paste a profile code', 'aria-label': 'profile code', hidden: true });
-    const go = el('button', {
-      type: 'button', class: 'btn', hidden: true,
-      onclick: () => {
-        const p = cubeProfiles.importCode(box.value);
-        if (!p) { box.value = ''; box.placeholder = caption('profiles.importFailed'); return; }
-        applyProfileLook(p);
-        if (p.onboarded) location.href = 'solver.html'; else startDraft(p);
-      },
-    }, 'Import');
-    return el('div', { class: 'speed-row device-row' },
-      draft.editingId ? el('button', { type: 'button', class: 'link-btn', onclick: () => showCode(cubeProfiles.exportCode(draft.editingId)) }, caption('profiles.export')) : null,
-      el('button', { type: 'button', class: 'link-btn', onclick: () => { box.hidden = go.hidden = false; box.focus(); } }, caption('profiles.import')),
-      box, go);
+    const paste = pasteBox(), id = draft.editingId;
+    return el('div', { class: 'device-row' }, el('div', { class: 'speed-row' },
+      id ? el('button', { type: 'button', class: 'link-btn', onclick: () => renderCopy(id) }, caption('profiles.export')) : null,
+      el('button', { type: 'button', class: 'link-btn', onclick: () => { paste.hidden = false; paste.querySelector('textarea').focus(); } }, caption('profiles.import'))), paste);
   }
 
   function rerender(key) {
@@ -333,9 +346,16 @@
     location.href = 'solver.html';
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     $('#onboard-next').addEventListener('click', next);
     $('#onboard-back').addEventListener('click', back);
+    window.addEventListener('hashchange', () => { if (ProfileCopy.is(location.hash)) location.reload(); });
+    if (ProfileCopy.is(location.hash)) {
+      const b = await ProfileCopy.unpack(location.hash);
+      history.replaceState(null, '', `${location.pathname}?profiles`);      // (a second look at the page is not a second arrival)
+      if (b) { renderArrival(b); return; }
+      screen(caption('copy.title'), el('p', { class: 'sub', text: caption('profiles.importFailed') }), el('div', { class: 'speed-row' }, button('Back', leave))); return;
+    }
     const active = cubeProfiles.active();
     if (params.has('onboard') && active) { startDraft(active); return; }
     if (active && active.onboarded && !params.has('profiles')) { location.replace('solver.html'); return; }

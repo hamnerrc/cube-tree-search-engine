@@ -1806,15 +1806,6 @@ function solutionText(session) {
   return [session.scramble, ...solutionLines(session)].join('\n');
 }
 
-function cubedbUrl(scramble, lines) {
-  const enc = s => encodeURIComponent(String(s).replace(/'/g, '-').replace(/ /g, '_'));
-  return `https://cubedb.net/?puzzle=3x3&scramble=${enc(cleanAlgText(scramble))}&alg=${enc(lines.map(cleanAlgText).join('\n'))}`;
-}
-
-function cleanAlgText(s) {
-  return String(s).trim().replace(/[ \t]+/g, ' ');
-}
-
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     SolveSession, searchCurrentNode, SLOT_INDICES, COLOR_ROTATIONS,
@@ -1826,7 +1817,7 @@ if (typeof module !== 'undefined' && module.exports) {
     postProcessCall, postProcessContext, stepsPathCost,
     isWideAlg, hasWideB, isUnorthodox, withoutWide, dedupeSolutions, mergeRanked, searchMemoKey, splitByFirstMove,
     SEARCH_ENGINE_SHARE, budgetDeadline, callCostRank, MOVE_RESTRICT, PRO_MOVE_RESTRICT,
-    solutionLines, solutionText, moveCounts, cubedbUrl, corpusSolutions,
+    solutionLines, solutionText, moveCounts, corpusSolutions,
     cancelBoundary, cancelledSteps, candidateCancellation,
     lookWeightsFor, planCost, edgeTypeLabel, F2L_SLOTS,
   };

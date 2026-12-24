@@ -86,25 +86,13 @@ test('remove deletes the profile and its scoped settings', () => {
   assert.strictEqual(storage.getItem(`cubetree.session:${p.id}`), null);
 });
 
-test('export code round-trips the profile and its settings into a new profile', () => {
-  const s1 = memoryStorage();
-  const one = createProfileStore(s1);
-  const p = one.create({ name: 'Zoë ⑂', searcher: 3, answers: { speed: 11, goals: ['multislot'] }, prefs: { theme: 'violet' } });
+test('a code from before is still read; a copy keeps who it is of', () => {
+  const s1 = memoryStorage(), one = createProfileStore(s1), p = one.create({ name: 'Zoë ⑂', searcher: 3, answers: { speed: 11, goals: ['multislot'] }, prefs: { theme: 'violet' } });
   s1.setItem(one.key('cubetree.criteria'), '{"colors":["white","yellow"]}');
-  const code = one.exportCode(p.id);
-  assert.ok(/^[A-Za-z0-9+/=]+$/.test(code), 'plain base64');
-  const s2 = memoryStorage();
-  const two = createProfileStore(s2);
-  const q = two.importCode(code);
-  assert.ok(q && q.id !== undefined);
-  assert.strictEqual(q.name, 'Zoë ⑂');
-  assert.strictEqual(q.searcher, 3);
-  assert.deepStrictEqual(q.answers, { speed: 11, goals: ['multislot'] });
-  assert.strictEqual(q.prefs.theme, 'violet');
-  assert.strictEqual(two.active().id, q.id);
-  assert.strictEqual(s2.getItem(`cubetree.criteria:${q.id}`), '{"colors":["white","yellow"]}');
-  assert.strictEqual(two.importCode('not a code!'), null);
-  assert.strictEqual(two.importCode(''), null);
+  const b = one.bundle(p.id), code = Buffer.from(JSON.stringify(b), 'utf8').toString('base64'), s2 = memoryStorage(), two = createProfileStore(s2), q = two.importCode(code);
+  assert.strictEqual(q.name, 'Zoë ⑂'); assert.strictEqual(q.searcher, 3); assert.deepStrictEqual(q.answers, { speed: 11, goals: ['multislot'] }); assert.strictEqual(q.prefs.theme, 'violet'); assert.strictEqual(q.uid, p.uid);
+  assert.strictEqual(two.active().id, q.id); assert.strictEqual(s2.getItem(`cubetree.criteria:${q.id}`), '{"colors":["white","yellow"]}');
+  assert.strictEqual(two.importCode('not a code!'), null); assert.strictEqual(two.importCode(''), null);
 });
 
 test('a throwing storage (private mode) never throws out of the store', () => {
@@ -148,7 +136,7 @@ test('marks: known, learning, neither; own algs; all of it in the profile code',
   store.setMainAlg(p.id, 'oll/9', "R' U R"); store.setMainAlg(p.id, 'oll/8', 'x'); store.setMainAlg(p.id, 'oll/8', 'x', false);
   assert.deepStrictEqual(store.algs(p.id).main, { 'oll/2': ['R U R'], 'oll/9': ['R U R', "R' U R"] });
   const a = store.algs(p.id); assert.ok(a.learning['oll/2'] && !a.known['oll/2'] && !a.known['oll/9'], 'a star says nothing about knowing it');
-  assert.deepStrictEqual(createProfileStore(memoryStorage()).importCode(store.exportCode(p.id)).algs, a);
+  assert.deepStrictEqual(createProfileStore(memoryStorage()).restore(store.bundle(p.id)).algs, a);
   store.setOwnAlgs(p.id, 'oll/2', []); assert.deepStrictEqual(store.algs(p.id).own, {});
 });
 test('a mark belongs to an alg, the star only says which one is used; the case goes by the starred one', () => {
@@ -159,7 +147,7 @@ test('a mark belongs to an alg, the star only says which one is used; the case g
   store.setMainAlg(p.id, c, 'A'); assert.strictEqual(of()[0], 'known', 'both starred: one of them is known'); store.setMainAlg(p.id, c, 'A', false); assert.strictEqual(of()[0], 'learning');
   store.setMark(p.id, c, ''); assert.deepStrictEqual(of(), ['', { A: 'known' }]); store.setAlgMark(p.id, c, 'A', ''); assert.deepStrictEqual(of(), ['', null]);
   store.setMainAlg(p.id, c, 'B', false); store.setMark(p.id, c, 'known'); store.setAlgMark(p.id, c, 'C', 'learning', ['A']); assert.deepStrictEqual(of(), ['known', { A: 'known', C: 'learning' }], 'without a star the best alg stands for the case');
-  assert.deepStrictEqual(createProfileStore(memoryStorage()).importCode(store.exportCode(p.id)).algs, store.algs(p.id));
+  assert.deepStrictEqual(createProfileStore(memoryStorage()).restore(store.bundle(p.id)).algs, store.algs(p.id));
 });
 
 if (failures) { console.error(`\n${failures} test(s) failed.`); process.exit(1); }

@@ -136,6 +136,11 @@ test('lines that finish nothing merge into the next step; junk is never refused'
   assert.strictEqual(junk.steps.length, 0);
   assert.deepStrictEqual(junk.tail.tokens, ['hello', 'R', 'Q2']);
   assert.deepStrictEqual(editorLines('hello R Q2 // what')[0].tokens.map(t => t.valid), [false, true, false]);
+  // as reconstructions are written elsewhere: brackets, Rw, moves without spaces, curly apostrophes
+  const spelled = t => editorLines(t)[0].tokens.map(x => [x.tok, t.slice(x.start, x.end)]);
+  assert.deepStrictEqual(spelled("(U R U') F2 // a (b)"), [['U', 'U'], ['R', 'R'], ["U'", "U'"], ['F2', 'F2']]);
+  assert.deepStrictEqual(spelled("Rw2 RUR'x2 U’ D3"), [['r2', 'Rw2'], ['R', 'R'], ['U', 'U'], ["R'", "R'"], ['x2', 'x2'], ["U'", 'U’'], ["D'", 'D3']]);
+  assert.deepStrictEqual(editorLines('cross Rb 3Rw')[0].tokens.map(t => t.valid), [false, true, true, false]);
 });
 
 test('userStepRow refuses a step that breaks the cross or a solved pair', () => {

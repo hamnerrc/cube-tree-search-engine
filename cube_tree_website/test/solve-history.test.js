@@ -4,8 +4,8 @@ const { SolveHistory } = require(J('solve-history.js')), { StepNames } = require
 const mem = { v: {}, getItem: k => (k in mem.v ? mem.v[k] : null), setItem: (k, v) => { if (v.length > 4000) throw new Error('full'); mem.v[k] = v; } }, h = SolveHistory.open(mem, 'k');
 h.save('R U', '', '2h'); assert.deepStrictEqual(h.list(), []);
 h.save('R U', "x // cross\n", '2h', 1); h.save('F D', 'R', 'oh', 2); h.save('R U', "x // cross\nR U R'", '2h', 3);
-assert.deepStrictEqual(h.list(), [{ t: 2, scramble: 'F D', text: 'R', hand: 'oh' }, { t: 1, scramble: 'R U', text: "x // cross\nR U R'", hand: '2h' }]);
-assert.strictEqual(SolveHistory.moves(h.list()[1].text), "x R U R'"); h.save('F D', '', 'oh'); assert.strictEqual(h.list().length, 1); h.remove('R U'); assert.strictEqual(h.list().length, 0);
+assert.deepStrictEqual(h.list(), [{ t: 2, scramble: 'F D', text: 'R', hand: 'oh' }, { t: 1, scramble: 'R U', text: "x // cross\nR U R'", hand: '2h', m: 3 }]);
+assert.strictEqual(SolveHistory.moves(h.list()[1].text), "x R U R'"); h.save('F D', '', 'oh'); assert.strictEqual(h.list().length, 1); h.remove('R U'); assert.strictEqual(h.list().length, 0); assert.deepStrictEqual(Object.keys(h.gone()).sort(), ['F D', 'R U']);
 for (let i = 0; i < 200; i++) h.save(`R${i}`, 'R U R U', '2h', i);
 const l = h.list(); assert.ok(l.length > 20 && l[0].scramble === 'R199', 'a full store keeps the newest'); mem.v.k = '{bad'; assert.deepStrictEqual(h.list(), []);
 assert.deepStrictEqual([StepNames.first(0), StepNames.first(2), StepNames.pair(1), StepNames.pair(2, 3)], ['cross', 'xxcross', '1st pair', '2nd/3rd pairs']);

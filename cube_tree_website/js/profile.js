@@ -6,7 +6,8 @@
 const PROFILE_STORE_KEY = 'cubetree.profiles';
 const PROFILE_STORE_VERSION = 1;
 const LEGACY_PROFILE_KEYS = ['cubetree.criteria', 'cubetree.view', 'cubetree.session'];
-const EXPORTED_PROFILE_KEYS = ['cubetree.criteria', 'cubetree.view'];
+// everything kept for a profile beside it; the scrambles open now (session) stay on their device
+const EXPORTED_PROFILE_KEYS = ['cubetree.criteria', 'cubetree.view', 'cubetree.hand', 'cubetree_algs_view', 'cubetree.history', 'cubetree.gone', 'cubetree.drill', 'cubetree.train'];
 // keys from before the rename, moved over once
 const OLD_KEY_NAMES = { 'cubecrit_search_criteria': 'cubetree.criteria', 'cubecrit_view_prefs': 'cubetree.view', 'cubecrit_session_state': 'cubetree.session' };
 const PROFILE_DEFAULT_PREFS = { theme: 'light', animSpeed: 1, ghost: true, metric: 'stm', pace: 'own', stickers: 'usual', plastic: 'black' };
@@ -32,14 +33,13 @@ function defaultProfileStorage() {
   return memoryStorage();
 }
 
+// A link with someone's solves (solve-share.js): the page opens with a solver of its own that lives in memory only. Nothing of the profiles kept
+// here is read or changed.
+const SHARED_VIEW = typeof window !== 'undefined' && typeof location !== 'undefined' && String(location.hash || '').startsWith('#share=');
+const siteStorage = SHARED_VIEW ? memoryStorage() : defaultProfileStorage();
+
 function newProfileId() {
   return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-}
-
-function encodeProfileCode(obj) {
-  const json = JSON.stringify(obj);
-  if (typeof Buffer !== 'undefined') return Buffer.from(json, 'utf8').toString('base64');
-  return btoa(unescape(encodeURIComponent(json)));
 }
 
 function decodeProfileCode(code) {
@@ -96,16 +96,19 @@ function createProfileStore(storage = defaultProfileStorage()) {
     if (Object.keys(m).length) a.perAlg[c] = m; else delete a.perAlg[c];
     return m;
   }
-  function editAlgs(id, f) {
+  // (cases: when each was changed last is kept, for two copies of a profile put together: profile-copy.js)
+  function editAlgs(id, cases, f) {
     const s = load(), p = s.profiles[id];
     if (!p) return null;
     p.algs = algsOf(p);
     f(p.algs);
+    stamp(p, [].concat(cases).map(c => `alg:${c}`));
     save(s);
     return p.algs;
   }
 
   const scoped = (base, id) => `${base}:${id}`;
+  function stamp(p, what) { const now = Date.now(); p.at = { ...p.at }; for (const k of what) p.at[k] = now; }
 
   let now = { text: undefined, p: null };
   const store = {
@@ -127,6 +130,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
       const id = newProfileId();
       const profile = {
         id,
+        uid: id,     // the same on every device it is copied to
         name: String(fields.name || 'cuber').slice(0, 24),
         searcher: fields.searcher || 0,
         createdAt: Date.now(),
@@ -154,6 +158,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
       if (patch.answers) next.answers = { ...p.answers, ...patch.answers };
       if (patch.prefs) next.prefs = { ...p.prefs, ...patch.prefs };
       next.id = id;
+      stamp(next, ['answers', 'prefs'].flatMap(k => Object.keys(patch[k] || {}).filter(x => JSON.stringify(patch[k][x]) !== JSON.stringify((p[k] || {})[x])).map(x => `${k}.${x}`)));
       s.profiles[id] = next;
       save(s);
       return next;
@@ -169,7 +174,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
     algs(id) { return algsOf(load().profiles[id]); },
     // on: the alg becomes one of theirs; off: it no longer is. What they know stays as it is
     setMainAlg(id, caseId, alg, on = true) {
-      return editAlgs(id, (a) => {
+      return editAlgs(id, caseId, (a) => {
         spell(a, caseId, a.main[caseId] || []);
         const l = (a.main[caseId] || []).filter(x => x !== alg);
         if (on) l.push(alg);
@@ -179,7 +184,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
     },
     // mark: 'known', 'learning' or '' (neither), for the algs in use
     setMark(id, caseIds, mark) {
-      return editAlgs(id, (a) => {
+      return editAlgs(id, caseIds, (a) => {
         for (const c of [].concat(caseIds)) {
           if (a.perAlg[c]) { if (a.main[c]) markAlgs(a, c, a.main[c], mark); else delete a.perAlg[c]; }
           markCase(a, c, mark);
@@ -188,7 +193,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
     },
     // for one alg; used: the algs the mark of the case stands for so far
     setAlgMark(id, caseId, alg, mark, used = []) {
-      return editAlgs(id, (a) => {
+      return editAlgs(id, caseId, (a) => {
         spell(a, caseId, a.main[caseId] || used);
         const m = markAlgs(a, caseId, [alg], mark);
         markCase(a, caseId, bestMark((a.main[caseId] || Object.keys(m)).map(x => m[x])));
@@ -196,7 +201,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
     },
     setKnown(id, caseIds, on = true) { return store.setMark(id, caseIds, on ? 'known' : ''); },
     setOwnAlgs(id, caseId, list) {
-      return editAlgs(id, (a) => { if (list && list.length) a.own[caseId] = list; else delete a.own[caseId]; });
+      return editAlgs(id, caseId, (a) => { if (list && list.length) a.own[caseId] = list; else delete a.own[caseId]; });
     },
     signOut() {
       const s = load();
@@ -209,55 +214,58 @@ function createProfileStore(storage = defaultProfileStorage()) {
       delete s.profiles[id];
       if (s.activeId === id) s.activeId = null;
       save(s);
-      for (const k of LEGACY_PROFILE_KEYS) safeRemove(scoped(k, id));
+      for (const k of new Set([...LEGACY_PROFILE_KEYS, ...EXPORTED_PROFILE_KEYS])) safeRemove(scoped(k, id));
       return true;
     },
     key(base) {
       const s = load();
       return s.activeId ? scoped(base, s.activeId) : base;
     },
-    exportCode(id) {
-      const p = load().profiles[id];
-      if (!p) return '';
-      const data = {};
-      for (const k of EXPORTED_PROFILE_KEYS) {
-        const v = safeGet(scoped(k, id));
-        if (v !== null) data[k] = v;
-      }
+    // a profile with everything kept for it, as one object: { v, saved, profile, data: { key: its text } }
+    bundle(id) {
+      const p = load().profiles[id], data = {};
+      if (!p) return null;
+      for (const k of EXPORTED_PROFILE_KEYS) { const v = safeGet(scoped(k, id)); if (v !== null) data[k] = v; }
       const { id: _drop, ...profile } = p;
-      return encodeProfileCode({ v: PROFILE_STORE_VERSION, profile, data });
+      return { v: PROFILE_STORE_VERSION, saved: Date.now(), profile: { ...profile, uid: p.uid || id }, data };
     },
-    importCode(code) {
-      let obj;
-      try { obj = decodeProfileCode(code); } catch (err) { return null; }
+    // a bundle as profile id, in place of what is there; without id: as a new profile, signed in
+    restore(obj, into = null) {
       if (!obj || !obj.profile || typeof obj.profile !== 'object') return null;
-      const s = load();
-      const id = newProfileId();
-      const p = obj.profile;
+      const s = load(), id = into || newProfileId(), p = obj.profile, old = s.profiles[id];
+      if (into && !old) return null;
       s.profiles[id] = {
         id,
+        uid: String((old && old.uid) || p.uid || id).slice(0, 40),
         name: String(p.name || 'cuber').slice(0, 24),
         searcher: p.searcher || p.avatar || 0,
-        createdAt: Date.now(),
+        createdAt: (old && old.createdAt) || Date.now(),
         onboarded: !!p.onboarded,
         answers: { ...(p.answers || {}) },
         prefs: { ...PROFILE_DEFAULT_PREFS, ...(p.prefs || {}) },
         algs: algsOf(p),
+        at: Object.fromEntries(Object.entries(p.at || {}).filter(([, t]) => Number.isFinite(t))),
       };
       s.activeId = id;
       save(s);
       for (const k of EXPORTED_PROFILE_KEYS) {
-        const old = Object.keys(OLD_KEY_NAMES).find(o => OLD_KEY_NAMES[o] === k);
-        const v = obj.data && (typeof obj.data[k] === 'string' ? obj.data[k] : obj.data[old]);
-        if (typeof v === 'string') safeSet(scoped(k, id), v);
+        const was = Object.keys(OLD_KEY_NAMES).find(o => OLD_KEY_NAMES[o] === k), v = obj.data && (typeof obj.data[k] === 'string' ? obj.data[k] : obj.data[was]);
+        if (typeof v === 'string') { if (!safeSet(scoped(k, id), v)) return null; } else if (into) safeRemove(scoped(k, id));
       }
       return s.profiles[id];
+    },
+    // the code from before profile-copy.js, still read
+    importCode(code) {
+      let obj;
+      try { obj = decodeProfileCode(code); } catch (err) { return null; }
+      return store.restore(obj);
     },
   };
   return store;
 }
 
-const cubeProfiles = typeof window !== 'undefined' ? createProfileStore() : null;
+const cubeProfiles = typeof window !== 'undefined' ? createProfileStore(siteStorage) : null;
+if (SHARED_VIEW) cubeProfiles.create({ name: 'guest', onboarded: true });
 
 function profileKey(base) {
   return cubeProfiles ? cubeProfiles.key(base) : base;
@@ -290,7 +298,7 @@ if (DARK_SYSTEM && DARK_SYSTEM.addEventListener) DARK_SYSTEM.addEventListener('c
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    createProfileStore, memoryStorage, profileKey, encodeProfileCode, decodeProfileCode,
+    createProfileStore, memoryStorage, profileKey, decodeProfileCode,
     simpleLook, SIMPLE_FROM, PROFILE_STORE_KEY, LEGACY_PROFILE_KEYS, PROFILE_DEFAULT_PREFS, PROFILE_THEMES,
   };
 }

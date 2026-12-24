@@ -1,0 +1,65 @@
+/**
+ * Solves in a link. They are packed into the part of the address after the #, which a browser never sends to a server; who opens the link
+ * reads them from there. A shared solve holds what the history holds: scramble, solution, hand, method, date, title, result.
+ */
+'use strict';
+
+const SolveShare = (() => {
+  const MARK = '#share=', MOST = 2000, SIZE = 8e6;
+  // (an address longer than this is cut off in some chats)
+  const LONG = 2000;
+  const to64 = (b) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const from64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  // through a (de)compressor; more than `most` bytes: not one of ours
+  async function through(bytes, stream, most = Infinity) {
+    const w = stream.writable.getWriter(), r = stream.readable.getReader(), parts = []; let n = 0;
+    const put = w.write(bytes).then(() => w.close()); put.catch(() => null);
+    for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > most) { r.cancel().catch(() => null); throw new Error('too long'); } parts.push(value); }
+    await put;
+    const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  }
+  const text = (x, most) => String(x === undefined || x === null ? '' : x).slice(0, most);
+  // what may come out of a link is only this, whatever is in it
+  function solve([scramble, solution, hand, method, t, title, result]) {
+    const x = { t: Number.isFinite(t) && t > 0 && t < 1e14 ? t : 0, scramble: text(scramble, 1000), text: text(solution, 20000), hand: hand === 'oh' ? 'oh' : '2h' };
+    if (method) x.method = text(method, 40); if (title) x.title = text(title, 100); if (Number(result) > 0 && Number(result) < 36000) x.result = Number(result);
+    return x;
+  }
+  const COLOURS = ['white', 'yellow', 'green', 'blue', 'red', 'orange'];
+  // any object as text for an address, and back; more than `most` bytes: refused
+  async function squeeze(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    return typeof CompressionStream === 'undefined' ? `0${to64(bytes)}` : `1${to64(await through(bytes, new CompressionStream('deflate-raw')))}`;
+  }
+  async function open(code, most = SIZE) {
+    const kind = code[0], bytes = from64(code.slice(1));
+    return JSON.parse(new TextDecoder().decode(kind === '1' ? await through(bytes, new DecompressionStream('deflate-raw'), most) : kind === '0' ? bytes : null));
+  }
+  /** the part after the #, for solves as the history has them; colours: the cross colours the solver uses */
+  async function pack(solves, colours = []) {
+    const rows = solves.slice(0, MOST).map((x) => { const r = [x.scramble, x.text, x.hand === 'oh' ? 'oh' : 0, x.method || 0, x.t || 0, x.title || 0, x.result || 0]; while (r.length > 2 && !r[r.length - 1]) r.pop(); return r; });
+    return MARK + await squeeze([COLOURS.map((c, i) => (colours.includes(c) ? i : '')).join(''), rows]);
+  }
+  /** { solves, colours } of an address' #, or null when there are none to read */
+  async function unpack(hash) {
+    try {
+      if (!is(hash)) return null;
+      const [which, rows] = await open(hash.slice(MARK.length));
+      const list = rows.slice(0, MOST).filter(Array.isArray).map(solve).filter(x => x.scramble);
+      return list.length ? { solves: list, colours: COLOURS.filter((c, i) => String(which).includes(i)) } : null;
+    } catch (e) { return null; }
+  }
+  // A solve in the address of another site's page: CubeDB (scramble, alg, title, time) or alg.cubing.net (setup, alg). There _ is a space and - an apostrophe.
+  const METHODS = [['Roux', /\b(fb|sb|f2b|cmll|lse|first block|second block)\b/i], ['ZZ-OCLL', /\b(eo ?line|eo ?cross|eo ?arrow)\b/i], ['Petrus', /\b(2x2x[23]|petrus)\b/i]];
+  function fromLink(address) {
+    const m = String(address).trim().match(/^(?:https?:\/\/)?(?:www\.)?(cubedb\.net|alg\.cubing\.net)\/?\?(\S+)$/i);
+    if (!m) return null;
+    const q = new URLSearchParams(m[2]), moves = k => (q.get(k) || '').replace(/_/g, ' ').replace(/-/g, "'").replace(/&#45;/g, '-').replace(/\r/g, ''), x = solve([moves(m[1].toLowerCase() === 'cubedb.net' ? 'scramble' : 'setup').replace(/\s+/g, ' ').trim(), moves('alg').split('\n').map(l => l.trim()).join('\n').trim(), '2h', '', 0, (q.get('title') || '').replace(/_/g, ' ').trim(), Number(q.get('time'))]);
+    const m2 = METHODS.find(([, re]) => re.test((x.text.match(/\/\/.*/g) || []).join(' '))); if (m2) x.method = m2[0];
+    return x.text || x.scramble ? x : null;
+  }
+  const is = hash => String(hash || '').startsWith(MARK);
+  return { pack, unpack, is, fromLink, squeeze, open, LONG };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = { SolveShare };

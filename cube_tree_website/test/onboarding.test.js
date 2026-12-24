@@ -80,7 +80,7 @@ test('settingsFromAnswers: the average, then inspection and goals on top; withou
 
 test('every caption key named by the onboarding data and the info dialog exists', () => {
   const keys = [
-    ...SKILL_LEVELS.flatMap(x => [x.caption, `${x.caption}.note`]), ...LEARNING_GOALS.map(x => x.caption),
+    ...SKILL_LEVELS.map(x => x.caption), ...LEARNING_GOALS.map(x => x.caption),
     ...INSPECTION_OPTIONS.map(x => x.caption),
     ...INFO_SECTION_KEYS.flatMap(k => [`info.${k}.title`, `info.${k}.text`]),
   ];

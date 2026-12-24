@@ -6,8 +6,10 @@
 /**
  * The lines of an editor text: [{ start, end, code, comment, tokens: [{ tok,
  * start, end, valid }] }], offsets into `text`; `code` is the part before
- * '//'.
+ * '//'. `tok` is the move in the site's own spelling: brackets left out, Rw as r, D3 as D'.
  */
+const ONE_MOVE = /(?:[URFDLB]w?|[urfdlbMESxyz])(?:[23]['’`]?|['’`][23]?)?/g, GLUED = new RegExp(`^(?:${ONE_MOVE.source})+$`);
+const plainMove = raw => raw.replace(/[’`]/g, "'").replace(/^([URFDLB])w/, (_, f) => f.toLowerCase()).replace(/'([23])$/, "$1'").replace(/^([^RLrl])3'$/, '$1').replace(/^([^RLrl])3$/, "$1'");
 function editorLines(text) {
   const out = [];
   let start = 0;
@@ -15,10 +17,12 @@ function editorLines(text) {
     const cut = raw.indexOf('//');
     const code = cut >= 0 ? raw.slice(0, cut) : raw;
     const tokens = [];
-    const re = /\S+/g;
+    const re = /[^\s()[\]{},]+/g;
     let m;
     while ((m = re.exec(code))) {
-      tokens.push({ tok: m[0], start: start + m.index, end: start + m.index + m[0].length, valid: isMoveToken(m[0]) });
+      // (moves may be written without spaces between them)
+      let at = start + m.index;
+      for (const raw of GLUED.test(m[0]) ? m[0].match(ONE_MOVE) : [m[0]]) { const tok = plainMove(raw); tokens.push({ tok, start: at, end: at + raw.length, valid: isMoveToken(tok) }); at += raw.length; }
     }
     out.push({ start, end: start + raw.length, code, comment: cut >= 0 ? raw.slice(cut + 2).trim() : null, commentStart: cut >= 0 ? start + cut : -1, tokens });
     start += raw.length + 1;

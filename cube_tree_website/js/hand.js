@@ -9,13 +9,14 @@ const Hand = (() => {
   const HANDS = [['2h', '2H', 'Two-handed'], ['oh', 'OH', 'One-handed']];
   const listeners = [];
   const storeKey = () => (typeof profileKey === 'function' ? profileKey(KEY) : KEY);
+  const store = () => (typeof siteStorage !== 'undefined' ? siteStorage : localStorage);
   let hand = null;
   // a profile that does only one of them has no switch
   const only = () => { const p = typeof cubeProfiles !== 'undefined' && cubeProfiles && cubeProfiles.active(), h = p && p.answers && p.answers.hands; return h === '2h' || h === 'oh' ? h : null; };
   function get() {
     if (only()) return only();
     if (hand) return hand;
-    try { hand = localStorage.getItem(storeKey()); } catch (e) { /* blocked */ }
+    try { hand = store().getItem(storeKey()); } catch (e) { /* blocked */ }
     if (hand !== 'oh') hand = '2h';
     return hand;
   }
@@ -31,7 +32,7 @@ const Hand = (() => {
   function set(h) {
     if (h === get()) return;
     hand = h;
-    try { localStorage.setItem(storeKey(), h); } catch (e) { /* blocked */ }
+    try { store().setItem(storeKey(), h); } catch (e) { /* blocked */ }
     render();
     listeners.forEach(f => f(h));
   }
@@ -56,7 +57,7 @@ const Hand = (() => {
     });
   }
   window.addEventListener('storage', (e) => {
-    if (e.key !== storeKey() || !e.newValue || e.newValue === hand) return;
+    if (store() !== localStorage || e.key !== storeKey() || !e.newValue || e.newValue === hand) return;
     hand = e.newValue;
     render();
     listeners.forEach(f => f(hand));

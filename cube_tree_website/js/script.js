@@ -15,6 +15,8 @@ const RETIRED_OPTIONS = ['simplified_pseudo', 'multislotting'];
 const CRITERIA_VERSION = 4;
 // Every saved setting is kept per profile (profile.js;
 // unscoped where profile.js is not loaded, e.g. Node tests).
+// (where a profile's things are kept: profile.js)
+const siteStore = () => (typeof siteStorage !== 'undefined' ? siteStorage : localStorage);
 const scopedKey = (base) => (typeof profileKey === 'function' ? profileKey(base) : base);
 
 const sample = (array) => array[Math.floor(Math.random() * array.length)];
@@ -51,7 +53,7 @@ function populateScrambles() {
 
 function restoreTextareaState() {
     const textareaNode = document.getElementById('scramble-input');
-    const rawState = localStorage.getItem(scopedKey(STORAGE_KEY));
+    const rawState = siteStore().getItem(scopedKey(STORAGE_KEY));
     if (!textareaNode || !rawState) return;
 
     const { scrambles } = JSON.parse(rawState);
@@ -64,10 +66,10 @@ function clearScrambleData() {
     const textareaNode = document.getElementById('scramble-input');
     if (textareaNode) textareaNode.value = '';
 
-    localStorage.removeItem(scopedKey(STORAGE_KEY));
+    siteStore().removeItem(scopedKey(STORAGE_KEY));
     // A fresh scramble list must not resurrect progress persisted against a
     // different (now-cleared) search criteria blob.
-    localStorage.removeItem(scopedKey(SESSION_STATE_KEY));
+    siteStore().removeItem(scopedKey(SESSION_STATE_KEY));
 }
 
 function persistAndNavigate() {
@@ -87,12 +89,12 @@ function persistAndNavigate() {
         scrambles
     };
 
-    localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...searchCriteria, version: CRITERIA_VERSION })));
+    siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...searchCriteria, version: CRITERIA_VERSION })));
     window.location.href = 'solver.html';
 }
 
 function restoreCheckboxState() {
-    const rawState = localStorage.getItem(scopedKey(STORAGE_KEY));
+    const rawState = siteStore().getItem(scopedKey(STORAGE_KEY));
     if (!rawState) return;
 
     const { colors = [], advanced = [] } = normalizeCriteria(JSON.parse(rawState));
@@ -124,22 +126,23 @@ function normalizeCriteria(criteria) {
 }
 
 function loadSearchCriteria() {
-    const rawState = localStorage.getItem(scopedKey(STORAGE_KEY));
+    const rawState = siteStore().getItem(scopedKey(STORAGE_KEY));
     return rawState ? normalizeCriteria(JSON.parse(rawState)) : null;
 }
 
-function criteriaFromProfile(saved) {
+// scrambles: of the solves in a shared link
+function criteriaFromProfile(saved, scrambles = null) {
     const p = typeof cubeProfiles !== 'undefined' && cubeProfiles ? cubeProfiles.active() : null;
     if (!p || typeof settingsFromAnswers !== 'function') return null;
     const settings = settingsFromAnswers(p.answers);
-    const scramble = typeof Scrambles !== 'undefined' ? Scrambles.now() : generateScramble();
+    const scramble = scrambles || [typeof Scrambles !== 'undefined' ? Scrambles.now() : generateScramble()];
     const criteria = normalizeCriteria({
         colors: (saved && saved.colors && saved.colors.length) ? saved.colors : settings.colors,
         advanced: (saved && saved.advanced) || settings.advanced,
-        scrambles: [scramble],
+        scrambles: scramble,
         version: CRITERIA_VERSION,
     });
-    try { localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(criteria)); } catch (err) { /* private mode: this visit only */ }
+    try { siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(criteria)); } catch (err) { /* private mode: this visit only */ }
     return criteria;
 }
 
@@ -1530,8 +1533,15 @@ if (typeof document !== 'undefined') {
         };
 
         let criteria = null;
+        const shared = typeof SolveShare !== 'undefined' && SolveShare.is(window.location.hash) ? await SolveShare.unpack(window.location.hash) : null;
+        if (shared) {
+            window.sharedSolves = shared.solves;
+            criteria = criteriaFromProfile({ colors: shared.colours }, shared.solves.map(x => x.scramble));
+            restoreTextareaState();
+            restoreCheckboxState();
+        }
         try {
-            criteria = loadSearchCriteria();
+            criteria = criteria || loadSearchCriteria();
         } catch (err) {
             criteria = null;
         }

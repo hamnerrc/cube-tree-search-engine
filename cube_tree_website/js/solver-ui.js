@@ -293,6 +293,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const OWN_LAST_LAYER = ['CFOP', 'CFOP-COLL', 'CFOP-ZBLL', 'CFOP-1LLL', 'ZB', 'CFOP-WV'];
   const plainMethod = id => (!methodById(id) || OWN_LAST_LAYER.includes(id) ? 'CFOP' : id);
   const methodOf = session => plainMethod(session._method || (answers().method || {})[Hand.get()] || 'CFOP');
+  // the method a solve goes by, also when it was not chosen for it
+  const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
   const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
@@ -477,11 +479,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return lines.join('\n');
   }
 
-  function solutionCounts(session) {
+  function wholeAlg(session) {
     const algs = cancelledSteps(session.committedRows.map(row => row.coreAlg || '')).map(st => st.alg);
     if (llRead) for (const st of llRead.steps) algs.push(st.toks.join(' '));
-    return countText(algs.join(' '));
+    return algs.join(' ');
   }
+  const solutionCounts = session => countText(wholeAlg(session));
+  const countAll = session => ['stm', 'htm', 'qtm', 'etm'].map(m => `${countMoves(wholeAlg(session), m)} ${m.toUpperCase()}`).join(', ');
 
   // the time of what is written so far: { seconds } of the fastest solver, or null
   function solutionTime(session) {
@@ -525,7 +529,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (share) share.disabled = !lines.length && !tailText();
     const count = $('move-count');
     const any = lines.length || (llRead && llRead.steps.length);
-    if (count) count.textContent = any ? solutionCounts(session) : '';
+    if (count) { count.textContent = any ? solutionCounts(session) : ''; count.title = any ? caption('solve.counts.title', { all: countAll(session) }) : ''; }
+    const tps = $('solve-tps'); if (tps) tps.textContent = any && session._result ? caption('solve.tps', { tps: (countMoves(wholeAlg(session), 'stm') / session._result).toFixed(2) }) : '';
     const time = $('solve-time'), t = any ? solutionTime(session) : null;
     if (time) { time.textContent = t ? caption(isSolved() ? 'solve.time' : 'solve.time.sofar', { t: Pace.text(t.seconds, hand()) }) : ''; time.classList.toggle('done', isSolved()); time.title = t ? caption('solve.time.title') : ''; }
   }
@@ -557,10 +562,66 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const share = $('share-btn');
     if (share) share.addEventListener('click', () => {
       const session = sessions.get(activeIndex);
-      if (session) copyToClipboard(share, 'Share', cubedbUrl(session.scramble, [...solutionLines(session), ...tailText().split('\n').filter(Boolean)]), 'Link copied');
+      if (session) shareSolves(share, 'Share', [{ scramble: session.scramble, text: editor.value.trim(), hand: hand(), method: methodFor(session._method, hand()), title: session._title, result: session._result, t: Date.now() }]);
     });
     const whole = $('solve-btn');
     if (whole) whole.addEventListener('click', () => { if (writing) stopWriting(); else writeSolve(); });
+  }
+
+  // solves: as in the history. The link opens this page with them, for whoever has it.
+  async function shareSolves(btn, label, solves) {
+    const link = `${location.href.replace(/[?#].*$/, '')}${await SolveShare.pack(solves, getCheckedColors())}`;
+    copyToClipboard(btn, label, link, caption(link.length > SolveShare.LONG ? 'share.long' : 'share.copied', { n: link.length.toLocaleString() }));
+  }
+
+  // ---- title, result, and what can be done to the moves ----
+  function showMeta() {
+    const s = sessions.get(activeIndex) || {}, title = $('solve-title'), result = $('solve-result');
+    if (title && document.activeElement !== title) title.value = s._title || '';
+    if (result && document.activeElement !== result) result.value = s._result ? String(s._result) : '';
+    if ($('as-alg')) $('as-alg').checked = !!s._asAlg;
+  }
+  // '9.87', '9,87' or '1:02.45' in seconds
+  function secondsOf(text) { const m = String(text).trim().replace(',', '.').match(/^(?:(\d{1,2}):)?(\d{1,4}(?:\.\d{0,3})?)$/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : 0; }
+  // (the browser's own undo gets it back)
+  function replaceText(text) {
+    endPreview(); editor.focus(); editor.select();
+    if (!document.execCommand('insertText', false, text) || editor.value !== text) { editor.value = text; syncEditor(); }
+  }
+  const TOOLS = { x: t => MoveTools.rotate(t, 'x'), y: t => MoveTools.rotate(t, 'y'), z: t => MoveTools.rotate(t, 'z'), M: t => MoveTools.mirror(t, 'M'), S: t => MoveTools.mirror(t, 'S'), invert: MoveTools.invert, bare: MoveTools.bare };
+  function bindTools() {
+    const box = $('tools'), here = () => getOrCreateSession(activeIndex);
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b && editor.value.trim()) { stopWriting(); replaceText(TOOLS[b.dataset.tool](editor.value)); } });
+    document.addEventListener('click', (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { box.open = false; box.querySelector('summary').focus(); } });
+    $('as-alg').addEventListener('change', (e) => { here()._asAlg = e.target.checked; endPreview(); updatePlayer(); renderPlayback(); });
+    $('solve-title').addEventListener('input', (e) => { here()._title = e.target.value.trim(); persistSessionState(); });
+    $('solve-result').addEventListener('input', (e) => { here()._result = secondsOf(e.target.value); renderPath(here()); persistSessionState(); });
+    for (const id of ['solve-title', 'solve-result']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+    // a link to a solve on another site, pasted: that solve
+    editor.addEventListener('paste', (e) => {
+      const x = SolveShare.fromLink((e.clipboardData || { getData: () => '' }).getData('text'));
+      if (!x) return;
+      e.preventDefault();
+      openSolve({ ...x, hand: hand(), scramble: x.scramble || here().scramble });
+    });
+    bindScrambleText();
+  }
+  // the scramble itself can be typed over
+  function bindScrambleText() {
+    const text = $('scramble-display'), box = $('scramble-one'), note = $('scramble-status');
+    const close = () => { box.hidden = true; text.hidden = false; note.textContent = ''; };
+    const apply = () => {
+      if (box.hidden) return;
+      const toks = editorLines(box.value.replace(/\/\/.*$/, ''))[0].tokens, odd = toks.find(t => !t.valid), typed = toks.map(t => t.tok).join(' ');
+      if (odd) { note.textContent = caption('solve.scramble.odd', { move: odd.tok }); return; }
+      close();
+      if (!typed || typed === cleanScramble(text.textContent)) return;
+      openSolve({ scramble: typed, text: editor.value.trim(), hand: hand(), method: (sessions.get(activeIndex) || {})._method });
+    };
+    text.addEventListener('click', () => { if (String(getSelection()).trim()) return; box.value = text.textContent.trim(); text.hidden = true; box.hidden = false; box.focus(); box.select(); });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } else if (e.key === 'Escape') close(); });
+    box.addEventListener('blur', () => { apply(); if (!box.hidden) close(); });
   }
 
   // The whole solve, one step after the other: the first suggestion of each, once its search is over.
@@ -661,7 +722,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   function loadViewPrefs(crit) {
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(scopedKey(VIEW_PREFS_KEY)) || 'null'); } catch (err) { saved = null; }
+    try { saved = JSON.parse(siteStore().getItem(scopedKey(VIEW_PREFS_KEY)) || 'null'); } catch (err) { saved = null; }
     // nothing saved yet: what the solver's average suggests
     Object.assign(view, saved ? {} : settingsFromAnswers(answers()).view, (crit && crit.legacyView) || {}, saved || {});
     // keys saved by older versions
@@ -703,7 +764,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   function saveViewPrefs() {
-    try { localStorage.setItem(scopedKey(VIEW_PREFS_KEY), JSON.stringify(view)); } catch (err) { /* private mode: not remembered */ }
+    try { siteStore().setItem(scopedKey(VIEW_PREFS_KEY), JSON.stringify(view)); } catch (err) { /* private mode: not remembered */ }
   }
 
   const pseudoOn = () => !!(criteria && (criteria.advanced || []).includes('full_pseudo'));
@@ -756,17 +817,18 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (sameList(next.colors, criteria.colors) && sameList(next.advanced, criteria.advanced)) return;
     stopWriting();
     if (editorSession && editor) editorSession._text = editor.value;
-    const texts = [...sessions].map(([i, s]) => [i, s._text]);
+    const texts = [...sessions].map(([i, s]) => [i, s._text]), kept = [...sessions].map(([i, s]) => [i, { _method: s._method, _title: s._title, _result: s._result, _hand: s._hand }]);
     for (const s of sessions.values()) {
       if (s.resultsCache && s.resultsCache.job) scheduler.setStale(s.resultsCache.job);
       s.resultsCache = null; // stops its search
     }
     criteria = next;
-    try { localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(criteria)); } catch (err) { /* not remembered */ }
+    try { siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(criteria)); } catch (err) { /* not remembered */ }
     prunedTree = window.treeFor(criteria);
     sessions.clear();
     lastSlotMemo.clear();
     editorSession = null;
+    for (const [i, x] of kept) if (x._method !== undefined || x._title || x._result || x._hand) Object.assign(getOrCreateSession(i), x);
     for (const [i, text] of texts) if (text) getOrCreateSession(i)._text = text;
     syncViewControls();
     window.onActiveScrambleChanged(activeIndex);
@@ -1141,6 +1203,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       first = -1;
     });
     return out;
+  }
+
+  // what the solver wrote behind the line with this move
+  function noteAt(pos) {
+    if (!reading || !pos) return '';
+    let n = 0;
+    for (const l of reading.parsed) { n += l.tokens.filter(t => t.valid).length; if (pos <= n) return (l.comment || '').trim().slice(0, 40); }
+    return '';
   }
 
   function layoutGutter() {
@@ -1557,6 +1627,26 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return scrambledMemo.get(scramble);
   }
 
+  // Where the playback starts: the scrambled cube, or the cube these moves solve; with only a part of the stickers in colour if one is picked.
+  function startOf(session, toks) {
+    const part = view.shown || 'all', alg = !!session._asAlg;
+    if (part === 'all' && !alg) return scrambledState(session.scramble);
+    const before = alg ? AlgTools.inverse(toks.map(t => AlgTools.clean(t)[0])).join(' ') : playbackTokens(session.scramble).join(' '), key = [part, before, part === 'all' ? '' : toks.join(' ')].join('|');
+    if (startOf.key !== key) { startOf.key = key; startOf.state = applyAlgorithm(part === 'all' ? SOLVED_FACELETS : MoveTools.only(part, ...partColours(part, before, toks, session)), before); }
+    return startOf.state;
+  }
+  // the colour of the cross (the first one in, of the solver's own if it can be) or of the blocks (as the cube is held once two steps are done)
+  function partColours(part, before, toks, session) {
+    let f = applyAlgorithm(SOLVED_FACELETS, before); const own = getCheckedColors().map(c => c[0].toUpperCase());
+    if (part === 'f2b' || part === 'cmll') {
+      const done = session._asAlg ? toks.length : (stepGroups()[1] || { to: toks.length }).to, b = MoveTools.blocksOf(applyAlgorithm(f, toks.slice(0, done).join(' ')));
+      return [b.down, b.side];
+    }
+    if (!session._asAlg) for (const t of toks) { f = applyAlgorithm(f, t); const l = MoveTools.crossesOf(f); if (l.length) return [l.find(c => own.includes(c)) || l[0]]; }
+    // (an alg: what is at the bottom)
+    return [session._asAlg ? applyAlgorithm(SOLVED_FACELETS, before)[31] : own[0] || 'W'];
+  }
+
   function solutionTokens(session) {
     const toks = [];
     session.committedRows.forEach((row, i) => toks.push(...rowTokens(row, i === 0)));
@@ -1586,7 +1676,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const tail = reading ? reading.tail.tokens.filter(t => isMoveToken(t)) : [];
     const tokens = [...sol, ...tail];
     const target = caretInBar() ? Math.min(tokens.length, caretMoveIndex()) : tokens.length;
-    player.setSequence(tokens, [], target, scrambledState(session.scramble));
+    player.setSequence(tokens, [], target, startOf(session, tokens));
   }
 
   function renderPlayback() {
@@ -1598,7 +1688,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const label = $('cube-step');
     if (label && player) {
       const g = previewing ? null : stepGroups().find(x => player.pos > x.from && player.pos <= x.to);
-      const name = previewing ? caption('stage.preview') : g ? g.label : player.pos ? caption('stage.typing') : caption('stage.scrambled');
+      const name = previewing ? caption('stage.preview') : noteAt(player.pos) || (g ? g.label : player.pos ? caption('stage.typing') : caption((sessions.get(activeIndex) || {})._asAlg ? 'stage.asalg' : 'stage.scrambled'));
       const shown = caseName(name);
       label.innerHTML = player.length || !previewing ? `<b>${esc(shown)}</b>${player.length ? ` <small title="move, rotations included">${player.pos}/${player.length}</small>` : ''}` : '';
     }
@@ -1672,6 +1762,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     stage.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) pixelCube.resetView(); });
     const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', (e) => { if (previewing && /^pb-/.test(id)) endPreview(); fn(e); }); };
     on('zoom-in', () => pixelCube.zoomBy(1.2));
+    const part = $('stickers-shown');
+    part.value = MoveTools.PARTS.includes(view.shown) ? view.shown : 'all';
+    part.addEventListener('change', () => { view.shown = part.value; saveViewPrefs(); endPreview(); updatePlayer(); });
+    const full = $('full-screen');
+    full.hidden = !document.fullscreenEnabled;
+    on('full-screen', () => { if (document.fullscreenElement) document.exitFullscreen(); else panel.requestFullscreen().catch(() => null); });
     on('zoom-out', () => pixelCube.zoomBy(1 / 1.2));
     on('pb-start', () => player.seek(0));
     on('pb-end', () => player.seek(player.length));
@@ -1695,6 +1791,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const p = profile();
     const chip = $('profile-chip');
     if (chip) {
+      if (SHARED_VIEW) { chip.hidden = true; return; }
       chip.querySelector('.initial').textContent = p ? (p.name || '?')[0].toUpperCase() : '';
       const name = $('profile-name');
       if (name) name.textContent = p ? p.name : '';
@@ -2058,7 +2155,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const ghost = $('ghost-text');
     if (ghost) ghost.addEventListener('change', () => { setPref({ ghost: ghost.checked }); again(); });
     Pace.onChange(again);
-    Hand.onChange(() => { again(); searchForHands(); });
+    Hand.onChange(() => { const s = sessions.get(activeIndex); if (s && s._hand) { s._hand = hand(); persistSessionState(); } again(); searchForHands(); });
     Moves.onChange(() => { lastSlotMemo.clear(); again(); searchForHands(); });
     bindHands();
     window.addEventListener('themechange', cubeTheme);
@@ -2159,7 +2256,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     scrambleController.sequenceList.push(scr);
     if (criteria) {
       criteria.scrambles = scrambleController.sequenceList.slice();
-      try { localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...criteria, version: CRITERIA_VERSION }))); } catch (err) { /* not remembered */ }
+      try { siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...criteria, version: CRITERIA_VERSION }))); } catch (err) { /* not remembered */ }
       const ta = $('scramble-input');
       if (ta) ta.value = criteria.scrambles.join('\n');
     }
@@ -2170,20 +2267,43 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   // ---- history ----
-  const history_ = () => SolveHistory.open(localStorage, scopedKey(SolveHistory.KEY));
+  const history_ = () => SolveHistory.open(siteStore(), scopedKey(SolveHistory.KEY)), SHOWN = 300;
   function renderHistory() {
     const box = $('history-body'), list = history_().list(), node = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const picked = new Set(), all = $('history-all'), share = $('history-share-btn');
+    // nothing picked: all of them
+    const sync = () => {
+      const n = picked.size, left = history_().list().length;
+      share.textContent = caption(n ? 'history.share.some' : 'history.share.all', { n: n || left });
+      all.checked = n > 0 && n === left; all.indeterminate = n > 0 && n < left; $('history-share').hidden = !left;
+    };
     box.replaceChildren();
     if (!list.length) box.append(node('p', 'hint', caption('history.none')));
-    for (const x of list.slice(0, 300)) {
-      const row = node('article', 'history-solve'), head = node('div', 'history-head'), open = node('button', 'btn tiny', caption('history.open')), del = node('button', 'btn quiet', caption('history.delete'));
-      open.type = del.type = 'button';
+    for (const x of list.slice(0, SHOWN)) {
+      const row = node('article', 'history-solve'), head = node('div', 'history-head'), open = node('button', 'btn tiny', caption('history.open')), del = node('button', 'btn quiet', caption('history.delete')), pick = node('input');
+      open.type = del.type = 'button'; pick.type = 'checkbox'; pick.setAttribute('aria-label', caption('history.pick')); pick.title = caption('history.pick');
+      pick.addEventListener('change', () => { if (pick.checked) picked.add(x.scramble); else picked.delete(x.scramble); sync(); });
       open.addEventListener('click', () => { $('history').close(); openSolve(x); });
-      del.addEventListener('click', () => { history_().remove(x.scramble); row.remove(); });
-      head.append(node('span', 'day', new Date(x.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })), node('span', 'count', `${x.hand === 'oh' ? 'OH, ' : ''}${countText(SolveHistory.moves(x.text))}`), open, del);
+      del.addEventListener('click', () => { history_().remove(x.scramble); picked.delete(x.scramble); row.remove(); sync(); });
+      const count = countMoves(SolveHistory.moves(x.text), 'stm');
+      head.append(pick, ...(x.title ? [node('b', 'title', x.title)] : []), node('span', 'day', x.t ? new Date(x.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''),
+        node('span', 'count', [x.hand === 'oh' ? 'OH' : '', x.result ? `${x.result.toFixed(2)} s` : '', countText(SolveHistory.moves(x.text)), x.result ? caption('solve.tps', { tps: (count / x.result).toFixed(2) }) : ''].filter(Boolean).join(', ')), open, del);
       row.append(head, node('p', 'scr', x.scramble), node('pre', '', x.text));
       box.append(row);
     }
+    all.onchange = () => { picked.clear(); if (all.checked) history_().list().forEach(x => picked.add(x.scramble)); box.querySelectorAll('input[type=checkbox]').forEach((c) => { c.checked = all.checked; }); sync(); };
+    share.onclick = () => shareSolves(share, share.textContent, history_().list().filter(x => !picked.size || picked.has(x.scramble)).map(x => ({ ...x, method: methodFor(x.method, x.hand) })));
+    sync();
+  }
+  // the solves of a shared link: all of them in the list of scrambles and in the history
+  function openShared() {
+    const l = window.sharedSolves || [];
+    const note = $('shared-note'); note.hidden = false;
+    note.querySelector('span').textContent = l.length ? caption(l.length > 1 ? 'share.guest.many' : 'share.guest.one', { n: l.length }) : caption('share.broken');
+    note.querySelector('button').hidden = l.length < 2; note.querySelector('button').addEventListener('click', () => $('history-btn').click());
+    if (!l.length) return;
+    l.forEach((x, i) => Object.assign(getOrCreateSession(i), { _text: x.text, _method: x.method, _title: x.title, _result: x.result, _hand: x.hand }));
+    history_().fill(l);
   }
   // a solve from the history: its scramble joins the list, with what was written
   function openSolve(x) {
@@ -2192,6 +2312,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (at < 0) { addScramble(x.scramble); at = list.length - 1; }
     const session = getOrCreateSession(at);
     if (x.method !== undefined) session._method = x.method;
+    if (x.title !== undefined) session._title = x.title;
+    if (x.result !== undefined) session._result = x.result;
+    if (x.hand) session._hand = x.hand;
     if (at !== activeIndex) session._text = x.text;
     scrambleController.activeIndex = at;
     scrambleController.render();
@@ -2199,6 +2322,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
   function bindHistory() {
     const d = $('history');
+    // (another shared link in this tab: only the part after the # changes, which loads nothing by itself)
+    window.addEventListener('hashchange', () => { if (SolveShare.is(location.hash)) location.reload(); });
     $('history-btn').addEventListener('click', () => { renderHistory(); d.showModal(); });
     $('history-close').addEventListener('click', () => d.close());
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
@@ -2207,21 +2332,26 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function persistSessionState() {
     try {
       const here = sessions.get(activeIndex);
-      if (here && here._text !== undefined) history_().save(here.scramble, here._text, hand(), Date.now(), here._method || '');
+      // (a written solve has its hand)
+      if (here && here._text !== undefined) here._hand = here._text.trim() ? here._hand || hand() : undefined;
+      if (here && here._text !== undefined) history_().save(here.scramble, here._text, here._hand || hand(), Date.now(), methodFor(here._method, here._hand || hand()), { title: here._title, result: here._result });
       const sessionsOut = {};
-      const texts = {}, methods = {};
+      const texts = {}, methods = {}, titles = {}, results = {}, hands = {};
       for (const [idx, session] of sessions.entries()) {
         if (session.committedRows.length) sessionsOut[idx] = session.committedRows;
         if (session._text) texts[idx] = session._text;
         if (session._method) methods[idx] = session._method;
+        if (session._title) titles[idx] = session._title;
+        if (session._hand) hands[idx] = session._hand;
+        if (session._result) results[idx] = session._result;
       }
-      localStorage.setItem(scopedKey(SESSION_STATE_KEY), JSON.stringify({
+      siteStore().setItem(scopedKey(SESSION_STATE_KEY), JSON.stringify({
         scrambles: criteria ? criteria.scrambles : [],
         colors: criteria ? criteria.colors : [],
         advanced: criteria ? criteria.advanced : [],
         activeIndex,
         sessions: sessionsOut,
-        texts, methods,
+        texts, methods, titles, results, hands,
       }));
     } catch (err) {
       console.error('Failed to persist session state', err);
@@ -2231,7 +2361,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // saved progress only loads onto the tree it was made on (same criteria)
   function loadPersistedState(crit) {
     let raw;
-    try { raw = localStorage.getItem(scopedKey(SESSION_STATE_KEY)); } catch (err) { return null; }
+    try { raw = siteStore().getItem(scopedKey(SESSION_STATE_KEY)); } catch (err) { return null; }
     if (!raw) return null;
     let saved;
     try { saved = JSON.parse(raw); } catch (err) { return null; }
@@ -2247,6 +2377,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function rehydrateSessions(saved) {
     const n = scrambleController.sequenceList.length;
     for (const [i, id] of Object.entries(saved.methods || {})) if (+i >= 0 && +i < n) getOrCreateSession(+i)._method = id;
+    for (const [i, h] of Object.entries(saved.hands || {})) if (+i >= 0 && +i < n && ['2h', 'oh'].includes(h)) getOrCreateSession(+i)._hand = h;
+    for (const [i, t] of Object.entries(saved.titles || {})) if (+i >= 0 && +i < n) getOrCreateSession(+i)._title = String(t);
+    for (const [i, t] of Object.entries(saved.results || {})) if (+i >= 0 && +i < n) getOrCreateSession(+i)._result = Number(t) || 0;
     for (const [idxStr, rows] of Object.entries(saved.sessions || {})) {
       const idx = Number(idxStr);
       if (!Number.isInteger(idx) || idx < 0 || idx >= n) continue;
@@ -2276,6 +2409,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     bindViewControls();
     bindSolutionActions();
     bindEditor();
+    bindTools();
     followLayout();
     bindCube();
     bindSearcher();
@@ -2283,6 +2417,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     bindNewScramble();
     bindMethod();
     const saved = loadPersistedState(crit);
+    if (SHARED_VIEW) openShared();
     if (saved) {
       rehydrateSessions(saved);
       scrambleController.activeIndex = clampIndex(saved.activeIndex, scrambleController.sequenceList.length);
@@ -2307,6 +2442,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     shownOwner = null;
     reading = null;
     continuation = null;
+    // (a solve from the history or a link: with the hand it was done with)
+    if (session._hand && session._hand !== hand()) Hand.set(session._hand);
+    showMeta();
     syncEditor();
     persistSessionState();
     runSearch();

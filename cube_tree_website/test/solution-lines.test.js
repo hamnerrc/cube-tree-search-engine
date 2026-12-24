@@ -1,13 +1,9 @@
 #!/usr/bin/env node
 /**
- * Cubedb export (solutionLines / cubedbUrl in solver-bridge.js): the link
- * format must be exactly Cubedb's, as in the reference link at the end of
- * data/pro_references.txt, and the step labels must follow the
- * pro_references.txt style. The real-engine round trip (a found solve,
- * exported and decoded, physically solves cross + F2L) is in
- * test/cubedb-export-e2e.js.
+ * The solution as it is written (solutionLines in solver-bridge.js): step labels, move counts, moves that cancel between steps.
+ * With real searches: test/solution-lines-e2e.js.
  *
- * Run: node test/cubedb-export.test.js
+ * Run: node test/solution-lines.test.js
  */
 'use strict';
 const assert = require('assert');
@@ -15,33 +11,12 @@ const fs = require('fs');
 const path = require('path');
 const jsRoot = path.join(__dirname, '..', 'js');
 for (const f of ['script.js', 'facelet-cube.js', 'facelet-flags.js', 'cross-optimization.js']) Object.assign(global, require(path.join(jsRoot, f)));
-const { SolveSession, solutionLines, solutionText, moveCounts, cubedbUrl, cancelledSteps, candidateCancellation } = require(path.join(jsRoot, 'solver-bridge.js'));
+const { SolveSession, solutionLines, solutionText, moveCounts, cancelledSteps, candidateCancellation } = require(path.join(jsRoot, 'solver-bridge.js'));
 
 let failures = 0;
 function test(name, fn) {
   try { fn(); console.log(`PASS: ${name}`); } catch (err) { failures++; console.error(`FAIL: ${name}\n  ${err.stack}`); }
 }
-
-const refText = fs.readFileSync(path.join(__dirname, '..', 'data', 'pro_references.txt'), 'utf8');
-const REFERENCE_LINK = refText.match(/https:\/\/cubedb\.net\/\S+/)[0];
-
-test('the reference Cubedb link is rebuilt byte for byte from its scramble and solve', () => {
-  const scramble = "U' L2 U L2 B2 D' U' B2 L2 U' F' L2 D R2 U L B' D2 F2 D2 R'";
-  const lines = [
-    "x' z' // inspection",
-    "r' F R2 r' U r D F2 // xxcross",
-    "U' U' U' R' U R // 3rd pair",
-    "U' R U R' // 4th pair",
-    "R U R' U R U2' R' // OLL(CP)",
-    'U // AUF',
-  ];
-  assert.strictEqual(cubedbUrl(scramble, lines), REFERENCE_LINK);
-});
-
-test('cubedbUrl: extra whitespace is collapsed, URL-special characters are encoded', () => {
-  const url = cubedbUrl("  R  U'\tF ", ["R U R' // a&b #1?"]);
-  assert.strictEqual(url, 'https://cubedb.net/?puzzle=3x3&scramble=R_U-_F&alg=R_U_R-_%2F%2F_a%26b_%231%3F');
-});
 
 // A session with hand-made committed rows on the real DAG (no engine needed:
 // solutionLines only reads rows and node states).
@@ -132,4 +107,4 @@ test('cancellations: the written steps are the same cube as the steps found (ran
 });
 
 if (failures) { console.error(`\n${failures} test(s) failed.`); process.exit(1); }
-console.log('\nAll cubedb export tests passed.');
+console.log('\nAll solution-lines tests passed.');

@@ -1,0 +1,26 @@
+// Solves in a link: they come back as they were, whatever else is in the address is refused.
+'use strict';
+const assert = require('assert'), path = require('path'), { SolveShare: S } = require(path.join(__dirname, '../js/solve-share.js'));
+const one = { t: 1766500000000, scramble: "D2 L2 F2 U' B2 U R2 U' F2 D2 R2 B' L' D R' B2 F' U L2 U'", text: "x2 y2 // inspection\nM2 F' D' F' M D' U // first block\nl U' M2 F' U F R' U2 R' // second block\nU2 F R U' R' U R U2 R' U' F' // cmll\nr U M' U2 M' U L' // eo\nx' U' M' U2 M' U M2 U' // ul + ur\nM' U2 M U2 // last edges", hand: '2h', method: 'Roux', title: 'Größte <b>Lösung</b> 🧊', result: 9.87 };
+const plain = { t: 0, scramble: 'R U F', text: "F' U' R'", hand: 'oh' };
+(async () => {
+  const back = async h => { const r = await S.unpack(h); return r && r.solves; };
+  assert.deepStrictEqual(await S.unpack(await S.pack([one], ['white', 'red'])), { solves: [one], colours: ['white', 'red'] }); assert.deepStrictEqual(await back(await S.pack([plain, one, plain])), [plain, one, plain]);
+  const link = await S.pack([one]); assert.match(link, /^#share=1[\w-]+$/); assert.ok(link.length < 600, `${link.length} characters for one solve`);
+  const many = Array.from({ length: 300 }, (_, i) => ({ ...one, t: one.t + i, title: `solve ${i}`, scramble: one.scramble.split(' ').slice(i % 9).join(' ') })); assert.deepStrictEqual(await back(await S.pack(many)), many);
+  console.log(`one solve: ${link.length} characters`);
+  // where the browser cannot compress
+  const C = globalThis.CompressionStream; delete globalThis.CompressionStream; const long = await S.pack([one]); globalThis.CompressionStream = C; assert.match(long, /^#share=0/); assert.deepStrictEqual(await back(long), [one]);
+  // not ours, cut off, or made up
+  for (const h of ['', '#', '#share=', '#share=1', '#share=2abc', `${link.slice(0, 60)}`, '#share=1!!!', '#top', null, '#share=0' + btoa('{"a":1}'), '#share=0' + btoa('[]'), '#share=0' + btoa('["",[1,"x",{}]]'), '#share=0' + btoa('["",7]')]) assert.strictEqual(await S.unpack(h), null, String(h));
+  const odd = await back('#share=0' + btoa(JSON.stringify([['x'], [[{}, ['a'], 'xx', { m: 1 }, 'soon', 5, -3], ['R', 'x'.repeat(30000), 'oh', 'M'.repeat(99), 1e20, 'T'.repeat(500), 1e9]]])));
+  assert.ok(odd.every(x => typeof x.scramble === 'string' && typeof x.text === 'string' && x.text.length <= 20000 && ['2h', 'oh'].includes(x.hand) && (x.title || '').length <= 100 && x.t === 0 && x.result === undefined));
+  // a small link that would unpack to very much
+  const bomb = Buffer.from(require('zlib').deflateRawSync(Buffer.alloc(3e7, 0x20))).toString('base64url'); assert.strictEqual(await S.unpack(`#share=1${bomb}`), null);
+  // links of other sites
+  assert.deepStrictEqual(S.fromLink("https://cubedb.net/?puzzle=3x3&title=My_solve&scramble=R_U_F-&time=9.99&alg=F_U-_%2F%2F_cross%0AR-_%2F%2F_rest"), { t: 0, scramble: "R U F'", text: "F U' // cross\nR' // rest", hand: '2h', title: 'My solve', result: 9.99 });
+  assert.deepStrictEqual(S.fromLink('alg.cubing.net/?setup=R_U&alg=U-_R-'), { t: 0, scramble: 'R U', text: "U' R'", hand: '2h' });
+  const by = t => S.fromLink(`https://cubedb.net/?scramble=R&alg=R-_%2F%2F_${t}`).method; assert.deepStrictEqual(['cmll', 'First_block', 'EOLine', '2x2x3', 'cross', '1st_pair'].map(by), ['Roux', 'Roux', 'ZZ-OCLL', 'Petrus', undefined, undefined]);
+  for (const a of ['https://example.com/?alg=R', 'R U F', 'https://cubedb.net/', '', null]) assert.strictEqual(S.fromLink(a), null, String(a));
+  console.log('solve-share passes');
+})().catch((e) => { console.error('FAIL', e); process.exit(1); });
