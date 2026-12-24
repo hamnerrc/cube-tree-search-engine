@@ -304,9 +304,9 @@ test('normalizeCriteria: pro move set + cross optimisation always on, retired op
   const fresh = normalizeCriteria({ colors: ['white'], advanced: ['xcross'] });
   assert.deepStrictEqual(fresh.advanced, ['xcross', ...ALWAYS_ON_OPTIONS]);
   assert.strictEqual(fresh.legacyView, undefined);
-  const old = normalizeCriteria({ advanced: ['pro_moves', 'full_pseudo', 'simplified_pseudo'], lookaheadDepth: 3, lookaheadBreadth: 7 });
+  const old = normalizeCriteria({ advanced: ['pro_moves', 'full_pseudo', 'simplified_pseudo', 'multislotting'], lookaheadDepth: 3, lookaheadBreadth: 7 });
   assert.deepStrictEqual(old.advanced, ['full_pseudo', ...ALWAYS_ON_OPTIONS]);
-  assert.deepStrictEqual(old.legacyView, { simplePseudo: true });
+  assert.deepStrictEqual(old.legacyView, { multislot: true });
   assert.strictEqual(old.lookaheadDepth, undefined);
   assert.deepStrictEqual(normalizeCriteria(old), old, 'idempotent');
 });

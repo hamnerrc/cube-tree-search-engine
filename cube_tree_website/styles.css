@@ -242,6 +242,8 @@ a.btn { color: var(--ink); }
 }
 .scramble-panel .panel-head { grid-column: 2; grid-row: 1; background: none; border: none; padding: 0; min-height: 0; }
 .scramble-panel .panel-head h2 { font-weight: normal; color: var(--dim); font-size: 12px; }
+/* (as wide as its longest method from the start: nothing moves when the list comes in) */
+.scramble-panel #method-select { width: 224px; }
 .scramble-status { font-size: 11px; color: var(--dim); }
 .scramble-status.searching { color: var(--link); }
 .scramble-status.error { color: var(--bad); }
@@ -261,6 +263,7 @@ a.btn { color: var(--ink); }
 [data-look="simple"] .pick .cnt { visibility: hidden; }
 [data-look="simple"] :is(.move-count, #copy-all-btn, .alg-move .stm) { display: none; }
 [data-look="simple"] .all-sets { margin: 10px 12px; }
+.suggestions .panel-head { min-height: 24px; }
 .suggestions.thinking .suggest-note::after { content: " …"; }
 #suggest-title:empty { display: none; }
 .picks { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); }
@@ -343,6 +346,72 @@ a.btn { color: var(--ink); }
 .status-line { padding: 5px 10px; color: var(--dim); font-size: 12px; border: 1px solid var(--line); border-bottom: none; background: var(--panel); }
 .status-line:empty { display: none; }
 .status-line[data-state="error"] { color: var(--bad); }
+
+/* a video of the solve: above the cube, or beside it when it was filmed upright; the times of the steps stand where the suggestions do */
+.video-box { grid-area: video; min-width: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--panel-2); }
+.with-video { --free: calc(100vh - 332px); grid-template-columns: minmax(300px, min(640px, calc(var(--free) * 1.07))) minmax(0, 1fr); grid-template-areas: "scramble scramble" "video work" "cube work"; grid-template-rows: auto auto 1fr; gap: 10px 18px; }
+.with-video .cube-stage { aspect-ratio: auto; height: max(150px, calc(var(--free) * 0.4)); min-height: 0; }
+.video-stage { scroll-margin-top: 50px; position: relative; background: #000; height: min(calc(var(--free) * 0.6), calc(min(640px, var(--free) * 1.07) / var(--ratio, 1.78))); }
+.video-stage video { width: 100%; height: 100%; display: block; object-fit: contain; cursor: pointer; }
+.video-stage #video-close { position: absolute; right: 8px; top: 8px; min-width: 24px; font-size: 14px; }
+.video-stage .stage-step { font-variant-numeric: tabular-nums; }
+.video-note { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); pointer-events: none; }
+.video-note:empty { display: none; }
+.broken .video-note { bottom: auto; top: 40%; }
+.broken video, .broken #video-clock { visibility: hidden; }
+.video-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 4px 6px 6px; border-top: 1px solid var(--line-2); }
+.video-bar { position: relative; height: 20px; }
+.video-bar .scrub { display: block; margin: 0; }
+#video-ticks { position: absolute; left: 8px; right: 8px; bottom: 0; height: 5px; pointer-events: none; }
+#video-ticks i { position: absolute; left: calc(var(--at) * 100%); width: 2px; height: 5px; margin-left: -1px; background: var(--ink); }
+#video-ticks i.first { background: var(--faint); }
+.video-play, .video-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.video-play .btn { min-width: 30px; }
+.video-play #video-play { min-width: 58px; font-weight: bold; }
+.video-play .seg-strip { margin-left: auto; flex-wrap: nowrap; }
+.video-marks .btn { min-height: 34px; }
+.video-marks .btn.primary { flex: 1 1 170px; min-width: 0; font-size: 14px; }
+.video-marks .btn.primary span { overflow: hidden; text-overflow: ellipsis; }
+.video-marks .btn.primary:disabled { font-weight: normal; border-color: var(--line-2); background: var(--panel-2); color: var(--dim); }
+.video-marks kbd { font: 10px var(--sans); opacity: 0.75; }
+.video-marks .btn.primary:disabled kbd { display: none; }
+@media (hover: none) { .video-marks kbd { display: none; } }
+.video-work { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-bottom: -6px; }
+.step-times { align-self: stretch; }
+.time-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 62px); gap: 0 6px; align-items: baseline; width: 100%; padding: 4px 12px; border: none; border-bottom: 1px solid var(--line-2); background: var(--panel); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.time-row .step { text-align: left; overflow-wrap: anywhere; }
+.time-row.start { grid-template-columns: minmax(0, 1fr) auto; }
+.time-row .when { color: var(--dim); font-size: 12px; }
+.time-row i { font-style: normal; color: var(--dim); }
+.time-row > span:nth-child(2):not(.when) { font-weight: bold; }
+button.time-row:not(:disabled) { cursor: pointer; }
+button.time-row:not(:disabled):hover { background: var(--hover); }
+.time-row.due { box-shadow: inset 3px 0 0 var(--on-line); }
+.time-row[aria-pressed="true"] { background: var(--on); }
+.time-heads { background: none; border-bottom: 1px solid var(--line); padding-top: 0; font-size: 12px; color: var(--dim); }
+.time-heads > span:nth-child(2):not(.when) { font-weight: normal; }
+.time-row.total { font-weight: bold; }
+#time-note { min-height: 40px; padding: 4px 12px 0; }
+@media (min-width: 901px) {
+    .with-video .suggestions { min-height: var(--times); }
+    .step-times { min-height: 168px; }
+    .with-video .step-times { margin-bottom: -8px; }
+    .with-video.tall { --free: calc(100vh - 304px); grid-template-columns: minmax(300px, calc(var(--free) * var(--ratio, 0.5625))) minmax(180px, 300px) minmax(0, 1fr); grid-template-areas: "scramble scramble scramble" "video cube work"; grid-template-rows: auto auto; gap: 14px; }
+    .tall .video-stage { height: var(--free); }
+    .tall .zoom { top: auto; bottom: 8px; }
+    .tall .video-play .btn { min-width: 25px; padding: 3px 6px; }
+    .tall .video-play #video-play { min-width: 48px; }
+    .tall .video-play .seg-strip button { min-width: 0; padding: 3px 6px; }
+    .tall .cube-stage { height: min(calc(var(--free) - 60px), 360px); }
+}
+@media (max-width: 1100px) { .time-row { grid-template-columns: minmax(0, 1fr) 46px 46px 46px 34px; gap: 0 5px; padding-left: 10px; padding-right: 10px; } }
+@media (pointer: coarse) {
+    .video-play .btn, .video-play .seg-strip button { min-height: 38px; min-width: 34px; padding: 3px 7px; }
+    .video-play #video-play { min-width: 50px; }
+    .video-marks .btn { min-height: 46px; }
+    .time-row { padding-top: 8px; padding-bottom: 8px; }
+    .time-heads { padding-top: 0; }
+}
 
 /* popups */
 .popup {
@@ -872,6 +941,18 @@ details summary { cursor: pointer; color: var(--link); }
     .suggestions { order: 3; }
     .solution-panel { order: 4; }
     .cube-stage { aspect-ratio: auto; height: 44vh; min-height: 250px; }
+    .with-video { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "scramble" "video" "cube" "switch" "list" "solution"; grid-template-rows: none; gap: 10px; }
+    .with-video .video-work { grid-area: switch; }
+    .with-video .step-times, .with-video .suggestions { grid-area: list; }
+    .with-video .solution-panel { grid-area: solution; }
+    .with-video .video-stage { height: min(38vh, calc((100vw - 22px) / var(--ratio, 1.78))); }
+    .with-video .cube-panel .cube-stage { height: 20vh; min-height: 150px; }
+    .with-video.tall { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "scramble scramble" "video cube" "marks marks" "switch switch" "list list" "solution solution"; }
+    .tall .video-box { display: contents; }
+    .tall .video-stage { grid-area: video; border-radius: 4px; overflow: hidden; }
+    .tall .video-controls { grid-area: marks; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); }
+    .with-video.tall .video-stage { height: min(48vh, calc((100vw - 32px) * 0.545 / var(--ratio, 0.5625))); }
+    .with-video.tall .cube-panel .cube-stage { height: calc(min(48vh, calc((100vw - 32px) * 0.545 / var(--ratio, 0.5625))) - 64px); }
 }
 @media (max-width: 600px) {
     .header { padding: 6px 10px 0; gap: 4px 10px; flex-wrap: wrap; }
@@ -893,5 +974,8 @@ details summary { cursor: pointer; color: var(--link); }
     .cube-stage { height: 38vh; }
     /* the next step has to be in view without scrolling */
     .cube-panel .cube-stage { height: 28vh; min-height: 200px; }
+    .video-stage { scroll-margin-top: 80px; }
+    .tall .zoom, .tall #pb-start, .tall #pb-end { display: none; }
+    .tall .cube-panel .playback { grid-template-columns: auto 1fr auto; }
     .solution-panel .editor { min-height: 148px; }
 }

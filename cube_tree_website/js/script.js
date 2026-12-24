@@ -114,7 +114,6 @@ function normalizeCriteria(criteria) {
     const advanced = (criteria.advanced || []).filter(o => !RETIRED_OPTIONS.includes(o) && !ALWAYS_ON_OPTIONS.includes(o));
     const out = { ...criteria, advanced: [...advanced, ...ALWAYS_ON_OPTIONS] };
     const legacy = {};
-    if ((criteria.advanced || []).includes('simplified_pseudo')) legacy.simplePseudo = true;
     if ((criteria.advanced || []).includes('multislotting')) legacy.multislot = true;
     delete out.maxSolutions;
     delete out.timeLimit;

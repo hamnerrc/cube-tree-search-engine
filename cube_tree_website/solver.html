@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29969106">
-    <script src="js/profile.js?v=29969106"></script>
+    <link rel="stylesheet" href="styles.css?v=29969177">
+    <script src="js/profile.js?v=29969177"></script>
     <script>
         (function () {
             var p = cubeProfiles && cubeProfiles.active();
@@ -62,6 +62,35 @@
             </div>
         </section>
 
+        <section class="video-box" id="video-box" aria-label="video" hidden>
+            <div class="video-stage">
+                <video id="video" playsinline muted preload="auto"></video>
+                <span class="stage-step" id="video-clock"></span>
+                <p class="video-note" id="video-note" role="status"></p>
+                <button type="button" class="btn tiny" id="video-close" aria-label="close the video" title="Close the video">&times;</button>
+            </div>
+            <div class="video-controls">
+                <div class="video-bar"><input type="range" class="scrub" id="video-scrub" min="0" max="0" value="0" step="any" aria-label="position in the video"><div id="video-ticks" aria-hidden="true"></div></div>
+                <div class="video-play">
+                    <button type="button" class="btn" id="video-play" title="Play or pause (K)">Play</button>
+                    <button type="button" class="btn" id="video-prev10" aria-label="ten frames back" title="Ten frames back (shift ←)">&laquo;</button>
+                    <button type="button" class="btn" id="video-prev" aria-label="one frame back" title="One frame back (←)">&lsaquo;</button>
+                    <button type="button" class="btn" id="video-next" aria-label="one frame on" title="One frame on (→)">&rsaquo;</button>
+                    <button type="button" class="btn" id="video-next10" aria-label="ten frames on" title="Ten frames on (shift →)">&raquo;</button>
+                    <select class="select" data-seg id="video-speed" aria-label="speed of the video">
+                        <option value="1">1&times;</option>
+                        <option value="0.5">0.5&times;</option>
+                        <option value="0.25">0.25&times;</option>
+                    </select>
+                </div>
+                <div class="video-marks">
+                    <button type="button" class="btn" id="video-back" title="Take back the last mark (backspace)">Take back</button>
+                    <button type="button" class="btn" id="video-first">First turn <kbd>enter</kbd></button>
+                    <button type="button" class="btn primary" id="video-mark"><span></span> <kbd>space</kbd></button>
+                </div>
+            </div>
+        </section>
+
         <section class="cube-box cube-panel" aria-label="cube">
             <div class="cube-stage" id="cube-stage">
                 <canvas id="cube-canvas" aria-label="the cube at the playback position" role="img"></canvas>
@@ -96,6 +125,18 @@
         </section>
 
         <div class="work">
+            <div class="video-work" id="video-work" hidden>
+                <select class="select" data-seg id="video-view" aria-label="what is shown">
+                    <option value="next">Next step</option>
+                    <option value="times">Times</option>
+                </select>
+                <button type="button" class="btn" id="video-write" title="A time behind the name of every step. Written again, the new times replace the old ones">Write times into the comments</button>
+            </div>
+            <section class="step-times" id="step-times" aria-label="times of the steps" hidden>
+                <div class="time-row time-heads"><span class="step">Step</span><span>Time</span><span>Looked</span><span>Turned</span><span title="Turns per second, over the whole step">TPS</span></div>
+                <div id="time-rows"></div>
+                <p class="hint" id="time-note"></p>
+            </section>
 
             <section class="suggestions" id="suggestions" aria-label="suggestions" aria-live="polite">
                 <div class="panel-head">
@@ -138,6 +179,9 @@
                                 <button type="button" class="chip" data-tool="S">F/B mirror</button>
                                 <button type="button" class="chip" data-tool="invert">Inverse</button>
                                 <button type="button" class="chip" data-tool="bare">Remove comments</button>
+                                <span class="menu-head">Filmed solve</span>
+                                <button type="button" class="chip" id="video-open" title="Open a video of the solve and mark the end of each step. The video stays on this device">Times from a video</button>
+                                <input type="file" id="video-file" accept="video/*" hidden>
                                 <label class="check" title="The cube starts where these moves solve it; the scramble is left out"><input type="checkbox" id="as-alg"> Play as an alg</label>
                             </div></div>
                         </details>
@@ -279,45 +323,41 @@
         </div>
     </dialog>
 
-    <script src="js/captions.js?v=29969106"></script>
-    <script src="js/info.js?v=29969106"></script>
-    <script src="js/segmented.js?v=29969106"></script>
-    <script src="js/skill-levels.js?v=29969106"></script>
-    <script src="js/pro-steps.js?v=29969106"></script>
-    <script src="js/script.js?v=29969106"></script>
-    <script src="js/facelet-cube.js?v=29969106"></script>
-    <script src="js/random-state-scramble.js?v=29969106"></script>
-    <script src="js/scrambles.js?v=29969106"></script>
-    <script src="js/facelet-flags.js?v=29969106"></script>
-    <script src="js/cross-optimization.js?v=29969106"></script>
-    <script src="js/spelling-search.js?v=29969106"></script>
-    <script src="crossSolver/solver-helper.js?v=29969106"></script>
-    <script src="pseudoCrossSolver/solver-helper.js?v=29969106"></script>
-    <script src="js/search-scheduler.js?v=29969106"></script>
-    <script src="js/solver-bridge.js?v=29969106"></script>
-    <script src="js/hand.js?v=29969106"></script>
-    <script src="js/pace.js?v=29969106"></script>
-    <script src="js/time-model.js?v=29969106"></script>
-    <script src="js/solve-time.js?v=29969106"></script>
-    <script src="js/moves.js?v=29969106"></script>
-    <script src="js/alg-tools.js?v=29969106"></script>
-    <script src="js/mirror-search.js?v=29969106"></script>
-    <script src="js/alg-data.js?v=29969106"></script>
-    <script src="js/alg-sets.js?v=29969106"></script>
-    <script src="js/last-layer.js?v=29969106"></script>
-    <script src="js/methods.js?v=29969106"></script>
-    <script src="js/train.js?v=29969106"></script>
-    <script src="js/step-search.js?v=29969106"></script>
-    <script src="js/method-guide.js?v=29969106"></script>
-    <script src="js/solve-review.js?v=29969106"></script>
-    <script src="js/pixel-cube.js?v=29969106"></script>
-    <script src="js/step-names.js?v=29969106"></script>
-    <script src="js/solve-history.js?v=29969106"></script>
-    <script src="js/solve-share.js?v=29969106"></script>
-    <script src="js/solve-editor.js?v=29969106"></script>
-    <script src="js/move-tools.js?v=29969106"></script>
-    <script src="js/suggest.js?v=29969106"></script>
-    <script src="js/solver-ui.js?v=29969106"></script>
+    <script src="js/captions.js?v=29969177"></script>
+    <script src="js/info.js?v=29969177"></script>
+    <script src="js/segmented.js?v=29969177"></script>
+    <script src="js/skill-levels.js?v=29969177"></script>
+    <script src="js/script.js?v=29969177"></script>
+    <script src="js/facelet-cube.js?v=29969177"></script>
+    <script src="js/random-state-scramble.js?v=29969177"></script>
+    <script src="js/scrambles.js?v=29969177"></script>
+    <script src="js/facelet-flags.js?v=29969177"></script>
+    <script src="js/search-scheduler.js?v=29969177"></script>
+    <script src="js/solver-bridge.js?v=29969177"></script>
+    <script src="js/hand.js?v=29969177"></script>
+    <script src="js/pace.js?v=29969177"></script>
+    <script src="js/time-model.js?v=29969177"></script>
+    <script src="js/solve-time.js?v=29969177"></script>
+    <script src="js/moves.js?v=29969177"></script>
+    <script src="js/alg-tools.js?v=29969177"></script>
+    <script src="js/mirror-search.js?v=29969177"></script>
+    <script src="js/alg-data.js?v=29969177"></script>
+    <script src="js/alg-sets.js?v=29969177"></script>
+    <script src="js/last-layer.js?v=29969177"></script>
+    <script src="js/methods.js?v=29969177"></script>
+    <script src="js/train.js?v=29969177"></script>
+    <script src="js/step-search.js?v=29969177"></script>
+    <script src="js/method-guide.js?v=29969177"></script>
+    <script src="js/solve-review.js?v=29969177"></script>
+    <script src="js/pixel-cube.js?v=29969177"></script>
+    <script src="js/step-names.js?v=29969177"></script>
+    <script src="js/solve-history.js?v=29969177"></script>
+    <script src="js/solve-share.js?v=29969177"></script>
+    <script src="js/solve-editor.js?v=29969177"></script>
+    <script src="js/move-tools.js?v=29969177"></script>
+    <script src="js/suggest.js?v=29969177"></script>
+    <script src="js/video-times.js?v=29969177"></script>
+    <script src="js/solver-ui.js?v=29969177"></script>
 </body>
 
 </html>

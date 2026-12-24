@@ -55,6 +55,12 @@ pair at once, a multislot two pairs at once).
   level allows, calls a step within a few percent of the best fine (pair
   choice is often taste), brings up other pieces only when they are clearly
   faster, and says so when every step was a top suggestion.
+- **Times from a video** (Tools, or a video dropped on the page;
+  `js/video-times.js`): the end of each step is marked in a filmed solve,
+  and the times go into the comments. The video is opened from the device
+  and never sent or stored. What is looking and what is turning comes from
+  the time model at the pace of that solve ("~"), unless the first turn of
+  the step is marked too. The cube shows the position the next mark is for.
 - **Setup** asks speed, inspection, goals, cross colours, the last
   layer they use (2-look, full OLL/PLL, COLL, ZBLL) and their last-slot
   sets (each switches its set on).

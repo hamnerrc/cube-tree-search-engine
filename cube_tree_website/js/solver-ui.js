@@ -119,9 +119,18 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return h._restarting;
   }
 
+  // the older search, which Pseudo F2L uses: its scripts are loaded when it first runs
+  let oldScripts = null;
+  const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src + UI_SCRIPT_QUERY; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
+  function loadOldSearch() {
+    if (!oldScripts) oldScripts = ['js/pro-steps.js', 'js/cross-optimization.js', 'js/spelling-search.js', 'crossSolver/solver-helper.js', 'pseudoCrossSolver/solver-helper.js'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((e) => { oldScripts = null; throw e; });
+    return oldScripts;
+  }
+
   async function ensureHelper() {
     if (!helper) {
       helper = (async () => {
+        await loadOldSearch();
         const stored = loadStoredTables();
         const started = Array.from({ length: ENGINE_POOL_SIZE }, async () => {
           const h = new CrossSolverHelper(`crossSolver/worker-persistent.js?v=${ENGINE_VERSION}&glue=${ENGINE_GLUE_VERSION}`);
@@ -439,6 +448,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     renderSearcher();
     renderPath(session);
     renderPlayback();
+    aimCube();
   }
   function bindMethod() {
     const box = $('method-select');
@@ -487,10 +497,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return [...(n ? [`${toks.slice(0, n).join(' ')} // inspection`] : []), `${toks.slice(n).join(' ')} // ${label}`];
   }
 
+  // the steps as they are copied: under their own names, with the times that stand in the comments
+  const readLines = (r, parsed) => r.steps.flatMap((st, i) => stepLines(st.toks, st.label + VideoTimes.timeIn((parsed[r.base + st.lastLine] || {}).comment), i === 0 && r.whole));
+  const rowNotes = read => { const out = []; if (read) read.lines.forEach((l, i) => { if (l.row !== undefined) out[l.row] = VideoTimes.timeIn(read.parsed[i].comment); }); return out; };
   function tailText() {
     if (!reading || !reading.tail.tokens.length) return '';
     if (!llRead) return reading.tail.tokens.join(' ');
-    const lines = llRead.steps.flatMap((st, i) => stepLines(st.toks, st.label, i === 0 && llRead.whole));
+    const lines = readLines(llRead, reading.parsed);
     if (llRead.tailTokens.length) lines.push(llRead.tailTokens.join(' '));
     return lines.join('\n');
   }
@@ -503,7 +516,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const solutionCounts = session => countText(wholeAlg(session));
   const countAll = session => ['stm', 'htm', 'qtm', 'etm'].map(m => `${countMoves(wholeAlg(session), m)} ${m.toUpperCase()}`).join(', ');
 
-  // the time of what is written so far: { seconds } of the fastest solver, or null
+  // the time of what is written so far: { seconds, turns } of the fastest solver, or null
   function solutionTime(session) {
     if (typeof SolveTime === 'undefined') return null;
     if (!AlgData.sets().length) { AlgData.manifest().then(() => renderPath(session), () => {}); return null; }
@@ -531,8 +544,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return s === null ? '' : Pace.text(s, hand());
   }
 
-  function copyText(session, tail = '') {
-    return solutionText(session) + (tail ? `\n${tail}` : '');
+  function copyText(session, tail = '', read = reading) {
+    return solutionText(session, rowNotes(read)) + (tail ? `\n${tail}` : '');
   }
 
   function renderPath(session) {
@@ -548,6 +561,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (count) { count.textContent = any ? solutionCounts(session) : ''; count.title = any ? caption('solve.counts.title', { all: countAll(session) }) : ''; }
     const tps = $('solve-tps'); if (tps) tps.textContent = any && session._result ? caption('solve.tps', { tps: (countMoves(wholeAlg(session), 'stm') / session._result).toFixed(2) }) : '';
     const time = $('solve-time'), t = any ? solutionTime(session) : null;
+    if (video) video.sync();
     if (time) { time.textContent = t ? caption(isSolved() ? 'solve.time' : 'solve.time.sofar', { t: Pace.text(t.seconds, hand()) }) : ''; time.classList.toggle('done', isSolved()); time.title = t ? caption('solve.time.title') : ''; }
   }
 
@@ -557,11 +571,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (!session) return cleanScramble(raw || '');
       if (idx === activeIndex) return copyText(session, tailText());
       let ll = '';
-      if (inGuide(session) && session._text) {
-        const r = readLastLayerOf(session, readText(session, session._text), session._text);
-        if (r) ll = r.steps.flatMap((st, i) => stepLines(st.toks, st.label, i === 0 && r.whole)).join('\n');
+      const read = session._text ? readText(session, session._text) : null;
+      if (inGuide(session) && read) {
+        const r = readLastLayerOf(session, read, session._text);
+        if (r) ll = readLines(r, read.parsed).join('\n');
       }
-      return copyText(session, ll);
+      return copyText(session, ll, read);
     }).join('\n\n');
   }
 
@@ -639,6 +654,45 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     text.addEventListener('click', () => { if (String(getSelection()).trim()) return; box.value = text.textContent.trim(); text.hidden = true; box.hidden = false; box.focus(); box.select(); });
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } else if (e.key === 'Escape') close(); });
     box.addEventListener('blur', () => { apply(); if (!box.hidden) close(); });
+  }
+
+  // ---- step times from a video (video-times.js) ----
+  let video = null;
+  const stepWord = l => (/^(auf|ul \+ ur)$/.test(l) ? l.toUpperCase() : SET_PREFIX.test(l) ? caseName(l) : l);
+  function filmedSolve() {
+    const session = sessions.get(activeIndex), parsed = reading ? reading.parsed : [], toks = parsed.map(l => l.tokens.filter(t => t.valid).map(t => normTok(t.tok))), moves = toks.flat(), t = solutionTime(session);
+    const steps = stepGroups().map(g => ({ label: caseName(stepWord(g.label)), name: stepWord(g.label), written: g.label, line: g.last, to: g.to, turns: countMoves(toks.slice(g.first, g.last + 1).flat().join(' '), 'stm'), upto: moves.slice(0, g.to).join(' ') }));
+    let from = 0; while (from < moves.length && SE_ROTATION.test(moves[from])) from++;
+    return { key: session, steps, from, model: t && t.turns.length === steps.length ? t : null, text: editor.value, solved: isSolved() };
+  }
+  // where the cube rests: at the end of what is written, or at the end of the step that is to be marked
+  const restPos = (n) => { const at = video ? video.at() : null; return at === null ? n : Math.min(at, n); };
+  // (only when there is another place to go to: a cube that was turned by hand stays)
+  let aimed = -1;
+  function aimCube() { const at = player ? restPos(player.length) : -1; if (at !== aimed && player && video && video.isOpen() && !caretInBar() && !previewing) player.goTo(aimed = at); }
+  // (the box does not keep the caret: the keys are the video's)
+  function writeTimes(text, seconds) {
+    const session = sessions.get(activeIndex), was = { text: editor.value, result: session._result };
+    stopWriting();
+    if (text !== was.text) { replaceText(text); syncEditor(); }
+    if (isSolved() && (!session._result || session._result === session._filmed)) session._result = session._filmed = seconds;
+    if (text !== was.text) session._timed = { ...was, after: text };
+    editor.blur(); showMeta(); renderPath(session); persistSessionState();
+  }
+  function undoTimes(session) {
+    const was = session._timed;
+    if (!was || editor.value !== was.after) return false;
+    replaceText(was.text); session._timed = null; session._result = was.result;
+    syncEditor(); editor.blur(); showMeta(); renderPath(session); persistSessionState();
+    return true;
+  }
+  function bindVideo() {
+    const file = $('video-file'), dropped = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    video = VideoTimes.panel({ solve: filmedSolve, write: writeTimes, aim: () => { endPreview(); if (player) player.goTo(aimed = restPos(player.length)); } });
+    $('video-open').addEventListener('click', () => { $('tools').open = false; file.value = ''; file.click(); });
+    file.addEventListener('change', () => { if (file.files[0]) video.open(file.files[0]); });
+    document.addEventListener('dragover', (e) => { if (dropped(e)) e.preventDefault(); });
+    document.addEventListener('drop', (e) => { if (!dropped(e)) return; e.preventDefault(); if (e.dataTransfer.files[0] && !document.querySelector('dialog[open]')) video.open(e.dataTransfer.files[0]); });
   }
 
   // The whole solve, one step after the other: the first suggestion of each, once its search is over.
@@ -720,7 +774,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   const view = {
-    multislot: false, simplePseudo: false, planning: true,
+    multislot: false, freePseudo: false, planning: true,
     llSets: null, // of coll, zbll, 1lll
     lsSets: null, // last-slot sets; with any on, the last two pairs are solved one at a time
   };
@@ -750,7 +804,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     delete view.wideMoves;
     delete view.hideUnorthodox;
     delete view.hideAwkwardAlgs;
-    view.simplePseudo = !!view.simplePseudo;
+    view.freePseudo = !!view.freePseudo;
     view.multislot = !!view.multislot;
     view.planning = view.planning !== false;
     // (saved before the sets could be combined: one method)
@@ -793,7 +847,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const plan = $('pair-planning');
     if (plan) plan.closest('label').hidden = !pseudoOn();
     set('multislot', 'checked', view.multislot);
-    set('simple-pseudo', 'checked', view.simplePseudo);
+    set('simple-pseudo', 'checked', !view.freePseudo);
     set('pair-planning', 'checked', view.planning);
     for (const k of LL_SETS) set(`ll-${k}`, 'checked', view.llSets.includes(k));
     for (const k of LS_SET_IDS) set(`ls-${k}`, 'checked', !!(view.lsSets && view.lsSets[k]));
@@ -803,7 +857,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
     const research = () => { saveViewPrefs(); syncViewControls(); runSearch(); };
     const refine = () => { saveViewPrefs(); syncViewControls(); runSearch({ keepRows: true }); };
-    on('simple-pseudo', 'change', (e) => { view.simplePseudo = e.target.checked; refine(); });
+    on('simple-pseudo', 'change', (e) => { view.freePseudo = !e.target.checked; refine(); });
     on('multislot', 'change', (e) => { view.multislot = e.target.checked; refine(); });
     let applyTimer = 0;
     document.querySelectorAll('#colors-group input, [data-group="advanced"] input').forEach(x => x.addEventListener('change', () => { clearTimeout(applyTimer); applyTimer = setTimeout(applyCriteria, 500); }));
@@ -888,7 +942,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   function resultFilter() {
-    const simple = pseudoOn() && view.simplePseudo;
+    const simple = pseudoOn() && !view.freePseudo;
     const single = !view.multislot;
     const never = Moves.letters() + (Moves.avoidM() ? 'M' : '');
     // with a last-slot set on, the last pair goes in on its own
@@ -1614,7 +1668,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         acceptSuggestion();
         return;
       }
-      if (e.key === 'Escape') { activeIdx = -1; renderEditor(); }
+      if (e.key === 'Escape') { activeIdx = -1; renderEditor(); if (video && video.isOpen()) editor.blur(); }
     });
     for (const ev of ['click', 'keyup', 'focus', 'blur']) editor.addEventListener(ev, () => renderEditor());
     for (const ev of ['click', 'keyup', 'focus', 'select']) editor.addEventListener(ev, followCaret);
@@ -1623,7 +1677,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     editor.addEventListener('input', endPreview);
     editor.addEventListener('blur', () => {
       if (manualPlayback || !player || previewing) return;
-      player.seek(player.length);
+      player.seek(restPos(player.length));
     });
   }
 
@@ -1692,7 +1746,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const sol = solutionTokens(session);
     const tail = reading ? reading.tail.tokens.filter(t => isMoveToken(t)) : [];
     const tokens = [...sol, ...tail];
-    const target = caretInBar() ? Math.min(tokens.length, caretMoveIndex()) : tokens.length;
+    const target = caretInBar() ? Math.min(tokens.length, caretMoveIndex()) : restPos(tokens.length);
     player.setSequence(tokens, [], target, startOf(session, tokens));
   }
 
@@ -2151,7 +2205,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   async function handleUndo() {
     stopWriting();
     const session = getOrCreateSession(activeIndex);
-    if (!editor || !reading) return;
+    if (!editor || !reading || undoTimes(session)) return;
     if (llRead && !llRead.tailTokens.length && llRead.steps.length) {
       const st = llRead.steps[llRead.steps.length - 1];
       setEditorText(editor.value.slice(0, reading.parsed[llRead.base + st.firstLine].start));
@@ -2476,6 +2530,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     bindSolutionActions();
     bindEditor();
     bindTools();
+    bindVideo();
     followLayout();
     bindCube();
     bindSearcher();

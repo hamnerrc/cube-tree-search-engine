@@ -5,9 +5,8 @@
 
 const SLOT_INDICES = { BL: 0, BR: 1, FR: 2, FL: 3 };
 
-// spelling-search.js: a page global; Node scripts get it here.
-const SPELLING = typeof SpellingSearch !== 'undefined' ? SpellingSearch
-  : (typeof require === 'function' ? require('./spelling-search.js').SpellingSearch : null);
+// spelling-search.js: a page global once the search runs (solver-ui.js loadOldSearch); Node scripts get it here.
+const spelling = () => (typeof SpellingSearch !== 'undefined' ? SpellingSearch : require('./spelling-search.js').SpellingSearch);
 
 const COLOR_ROTATIONS = {
   white: 'z2',
@@ -193,7 +192,7 @@ const REPLAY_A = new Uint16Array(54);
 const REPLAY_B = new Uint16Array(54);
 function replayTokenIds(startCodes, ids) {
   if (!PERM_BY_TID) {
-    PERM_BY_TID = SPELLING.tables().TOK.map(t => (MOVE_TABLE[t] ? Int32Array.from(MOVE_TABLE[t]) : null));
+    PERM_BY_TID = spelling().tables().TOK.map(t => (MOVE_TABLE[t] ? Int32Array.from(MOVE_TABLE[t]) : null));
     PERM_PAIR = [];
     for (let a = 0; a < 18; a++) {
       for (let b = 0; b < 18; b++) PERM_PAIR.push(Int32Array.from(PERM_BY_TID[b], i => PERM_BY_TID[a][i]));
@@ -1052,7 +1051,7 @@ function trimToTypeBest(plan) {
     byType.get(p.category).push(p);
   }
   for (const calls of byType.values()) {
-    const top = new SPELLING.TopViews(RESULT_VIEWS.map(v => v.test), calls[0].topN);
+    const top = new (spelling().TopViews)(RESULT_VIEWS.map(v => v.test), calls[0].topN);
     for (const p of calls) for (const c of p.candidates) { c.key = dedupeKey(c); top.offer(c); }
     const kept = new Set(top.list());
     for (const p of calls) {
@@ -1370,14 +1369,14 @@ async function postProcessComplete(ctx, p, cores, live = null) {
   // solutions that look best, scored exactly, as real candidates
   if (p.seedOnly) {
     const keyed = [];
-    const estimate = SPELLING.plainEstimator(isRoot, ctx.scoring);
+    const estimate = spelling().plainEstimator(isRoot, ctx.scoring);
     for (const core of cores || []) if (core && !seen.has(core)) { seen.add(core); keyed.push([estimate(core.split(' ')), core]); }
     keyed.sort((x, y) => x[0] - y[0]);
     cores = keyed.slice(0, 4 * p.topN).map(x => x[1]);
     seen.clear();
   }
   const claimSets = { corners: new Set(p.allCorners || []), edges: new Set(p.allEdges || p.allCorners || []) };
-  const TID = SPELLING.tables().TID;
+  const TID = spelling().tables().TID;
   const startCodes = Uint16Array.from(replayFacelets(ctx.scramble, base, ctx.scoredPath, ''), ch => ch.charCodeAt(0));
   for (const core of cores || []) {
     if (!core || seen.has(core)) continue;
@@ -1410,8 +1409,8 @@ async function postProcessComplete(ctx, p, cores, live = null) {
     sols.push(sol);
   }
   pathCostFor(ctx, ''); // the committed path's MCC checkpoint and penalties
-  const floor = SPELLING.mccFloor(ctx._costBase.mcc) + ctx._costBase.penalty;
-  const tables = SPELLING.tables();
+  const floor = spelling().mccFloor(ctx._costBase.mcc) + ctx._costBase.penalty;
+  const tables = spelling().tables();
   const reached = new Map();
   const nodeAfter = (sol, endName) => {
     const key = `${sol.core}|${endName}`;
@@ -1511,8 +1510,8 @@ async function postProcessComplete(ctx, p, cores, live = null) {
   // live (a worker pool's job): limits from the other running jobs of the
   // step type, taken about every LIVE_PAUSE_MS (searchCurrentNode's liveHooks)
   const { list } = live && !p.seedOnly
-    ? await SPELLING.topSpellingsLive({ ...spec, live, pauseMs: LIVE_PAUSE_MS })
-    : SPELLING.topSpellings(spec);
+    ? await spelling().topSpellingsLive({ ...spec, live, pauseMs: LIVE_PAUSE_MS })
+    : spelling().topSpellings(spec);
   for (const c of list) delete c.key;
   return list;
 }
@@ -1705,7 +1704,8 @@ function edgeLabel(pairCount, isRoot, isPseudo) {
 }
 
 if (typeof StepNames === 'undefined' && typeof require === 'function') globalThis.StepNames = require('./step-names.js').StepNames;
-function solutionLines(session) {
+// notes: what stands behind the name of each step
+function solutionLines(session, notes = []) {
   const lines = session.rotation ? [`${session.rotation} // inspection`] : [];
   const labels = [];
   let pairs = 0;
@@ -1723,7 +1723,7 @@ function solutionLines(session) {
   const steps = cancelledSteps(session.committedRows.map(row => row.coreAlg || ''));
   steps.forEach((step, i) => {
     const label = step.cancelsWith >= 0 ? `${labels[i]} (cancels with ${labels[step.cancelsWith]})` : labels[i];
-    if (step.alg) lines.push(`${step.alg} // ${label}`);
+    if (step.alg) lines.push(`${step.alg} // ${label}${notes[i] || ''}`);
   });
   return lines;
 }
@@ -1802,8 +1802,8 @@ function moveCounts(session) {
   return { stm, etm, text: `${stm}STM / ${etm}ETM` };
 }
 
-function solutionText(session) {
-  return [session.scramble, ...solutionLines(session)].join('\n');
+function solutionText(session, notes) {
+  return [session.scramble, ...solutionLines(session, notes)].join('\n');
 }
 
 if (typeof module !== 'undefined' && module.exports) {

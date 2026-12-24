@@ -11,6 +11,9 @@ let failures = 0;
 for (const page of ['solver.html', 'index.html', 'algs.html', 'train.html']) {
   const html = fs.readFileSync(path.join(root, page), 'utf8');
   const srcs = [...html.matchAll(/<script[^>]+src="([^"?]+)/g)].map(m => m[1]).filter(s => !/^https?:/.test(s));
+  // and the scripts that these load later into the same page
+  for (const src of [...srcs]) for (const m of fs.readFileSync(path.join(root, src), 'utf8').matchAll(/'((?:js|crossSolver|pseudoCrossSolver)\/[\w-]+\.js)(?:\?v=\d+)?'/g)) if (!/worker/.test(m[1]) && !srcs.includes(m[1])) srcs.push(m[1]);
+  assert.ok(srcs.every(f => fs.existsSync(path.join(root, f))), `${page}: a script is missing`);
   const owner = new Map();
   const dupes = [];
   for (const src of srcs) {
