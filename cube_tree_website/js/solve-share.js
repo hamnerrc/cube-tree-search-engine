@@ -52,14 +52,28 @@ const SolveShare = (() => {
   }
   // A solve in the address of another site's page: CubeDB (scramble, alg, title, time) or alg.cubing.net (setup, alg). There _ is a space and - an apostrophe.
   const METHODS = [['Roux', /\b(fb|sb|f2b|cmll|lse|first block|second block)\b/i], ['ZZ-OCLL', /\b(eo ?line|eo ?cross|eo ?arrow)\b/i], ['Petrus', /\b(2x2x[23]|petrus)\b/i]];
+  const methodOf = t => { const m = METHODS.find(([, re]) => re.test((t.match(/\/\/.*/g) || []).join(' '))); return m ? m[0] : ''; };
   function fromLink(address) {
     const m = String(address).trim().match(/^(?:https?:\/\/)?(?:www\.)?(cubedb\.net|alg\.cubing\.net)\/?\?(\S+)$/i);
     if (!m) return null;
     const q = new URLSearchParams(m[2]), moves = k => (q.get(k) || '').replace(/_/g, ' ').replace(/-/g, "'").replace(/&#45;/g, '-').replace(/\r/g, ''), x = solve([moves(m[1].toLowerCase() === 'cubedb.net' ? 'scramble' : 'setup').replace(/\s+/g, ' ').trim(), moves('alg').split('\n').map(l => l.trim()).join('\n').trim(), '2h', '', 0, (q.get('title') || '').replace(/_/g, ' ').trim(), Number(q.get('time'))]);
-    const m2 = METHODS.find(([, re]) => re.test((x.text.match(/\/\/.*/g) || []).join(' '))); if (m2) x.method = m2[0];
+    const by = methodOf(x.text); if (by) x.method = by;
     return x.text || x.scramble ? x : null;
   }
+  /**
+   * A reconstruction pasted as text: a line of 15 or more plain face turns, then the solution. Only when it is surely that: the line is called a scramble, or
+   * solves(scramble, moves) says that the lines below solve it. What stands above is the title, a time in it the result. Else null.
+   */
+  function fromText(pasted, solves) {
+    const lines = String(pasted).slice(0, 30000).replace(/\r/g, '').replace(/[\u2018\u2019\u2032\u00b4`]/g, "'").split('\n').map(l => l.trim()), called = /^scramble\s*:?\s*/i;
+    const at = lines.findIndex((l) => { const t = l.replace(called, '').split(/\s+/); return t.length >= 15 && t.every(m => /^[URFDLB](2'?|')?$/.test(m)); });
+    if (at < 0) return null;
+    const scramble = lines[at].replace(called, '').replace(/\s+/g, ' '), below = lines.slice(at + 1).join('\n').replace(/^solution\s*:?\s*/i, '').trim(), named = called.test(lines[at]) || (at > 0 && /^scramble\s*:?$/i.test(lines[at - 1]));
+    if (!below || !(named || solves(scramble, below.replace(/\/\/.*/g, ' ')))) return null;
+    const title = lines.slice(0, at).filter(l => l && !/^scramble\s*:?$/i.test(l))[0] || '', time = (title.match(/\b\d{1,3}\.\d{2}\b/) || [])[0];
+    return solve([scramble, below, '2h', methodOf(below), 0, title, Number(time)]);
+  }
   const is = hash => String(hash || '').startsWith(MARK);
-  return { pack, unpack, is, fromLink, squeeze, open, LONG };
+  return { pack, unpack, is, fromLink, fromText, squeeze, open, LONG };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolveShare };

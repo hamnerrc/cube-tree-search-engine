@@ -614,9 +614,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     $('solve-title').addEventListener('input', (e) => { here()._title = e.target.value.trim(); persistSessionState(); });
     $('solve-result').addEventListener('input', (e) => { here()._result = secondsOf(e.target.value); renderPath(here()); persistSessionState(); });
     for (const id of ['solve-title', 'solve-result']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
-    // a link to a solve on another site, pasted: that solve
+    // a link to a solve on another site, or a scramble with its solution as text, pasted: that solve
+    const solves = (scramble, moves) => { try { return StepGoals.solved(applyAlgorithm(SOLVED_FACELETS, `${scramble} ${AlgTools.clean(moves).filter(Boolean).join(' ')}`)); } catch (err) { return false; } };
     editor.addEventListener('paste', (e) => {
-      const x = SolveShare.fromLink((e.clipboardData || { getData: () => '' }).getData('text'));
+      const pasted = (e.clipboardData || { getData: () => '' }).getData('text'), x = SolveShare.fromLink(pasted) || SolveShare.fromText(pasted, solves);
       if (!x) return;
       e.preventDefault();
       openSolve({ ...x, hand: hand(), scramble: x.scramble || here().scramble });
@@ -1884,6 +1885,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const auf = llRead && isStage(llRead.stage, 'auf');
       say.textContent = caption(auf ? 'suggest.ll.auf' : 'suggest.solved');
       if (auf) showHint('auf');
+      else if (llRead && llRead.method && llRead.whole && typeof SolveReview !== 'undefined') renderReview(session, say, picksEl, title, actions);
       return;
     }
     let pickList = list;
@@ -1952,6 +1954,39 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   let llMore = { caseId: null, page: 0 };
   const LL_PAGE = 3;
   // a searched step of another method: like the pairs', without the options that are theirs
+  // a finished solve, step by step next to the best the search finds: { key, n: steps looked at, of, found: [{ entry, at }], done, shown }
+  let review = null;
+  const reviewKey = session => { const g = guideOf(session); return g && !g.waiting && llRead ? `${activeIndex}|${session.scramble}|${g.key}|${llRead.steps.map(st => st.toks.join(' ')).join('/')}` : ''; };
+  function startReview(session) {
+    const g = guideOf(session), M = Hand.mirrored() ? MirrorSearch.alg : a => a, steps = llRead.steps, mine = review = { key: reviewKey(session), n: 0, of: steps.length, found: [], done: false, shown: rowsShown() };
+    SolveReview.run({ guide: g, start: scrambledState(session.scramble), moves: session.scramble, steps, seconds: (m, isAlg) => (m ? TimeModel.seconds(M(m), hand(), isAlg) : 0),
+      wait: () => new Promise(done => setTimeout(done, 60)), alive: () => review === mine && reviewKey(sessions.get(activeIndex)) === mine.key,
+      onStep: (i, entry) => { mine.n = i + 1; if (entry.best) mine.found.push({ entry, before: steps.slice(0, i).flatMap(st => st.toks) }); mine.found.sort((a, b) => b.entry.lost - a.entry.lost); if (review === mine) renderSearcher(); },
+    }).then((r) => { if (r) mine.done = true; else if (review === mine) review = null; renderSearcher(); }, () => { if (review === mine) review = null; renderSearcher(); });
+  }
+  function renderReview(session, say, picksEl, title, actions) {
+    const button = (text, act) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn quiet'; b.textContent = text; b.addEventListener('click', act); actions.append(b); return b; };
+    if (!review || review.key !== reviewKey(session)) {
+      review = null;
+      if (llRead.steps.length) button('Review', () => { startReview(session); renderSearcher(); }).title = caption('review.title');
+      return;
+    }
+    const { found, done, n, of, shown } = review, method = methodOf(session), pace = e => Pace.factor(hand(), { set: e.best.setId, method });
+    title.textContent = 'Review'; setThinking(!done);
+    say.textContent = !done ? caption('review.busy', { i: Math.min(of, n + 1), n: of }) : found.length ? caption('review.sum', { t: found.reduce((t, { entry }) => t + entry.lost * pace(entry), 0).toFixed(1) }) : caption('review.none');
+    for (const { entry, before } of found.slice(0, shown)) {
+      const b = document.createElement('button'), k = pace(entry), toks = [...before, ...entry.best.toks];
+      b.type = 'button'; b.className = 'pick reviewed'; b.title = caption('review.row', { mine: entry.toks.join(' ') });
+      b.innerHTML = pickHtml(entry.best.toks.join(' '), entry.label, '', entry.best.moves || entry.best.toks.join(' '));
+      b.querySelector('.time').textContent = caption('review.times', { mine: (entry.own * k).toFixed(2), best: (entry.best.seconds * k).toFixed(2) });
+      b.dataset.preview = `review|${toks.join(' ')}`;
+      b.addEventListener('mouseenter', () => previewCandidate(null, b, toks));
+      b.addEventListener('mouseleave', endPreview);
+      b.addEventListener('click', () => { if (!player) return; previewing = true; previewEl = b; player.setSequence(toks, [], before.length, scrambledState(session.scramble)); renderPlayback(); player.play(); });
+      picksEl.append(b);
+    }
+    if (found.length > shown) button('More', () => { review.shown += MORE_PICKS; renderSearcher(); });
+  }
   function renderSearchedPicks({ rows, busy, failed }, say, picksEl, title, actions) {
     setThinking(busy);
     if (rows.length) { title.textContent = caseName(rows[0].label); showHint((rows[0].step || 'pair4').replace(/^eo-pair/, 'pair').replace(/(corner|edge|pair)\d$/, '$1')); }

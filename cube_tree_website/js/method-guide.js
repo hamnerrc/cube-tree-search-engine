@@ -390,14 +390,23 @@ class MethodGuide {
    * The suggestions for the cube after `moves` (scramble and solution so far), quickest to the end first:
    * { rows, busy, failed, steps: the names of what may come next }
    */
+  static among(hand) { return id => (typeof Pace === 'undefined' || !id ? 1 : Pace.among(id, hand)); }
+  static less(a, b) { return a.map((x, i) => Math.min(x, b[i])); }
+  // what the steps of a path from k on take on average: [seconds, in the unit steps are ranked in]
+  rest(path, k) {
+    const among = MethodGuide.among(this.hand), PAIR = MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)];
+    const mean = (n, unit) => (n.set ? (this.lists[n.set] ? this.lists[n.set][unit] * among(n.set) : 0) : (n.covers || [n.step]).reduce((t, x) => t + (PAIR[unit][x] || 0), 0));      // (several at once: as much as one by one)
+    return ['mean', 'score'].map(unit => path.slice(k).reduce((t, n) => t + mean(n, unit), 0));
+  }
+  // is it known what every step between two stages, and after them, takes on average
+  averages(a, b) { const PAIR = MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)].mean; return this.between(a, b).slice(a.at.every(k => k < 0) ? 1 : 0).every(n => n.set || (n.covers || [n.step]).every(x => PAIR[x])); }
+  // the same from a stage on, by the path that leaves the least
+  left(stage) { return stage.state ? [0, 0] : this.paths.map((p, i) => this.rest(p, stage.at[i] + 1)).reduce(MethodGuide.less); }
   suggestions(f, moves, stage = this.stageOf(f)) {
     if (this.shown !== f) { this.shown = f; if (this.checking) this.prove(null); }     // (a proof for the cube before is not waited for)
     if (stage.state === 'done') return { rows: [], busy: false };
     if (stage.state === 'auf') { const t = MethodGuide.finish(f); if (t) return { rows: [{ setId: 'auf', label: 'auf', toks: t.split(' '), score: 0 }], busy: false }; }
-    const among = id => (typeof Pace === 'undefined' || !id ? 1 : Pace.among(id, this.hand));
-    const groups = new Map(), PAIR = MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)];
-    const mean = (n, unit) => (n.set ? (this.lists[n.set] ? this.lists[n.set][unit] * among(n.set) : 0) : (n.covers || [n.step]).reduce((t, x) => t + (PAIR[unit][x] || 0), 0));      // (several at once: as much as one by one)
-    const restOf = (path, k) => ['mean', 'score'].map(unit => path.slice(k).reduce((t, n) => t + mean(n, unit), 0)), less = (a, b) => a.map((x, i) => Math.min(x, b[i]));
+    const among = MethodGuide.among(this.hand), groups = new Map(), restOf = (path, k) => this.rest(path, k), less = MethodGuide.less;
     let busy = false, failed = false;
     this.paths.forEach((path, i) => {
       const k = stage.at[i], node = path[k + 1];

@@ -22,5 +22,11 @@ const plain = { t: 0, scramble: 'R U F', text: "F' U' R'", hand: 'oh' };
   assert.deepStrictEqual(S.fromLink('alg.cubing.net/?setup=R_U&alg=U-_R-'), { t: 0, scramble: 'R U', text: "U' R'", hand: '2h' });
   const by = t => S.fromLink(`https://cubedb.net/?scramble=R&alg=R-_%2F%2F_${t}`).method; assert.deepStrictEqual(['cmll', 'First_block', 'EOLine', '2x2x3', 'cross', '1st_pair'].map(by), ['Roux', 'Roux', 'ZZ-OCLL', 'Petrus', undefined, undefined]);
   for (const a of ['https://example.com/?alg=R', 'R U F', 'https://cubedb.net/', '', null]) assert.strictEqual(S.fromLink(a), null, String(a));
+  // a reconstruction as text: only when the lines below the scramble solve it, or it is called a scramble
+  { const C = require('../js/facelet-cube.js'), solves = (a, b) => { try { const f = C.applyAlgorithm(C.SOLVED_FACELETS, `${a} ${b.replace(/[()]/g, ' ')}`); return [0, 1, 2, 3, 4, 5].every(k => new Set(f.slice(k * 9, k * 9 + 9)).size === 1); } catch (e) { return false; } }, of = t => S.fromText(t, solves);
+    assert.deepStrictEqual(of(`${one.scramble}\n\n${one.text}`), { t: 0, scramble: one.scramble, text: one.text, hand: '2h', method: 'Roux' });
+    const y = of(`Somebody - 6.41 official\nScramble: ${one.scramble.replace(/'/g, '\u2019')}\r\n${one.text}`); assert.deepStrictEqual([y.scramble, y.text, y.title, y.result], [one.scramble, one.text, 'Somebody - 6.41 official', 6.41]);
+    assert.strictEqual(of(`Scramble\n${one.scramble}\nSolution\n${one.text.split('\n')[0]}`).text, one.text.split('\n')[0]);
+    for (const t of [one.text, one.scramble, `${one.scramble}\nR U R'`, `${one.scramble}\n${one.scramble}`, 'R U F', '', null]) assert.strictEqual(of(t), null, String(t)); }
   console.log('solve-share passes');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

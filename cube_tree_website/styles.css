@@ -293,6 +293,7 @@ a.btn { color: var(--ink); }
 .pick .cnt { font-size: 11px; color: var(--dim); white-space: nowrap; opacity: 0; }
 .pick:hover .cnt, .pick:focus-visible .cnt { opacity: 1; }
 .pick .time { font-size: 13px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pick.reviewed { grid-template-columns: minmax(0, 1fr) auto auto; }
 .pick-row { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid var(--line-2); }
 .pick-row .pick { flex: 1; border-bottom: none; }
 .pick-row .star { color: var(--faint); font-size: 15px; text-decoration: none; padding: 0 10px; }
