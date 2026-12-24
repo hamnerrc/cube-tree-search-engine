@@ -11,8 +11,8 @@ const SolveTime = (() => {
     for (const s of sets) { const n = s.name.toLowerCase(); if ((label === n || label.startsWith(`${n} `)) && (!best || n.length > best.name.length)) best = s; }
     return best;
   }
-  // the last six edges are known like algs, and turned like any step
-  const EDGES = /^(lse|eolrb?|eofbb|eo|ulur|ep)( |$)/;
+  // Roux's last six edges, all that comes after CMLL: known like algs, turned like any step. EO and UL + UR are one look.
+  const SAME_LOOK = /^(ulur|ul \+ ur)$/;
   /**
    * steps: [{ moves, label }] in order, the inspection left out; sets: the alg sets ({ name, n }); hand: '2h' or 'oh'.
    * { seconds, turning } or null when a step cannot be timed
@@ -23,14 +23,20 @@ const SolveTime = (() => {
       if (!moves.trim()) continue;
       const set = setOf(label, sets), last = list[list.length - 1];
       // (the last turn of the top belongs to the alg before it)
-      if (label === 'auf' && last) last.moves += ` ${moves}`; else list.push({ moves, set, known: !!set || (i > 0 && EDGES.test(label)) });
+      if (label === 'auf' && last) last.moves += ` ${moves}`; else list.push({ moves, set, known: !!set || list.some(x => x.set && x.set.name === 'CMLL'), look: !SAME_LOOK.test(label) });
     }
-    let seconds = 0, turning = 0;
-    for (const [i, { moves, set, known }] of list.entries()) {
+    const W = TimeModel.whole(hand); let seconds = 0, turning = 0, before = '';
+    for (const [i, { moves, set, known, look }] of list.entries()) {
       const t = TimeModel.seconds(moves, hand, !!set);
       if (t === null) return null;
       turning += t;
-      seconds += t + (i === 0 ? M.PAUSE.first : known ? M.PAUSE.alg + (set ? M.recognition(set.n) : 0) : M.PAUSE.int);
+      if (!W) seconds += t + (i === 0 ? M.PAUSE.first : known ? M.PAUSE.alg + (set ? M.recognition(set.n) : 0) : M.PAUSE.int);
+      else {
+        const kind = i === 0 ? 'first' : set ? 'alg' : known ? 'edges' : 'found', own = set && W.sets[set.name];
+        // (a PLL is partly seen during the OLL)
+        seconds += t * W.factor[kind] + (kind === 'edges' && !look ? 0 : kind !== 'alg' ? W[kind] : set.name === 'PLL' && (before === 'OLL' || before === 'OCLL') ? W.afterOll : own !== undefined ? own : W.line[0] + W.line[1] * Math.log2(set.n + 1));
+      }
+      before = set ? set.name : '';
     }
     return list.length ? { seconds, turning } : null;
   }

@@ -539,6 +539,8 @@ module.exports = { instrumentedSource, trace };
     M.trace = alg => need('model')('../tools/fingertricks.js').trace(alg);
     return M;
   }
+  // what a whole solve takes: a factor on the turning per kind of step, and what a step costs besides (none: the model's own pauses)
+  const WHOLE = { '2h': {"factor":{"first":1.01,"found":1.012,"alg":1.125,"edges":1.125},"first":0.5953,"found":-0.0016,"edges":-0.0994,"afterOll":-0.2173,"sets":{"EPLL":-0.0813,"COLL":-0.1036,"OLL":-0.0651,"2GLL":-0.0329,"OLLCP":-0.0045,"ZBLL":0.0552,"ZBLS":-0.1819},"line":[-0.1624,0.0199]} };
   const models = {}, model = hand => models[hand] || (models[hand] = load(hand));
   // seconds of execution for the fastest solver; alg: a memorised alg, else a step found while solving
   function seconds(moves, hand = '2h', alg = false) {
@@ -551,6 +553,6 @@ module.exports = { instrumentedSource, trace };
     if (!grips.has(alg)) { const r = model('2h').trace(alg); grips.set(alg, r && alg.split(' ').map((t, i) => (r.marks[i] || []).map(m => ({ glyph: m.glyph, hand: m.hand })))); }
     return grips.get(alg);
   }
-  return { model, seconds, marks };
+  return { model, seconds, marks, whole: hand => WHOLE[hand] || null };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { TimeModel };
