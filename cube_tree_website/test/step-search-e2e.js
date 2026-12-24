@@ -35,8 +35,8 @@ const GOAL = {
   223: has('DL', 'DF', 'DB', 'FL', 'BL', 'DFL', 'DBL'), cpline: f => has('DL', 'DFL', 'DBL')(f) && RU.has(cornersOf(f)),
   eopair: f => has('DL', 'DBL')(f) && eo(f), 'fb-mehta': f => ['', 'D', 'D2', "D'"].some(d => base(faces(turn(f, d)))),
 };
-// done, held any way round
-const done = (id, f) => ROT.some(r => GOAL[id](faces(turn(f, r))));
+// done, held any way round (the first block: with any turn of the middle slice)
+const done = (id, f) => (id === 'fb' ? ['', 'M', 'M2', "M'"] : ['']).some(m => ROT.some(r => GOAL[id](faces(turn(turn(f, r), m)))));
 
 const SCRAMBLES = ["L2 F2 R F' U' B R' U' D' B' D2 F2 R' D2 R B2 R' L2 U2", "D' R2 D R2 B2 D F2 D' L2 F2 R2 U' L F R' B' D' R' D' R' F' U'"];
 (async () => {
@@ -57,6 +57,15 @@ const SCRAMBLES = ["L2 F2 R F' U' B R' U' D' B' D2 F2 R' D2 R B2 R' L2 U2", "D' 
     const ok = r.list.length > 0 && !wrong.length && sorted && g.solved && Math.abs(g.cost - b.cost) < 1e-3 && !nope.solved;
     n++; if (!ok) { bad++; console.log('FAIL', hand, s.id, { found: r.list.length, wrong: wrong.slice(0, 2), sorted, grade: g, nope }); }
     console.log(`${hand} ${s.id}: first ${first} ms, all ${total} ms, ${ups} updates, ${(r.nodes / 1e6).toFixed(1)} M nodes${r.capped ? ' (stopped at the limit)' : ''}; best ${b ? `${b.hold} | ${b.moves} (${b.seconds.toFixed(2)} s)` : 'none'}`);
+  }
+  // Roux after the CMLL with the middle slice a quarter turn off, where EO needs nine moves of U and M: found, and soon
+  if (!only || only.includes('eo')) {
+    Object.assign(global, C); global.AlgTools = require(path.join(ROOT, 'js/alg-tools.js')).AlgTools; const { MethodGuide } = require(path.join(ROOT, 'js/method-guide.js')), g = new MethodGuide('Roux', { data, hand: '2h' });
+    for (const scramble of ["D B2 R' L' B' F R F L R F' L R' D2 R2 F2 B L R' U2 D R D2 R2 L' B2 L2 B2 U B D2 L B U' F D' U2 B U B y D R r D r' U x' R U' R' U R' F R2 R2 U' R' U F' M' F' R' x U R' U' R U' R' U2 R", "D F2 B2 U B' U L' F' R2 U2 F D F R2 U B' L R2 B' D U L2 B2 D' U F' B U' R D2 F B U2 F' R2 U2 L' D U B' y D R' D2 l D' U' R U2 R2 U' R2 U2 R' D M D' M D' M D x R U R' U' R' F R F'"]) {
+      const f = turn(C.SOLVED_FACELETS, scramble), at = g.stageOf(f).at[0], t0 = Date.now(), r = await engine.solve({ step: 'eo', hand: '2h', scramble, topN: 200, nodeCap: 2e6, ...MethodGuide.after(g.views(g.paths[0], at, f)) });
+      const wrong = r.list.filter(x => { const st = g.stageOf(turn(f, `${x.hold} ${x.moves}`.trim())); return st.state !== 'done' && st.at[0] <= at; });
+      n++; if (g.paths[0][at + 1].step !== 'eo' || !r.list.length || wrong.length) { bad++; console.log('FAIL Roux EO', at, r.list.length, wrong.slice(0, 2)); } else console.log(`Roux EO with the slice off: ${r.list.length} ways in ${Date.now() - t0} ms, best ${r.list[0].moves}`);
+    }
   }
   console.log(`${n} searches, ${bad} wrong; ${(engine.module.HEAPU8.length / 1048576).toFixed(0)} MB`);
   process.exit(n && !bad ? 0 : 1);

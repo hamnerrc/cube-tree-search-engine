@@ -25,6 +25,8 @@ const StepGoals = (() => {
   const NAME = new Map(ROTATIONS.map(r => [String(perm(r)), r]));
   // two rotations in a row as one of the 24
   const rotation = alg => NAME.get(String(permOf(alg)));
+  // [turns, free turn] as met() gives them -> the turn that brings what is solved to where the goal has it. A free x is the middle slice's: the centres are home before it, the blocks after it
+  const heldAs = new Map(), held = ([r, m]) => { if (!/^x/.test(m)) return r; const k = `${r} ${m.split(' ')[0]}`.trim(); if (!heldAs.has(k)) heldAs.set(k, rotation(k)); return heldAs.get(k); };
 
   function parse(spec) {
     const g = { mods: [''] };
@@ -88,7 +90,7 @@ const StepGoals = (() => {
     return out;
   }
   const solved = (f) => { for (let i = 0; i < 54; i++) if (f[i] !== f[9 * Math.floor(i / 9) + 4]) return false; return true; };
-  return { ROTATIONS, Y, rotation, perm, permOf, turned, compile, met, solved };
+  return { ROTATIONS, Y, rotation, held, perm, permOf, turned, compile, met, solved };
 })();
 
 class MethodGuide {
@@ -211,7 +213,7 @@ class MethodGuide {
   // standing for all four: the open one may be anywhere)
   algViews(path, k, f) {
     const seen = new Set();
-    for (const [r, m] of this.views(path, k, f) || [['', '']]) for (const y of k >= 0 && path[k].turned ? StepGoals.Y : ['']) seen.add(StepGoals.rotation(`${r} ${/^x/.test(m) ? m.split(' ')[0] : ''} ${y}`.replace(/ +/g, ' ').trim()));
+    for (const v of this.views(path, k, f) || [['', '']]) for (const y of k >= 0 && path[k].turned ? StepGoals.Y : ['']) seen.add(StepGoals.rotation(`${StepGoals.held(v)} ${y}`.trim()));
     const n = r => r.split(' ').filter(Boolean).length;
     return [...seen].sort((a, b) => n(a) - n(b));
   }
@@ -274,7 +276,7 @@ class MethodGuide {
   flowCost(node, next, after) {
     const t = next && this.flow[`${node.step}>${next.step}`];
     if (!t) return 0;
-    const other = (this.hand || '').length > 2, back = node.goals.flatMap(g => StepGoals.met(g, after)).map(([r]) => t.hold[other ? StepGoals.rotation(AlgTools.mirrorAlg(r)) : r]).filter(x => x !== undefined);
+    const other = (this.hand || '').length > 2, back = node.goals.flatMap(g => StepGoals.met(g, after)).map(StepGoals.held).map(r => t.hold[other ? StepGoals.rotation(AlgTools.mirrorAlg(r)) : r]).filter(x => x !== undefined);
     return back.length ? Math.min(...back) : 0;
   }
   // a searched step: what has been found so far; the search starts when it is first asked for

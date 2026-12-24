@@ -57,15 +57,15 @@ class StepSearch {
     if (!s) throw new Error(`no step ${id}`);
     return s;
   }
-  // a goal is sent, and its tables built, the first time it is needed. never: letters of the moves to leave out; faces: only turns of these
+  // a goal is sent, and its tables built, the first time it is needed, for each hand by itself: the tables hold what its moves cost. never: letters of the moves to leave out; faces: only turns of these
   goal(step, i, never = '', faces = '') {
-    const id = `${step.id}-${i}`;
+    const id = `${step.id}-${i}${this.hand === 'oh' ? '-oh' : ''}`;
     if (!this.goals.has(id)) {
       // the tables of earlier steps go when there are too many
       // (goals share a table of the same pieces with the same free turns)
-      const free = (step.goals[i].spec.match(/mod=\S*/) || [''])[0], tables = this.space ? [...new Set(step.goals[i].tables.map(t => `s:${t.replace('s:', '')}`))] : step.goals[i].tables, add = () => tables.filter(t => !this.tables.has(`${t} ${free}`));
+      const free = (step.goals[i].spec.match(/mod=\S*/) || [''])[0], tables = this.space ? [...new Set(step.goals[i].tables.map(t => `s:${t.replace('s:', '')}`))] : step.goals[i].tables, at = t => `${t} ${free} ${this.hand}`, add = () => tables.filter(t => !this.tables.has(at(t)));
       if (this.bytes + add().reduce((n, t) => n + tableBytes(t), 0) > TABLE_LIMIT) { this.send('RESET'); this.goals.clear(); this.tables.clear(); this.ends.clear(); this.bytes = 0; }
-      for (const t of add()) { this.tables.add(`${t} ${free}`); this.bytes += tableBytes(t); }
+      for (const t of add()) { this.tables.add(at(t)); this.bytes += tableBytes(t); }
       this.send(`GOAL ${id} ${step.goals[i].spec}`);
       for (const t of tables) this.send(t.startsWith('s:') ? `STABLE ${id} ${t.slice(2)}` : `HTABLE ${id} ${t}`);
       this.goals.set(id, 'all');
@@ -88,6 +88,8 @@ class StepSearch {
   }
   // where the search for a goal starts: [how the cube is held, the further turn after which its pieces have the goal's names]
   startsOf(turns, holds, views) { return views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : holds.flatMap(h => turns.map(t => [h, t])); }
+  // the ways to hold the cube with the solved blocks at the bottom, wherever the middle slice has the centres: the view, then the slice's turn back
+  heldOf(views) { return [...new Set(views.map(([v, slice]) => this.rotation(`${v} ${slice || ''}`.trim())))]; }
   viewsOf(views, turns) { return [...new Set(views.flatMap(v => turns.map(t => this.rotation(`${v} ${t}`.trim()))))]; }
   /**
    * The best solutions of a step on a scramble: [{ hold, moves, score, seconds, cost, goal }], best score first (score, seconds: of the
@@ -106,7 +108,7 @@ class StepSearch {
     let list = [], least = Infinity, nodes = 0, best = Infinity, sure = null;
     const exact = !!H.exact, unit = H.unit;
     const parts = [], stages = exact ? [0, 1, 2, 3].filter(x => x <= above) : above > 0 ? [0, above / 2, above] : [0], short = new Set();
-    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? views.flatMap(v => turns.map(t => [v[0], t])) : this.startsOf(turns, use, views), n = 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
+    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? this.heldOf(views).flatMap(h => turns.map(t => [h, t])) : this.startsOf(turns, use, views), n = 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
     // a first look that counts on more than the tables prove: good solutions of a long step within half a second. For a later step it did not get
     // through: only the few moves its method does it with, the cube turned to where the solved blocks belong; else, or if that finds little, three
     // neighbouring faces, the way last pairs are done. Few moves to try, so far deeper
@@ -114,17 +116,21 @@ class StepSearch {
     if (exact) add('up');
     add('soon');
     if (views) for (const o of step.own || []) add('own', o, true);
+    // (nothing yet: a long step. Straight for any way at all, the looks after it may find a better one)
+    if (views) for (const o of step.own || []) add('far', o, true);
     if (views) for (const u of 'UD') for (const r of 'RL') for (const f of 'FB') add('three', u + r + f);
     if (views) for (const o of step.own || []) add('longer', o, true);
     for (const stage of ['longer', ...stages]) add(stage);
-    let last = 0, through = true, up = exact, wide = WIDE;
+    let last = 0, through = true, up = exact, wide = WIDE, rough = false;   // rough: all there is comes from the 'far' look
     const done = () => { if (short.size || best === Infinity) return; sure = (best + last) * unit; };
     for (const [stage, g, starts, faces] of parts) {
       const soon = typeof stage === 'string', more = soon ? 0 : stage;
       if (soon && stage !== 'up' && up) continue;
-      if (stage === 'three' && step.own && list.length >= FEW) continue;
+      const few = rough || list.length < FEW;
+      if (stage === 'three' && step.own && !few) continue;
       if (faces && [...never].some(x => faces.includes(x))) continue;
-      if (((stage === 'three' || stage === 'own') && through) || (stage === 'longer' && (list.length >= FEW || extra))) continue;
+      if (stage === 'far' && (through || list.length || extra)) continue;
+      if (((stage === 'three' || stage === 'own') && through) || (stage === 'longer' && (!few || extra))) continue;
       if (more !== last) {
         if (short.size) break;   // (stopped at the limit: a wider look would stop there too)
         if (exact) { done(); if (last > 1 && list.filter(x => x.score <= sure).length >= Math.min(ENOUGH, topN)) { stages.length = stages.indexOf(more); break; } }
@@ -135,7 +141,7 @@ class StepSearch {
       this.setHand(hand);
       const id = this.goal(step, g, never, faces), from = starts.map(([h, t]) => this.start(scramble, h, t)).join(' | '), trust = soon && stage !== 'up';
       // everything of cost `at` (0: the first there is) up to `max`, and up to margin more than the least of it
-      const ask = (margin, max, cap, at) => { if (trust) { this.send(`WEIGHT ${TRUST[stage]}`); if (H.quick) this.send(H.quick); } const o = this.send(`SOLVE ${id} ${topN} ${margin} 22 ${at ? max - 1e-7 : max} ${cap} ${at ? max : 0} | ${from}`); if (trust) { this.send('WEIGHT 1'); if (H.quick) this.send(H.init.find(l => l.startsWith('COSTS'))); } return o; };
+      const ask = (margin, max, cap, at) => { if (trust) { this.send(`WEIGHT ${stage === 'longer' && !list.length ? TRUST.far - 1 : TRUST[stage]}`); if (H.quick) this.send(H.quick); } const o = this.send(`SOLVE ${id} ${topN} ${margin} 22 ${at ? max - 1e-7 : max} ${cap} ${at ? max : 0} | ${from}`); if (trust) { this.send('WEIGHT 1'); if (H.quick) this.send(H.init.find(l => l.startsWith('COSTS'))); } return o; };
       let out;
       if (exact && !trust) {
         // up to the best score so far in one go; when there is none yet, to the first solution: its score is the limit then
@@ -163,6 +169,7 @@ class StepSearch {
         } else if (l.startsWith('END')) { const n = +l.split(' ')[2]; nodes += n; if (exact && more) wide = Math.max(1, wide - n); if (l.includes('capped')) { if (!soon) short.add(more); else if (stage === 'up') up = false; else if (stage === 'soon') through = false; } }
       }
       if (!better) continue;
+      rough = stage === 'far';
       list = list.filter(x => exact || x.add <= least + above + 1e-9).sort((a, b) => a.score - b.score || (a.moves < b.moves ? -1 : 1)).slice(0, topN);
       if (onUpdate) onUpdate(list);
     }
@@ -259,7 +266,7 @@ class StepSearch {
 
 // fewer solutions than this: a longer look. SOON: positions of the first looks, a part; TRUST: how many times they count the tables' bound
 // ENOUGH: so many known to be the best: no wider look. WIDE: positions of all the looks beyond the best score together
-const FEW = 3, ENOUGH = 40, WIDE = 2e7, SOON = { up: 1e6, soon: 3e6, own: 2e6, three: 1e6, longer: 2e7 }, TRUST = { soon: 1.5, own: 2, three: 2, longer: 1.5 };
+const FEW = 3, ENOUGH = 40, WIDE = 2e7, SOON = { up: 1e6, soon: 3e6, own: 2e6, far: 5e6, three: 1e6, longer: 2e7 }, TRUST = { soon: 1.5, own: 2, far: 4, three: 2, longer: 2 };
 // PROOF: milliseconds for a proof, SLICE: for a part of it, MOST: after which one is given up; ENDS: how much an ending may cost to be in its tables (cost units)
 // LIKELY: what is left is taken as at least 1.4 times what the tables say, less 2; LIKELIER: twice, for the wide look: ten times faster; WIDER: milliseconds for it
 const PROOF = 20000, SLICE = 40, MOST = 2500, ENDS = 14, LIKELY = 'GUIDE 1.4 2', LIKELIER = 'GUIDE 2 2', WIDER = 2000;

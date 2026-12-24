@@ -33,5 +33,13 @@ for (const f of D.flows) {
 }
 assert.ok(tried.size > 25, tried.size); console.log(`${made} positions before ${tried.size} later steps, the slowest in ${slowest} ms`);
 { const g = new MethodGuide('CFOP', { data: D }), at = d => Train.position(g.paths[0][1].goals, g.paths[0][2].goals, 'x2', Train.seeded(d)); assert.deepStrictEqual(at('a'), at('a')); assert.notDeepStrictEqual(at('a'), at('b')); }
+// after a Roux block the middle slice may be turned, but the blocks are where the solver holds them, with the bottom colour asked for; and what the ending costs does not depend on the slice
+{ const g = new MethodGuide('Roux', { data: D, hand: '2h', atOnce: true }), p = g.paths[0], slices = new Set();
+  for (const k of [1, 2, 3, 4]) for (let i = 0; i < 24; i++) {
+    const hold = ['', 'x2 y', "y'"][i % 3], q = Train.position(p[k - 1].goals, p[k].goals, hold, Train.seeded(`slice${k}${i}`)), f = applyAlgorithm(SOLVED_FACELETS, `${q.scramble} ${q.hold}`.trim()), v = p[k - 1].goals.flatMap(x => StepGoals.met(x, f));
+    slices.add((v[0][1].match(/^x\S*/) || [''])[0]); assert.ok(v.map(StepGoals.held).includes(''), `${p[k - 1].step}: held as ${v.map(StepGoals.held)}`); assert.strictEqual(f[30], applyAlgorithm(SOLVED_FACELETS, hold)[30], 'the block has the colour at the bottom');
+    const cost = m => g.flowCost(p[k - 1], p[k], m ? applyAlgorithm(f, m) : f); if (k < 4) for (const m of ['M', 'M2', "M'"]) assert.strictEqual(cost(m), cost(''), `${p[k - 1].step} with ${m}`);
+  }
+  assert.strictEqual(slices.size, 4); }
 assert.deepStrictEqual(Train.distinct([{ hold: '', moves: 'R U' }, { hold: '', moves: "R U R'" }, { hold: 'y', moves: 'R' }, { hold: '', moves: 'F U' }]).map(x => x.moves), ['R U', 'R', 'F U']);
 console.log('train passes');
