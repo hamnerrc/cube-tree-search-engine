@@ -1,6 +1,7 @@
 /**
  * Whose times are shown: the profile's own average, a speed picked in Options, or the fastest solver.
- * The time model gives the fastest solver's seconds; a slower solver's are in proportion.
+ * The time model gives the fastest solver's seconds; a slower solver's are in proportion. That solver turns CFOP, and nobody has shown the same pace with
+ * another method: what belongs to one is counted slower, unless it is the solver's own (their average has it in it).
  */
 'use strict';
 
@@ -8,6 +9,14 @@ const Pace = (() => {
   // average of the model's fastest solver, in seconds
   const FASTEST = { '2h': 4.53, oh: 7.9 };
   const CHOICES = [['own', 'My average'], ['fastest', 'The fastest solver'], ...[5, 6, 8, 10, 12, 15, 20, 30].map(s => [String(s), `${s} s average`])];
+  // Real time against the model's, next to pros with CFOP in the same year (research/tools/hands.js): Roux 1.19, ZZ 1.21; one-handed 1.10. Algs of sets with
+  // hundreds of cases (research/tools/turn-rate.js, ZBLL): 1.10. Methods without a pro to measure (Mehta, Nautilus) count as Roux does.
+  const SLOWER = { '2h': { other: 1.2, big: 1.1 }, oh: { other: 1.1, big: 1 } };
+  const BIG = /^(zbll|zbll-m|2gll|1lll|ols|vls|hls)$/, OTHER = /^(cmll|eolr|ncll|l5e|l5ep|eole|6co|6cp|apdr|dcal|cdrll|jtle)$/;
+  const ofSet = (id, h) => (BIG.test(id) ? SLOWER[h].big : OTHER.test(id) ? SLOWER[h].other : 1);
+  // where algs of several sets fit the same cube: how much slower one of a set of hundreds is
+  const among = (id, hand) => (BIG.test(id) ? SLOWER[(hand || '2h').slice(0, 2)].big : 1);
+  const ofMethod = (id, h) => { const m = typeof methodById !== 'undefined' ? methodById(id) : null; return !m || m.name === 'CFOP' || m.id === 'LBL' ? 1 : SLOWER[h].other; };
   const listeners = [];
   const profile = () => (typeof cubeProfiles !== 'undefined' && cubeProfiles ? cubeProfiles.active() : null);
   const chosen = () => { const p = profile(), v = String((p && p.prefs && p.prefs.pace) || 'own'); return CHOICES.some(c => c[0] === v) ? v : 'own'; };
@@ -18,7 +27,12 @@ const Pace = (() => {
     const t = Number(oh ? a.speedOh : a.speed);
     return t > 0 ? Math.max(1, t / FASTEST[oh ? 'oh' : '2h']) : 1;
   }
-  const factor = hand => factorOf(chosen(), (profile() || {}).answers, (hand || '2h').slice(0, 2)); // ('2hm': the same pace)
+  // of: { set, method } the time belongs to, where that matters
+  function factor(hand, of) {
+    const h = (hand || '2h').slice(0, 2), a = (profile() || {}).answers || {}, f = factorOf(chosen(), a, h); // ('2hm': the same pace)
+    if (!of) return f;
+    return f * Math.max(of.set ? ofSet(of.set, h) : 1, of.method ? ofMethod(of.method, h) : 1) / (chosen() === 'own' ? ofMethod((a.method || {})[h], h) : 1);
+  }
   function set(v) {
     const p = profile();
     if (p) cubeProfiles.update(p.id, { prefs: { pace: v } });
@@ -35,6 +49,6 @@ const Pace = (() => {
     });
   }
   if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind(); }
-  return { factor, factorOf, FASTEST, onChange: f => listeners.push(f), text: (s, hand) => `${(s * factor(hand)).toFixed(2)} s` };
+  return { among, factor, factorOf, FASTEST, onChange: f => listeners.push(f), text: (s, hand, of) => `${(s * factor(hand, of)).toFixed(2)} s` };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Pace };

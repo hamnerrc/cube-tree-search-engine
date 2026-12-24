@@ -29,6 +29,13 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json')
     const row = r => [r.moves, r.score, !!r.proven];
     let g = make(1.1, null); g.suggestions(mixed, ''); await wait();
     let s = g.suggestions(mixed, ''); assert.ok(!s.busy); assert.deepStrictEqual(s.rows.map(row), [['R U', 1, true], ['F', 1.2, false]], 'proven by the search itself');
+    // (a last U turn that scores a hair better is left out, and its proof goes to the line that stays)
+    { const l = [{ hold: '', moves: 'R', score: 0.76, seconds: 0.76 }, { hold: '', moves: 'R U2', score: 0.73, seconds: 0.73 }, { hold: '', moves: 'F', score: 0.8, seconds: 0.8 }], h = new MethodGuide('CFOP', { data, algs: AlgData, hand: '2h', holds: () => [''], prove: null, search: async () => ({ list: l, sure: 0.735 }) });
+      h.suggestions(mixed, ''); await wait(); assert.deepStrictEqual(h.suggestions(mixed, '').rows.map(row), [['R', 0.73, true], ['F', 0.8, false]], 'the proof stays'); }
+    // (30 that lead better into the next step: the proven one stays in the list)
+    { const l = [{ hold: '', moves: 'R', score: 0.5, seconds: 0.5 }, ...[...Array(30).keys()].map(i => ({ hold: '', moves: `F${' R F'.repeat(i)}`, score: 0.51 + i / 1000, seconds: 0.51 }))], h = new MethodGuide('CFOP', { data, algs: AlgData, hand: '2h', holds: () => [''], prove: null, search: async () => ({ list: l, sure: 0.5 }) });
+      h.flowCost = (n, next, f) => (f === applyAlgorithm(mixed, 'R') ? 0.3 : 0); h.suggestions(mixed, ''); await wait();
+      const r = h.suggestions(mixed, '').rows; assert.strictEqual(r.length, 21); assert.deepStrictEqual(r.filter(x => x.proven).map(x => x.moves), ['R'], 'far down, still there'); }
     g = make(null, null); g.suggestions(mixed, ''); await wait();
     assert.ok(!g.suggestions(mixed, '').rows.some(r => r.proven), 'a limit was met: no mark');
     const asked = [], warmed = []; let answer;

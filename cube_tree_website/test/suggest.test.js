@@ -60,6 +60,13 @@ test('whose times: the own average, the OH average for OH, a picked speed, the f
   assert.ok(Math.abs(Pace.factorOf('own', { speed: 9.22, speedOh: 23.7 }, 'oh') - 3) < 1e-9);
   assert.ok(Math.abs(Pace.factorOf('own', { speed: 2 * Pace.FASTEST['2h'] }, 'oh') - 2) < 1e-9, 'no OH average: as slow as with two hands');
   assert.strictEqual(Pace.factorOf('own', {}, '2h'), 1);
+  // other methods' algs are slower for the same hands; for who solves with one, their average has that in it already
+  global.methodById = require('../js/methods.js').methodById; const who = {}; global.cubeProfiles = { active: () => who };
+  const f = (method, of, pace = 'own') => { Object.assign(who, { answers: { speed: 9.06, method: { '2h': method } }, prefs: { pace } }); return +Pace.factor('2h', of).toFixed(3); };
+  assert.deepStrictEqual([f('CFOP'), f('CFOP', { set: 'pll' }), f('CFOP', { set: 'cmll' }), f('CFOP', { set: 'zbll' }), f('CFOP', { method: 'Roux' })], [2, 2, 2.4, 2.2, 2.4]);
+  assert.deepStrictEqual([f('Roux'), f('Roux', { set: 'cmll', method: 'Roux' }), f('Roux', { set: 'pll' }), f('ZB', { method: 'ZB' }), f('Roux', { set: 'cmll' }, 'fastest')], [2, 2, 1.667, 2, 1.2]);
+  assert.strictEqual(+Pace.factor('oh', { set: 'eolr' }).toFixed(2), 1.1);
+  assert.deepStrictEqual(['zbll', 'pll', 'cmll'].map(s => Pace.among(s, '2hm')).concat(Pace.among('zbll', 'oh')), [1.1, 1, 1, 1]); delete global.cubeProfiles; delete global.methodById;
   assert.ok(Pace.factorOf('10', {}, '2h') > 2);
 });
 

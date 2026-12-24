@@ -263,8 +263,12 @@ const PROOF = 20000, SLICE = 40, MOST = 2500, ENDS = 14, LIKELY = 'GUIDE 1.4 2';
 // no step costs this much (cost units): where a search gives up
 StepSearch.MOST = 126;
 
-// a turn of the top after the step is done is no other solution
-StepSearch.own = (list) => { const all = new Set(list.map(x => `${x.hold}|${x.moves}`)); return list.filter(x => !/ U['2]?$/.test(x.moves) || !all.has(`${x.hold}|${x.moves.replace(/ U['2]?$/, '')}`)); };
+// a turn of the top after the step is done is no other solution: it is left out, and what stays counts as the better of the two (a proof may be about either)
+StepSearch.own = (list) => {
+  const short = x => `${x.hold}|${x.moves.replace(/ U['2]?$/, '')}`, best = new Map(), all = new Set(list.map(x => `${x.hold}|${x.moves}`));
+  for (const x of list) best.set(short(x), Math.min(x.score, best.get(short(x)) ?? Infinity));
+  return list.filter(x => !/ U['2]?$/.test(x.moves) || !all.has(short(x))).map(x => (best.get(short(x)) < x.score && all.has(short(x)) ? { ...x, score: best.get(short(x)) } : x));
+};
 // what prove() found with what was known already
 StepSearch.join = (list, more) => { const has = new Set(list.map(x => `${x.hold}|${x.moves}`)); return [...list, ...more.filter(x => !has.has(`${x.hold}|${x.moves}`))].sort((a, b) => a.score - b.score); };
 

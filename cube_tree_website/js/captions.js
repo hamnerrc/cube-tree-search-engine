@@ -412,7 +412,7 @@ const CAPTIONS = {
   'info.cube.title': 'Cube',
   'info.cube.text': 'Drag to rotate, scroll or pinch to zoom, double-click to reset. The cube follows the caret; the slider under it plays the solution back.',
   'info.ranking.title': 'Ranking',
-  'info.ranking.text': 'Steps are ranked by estimated time per piece solved, fitted on reconstructions of top solvers, not by move count. The seconds shown are the turning time, scaled to your average (Options can show another speed); last-layer algs include recognition. Point at a suggestion for its move count. Look-ahead (Options) ranks a step together with the best step after it.',
+  'info.ranking.text': 'Steps are ranked by how long they take to turn, and by how they leave the cube for the next step: a model fitted on reconstructions of top solvers, not a move count. ◆ marks one that nothing can beat. Times are scaled to your average (Options can show another speed); algs include recognition. With methods other than CFOP the same hands take about 20% longer, one-handed 10%, so their steps and algs are counted that much slower, unless the method is yours. Point at a suggestion for its move count.',
   'info.lastlayer.title': 'Last layer',
   'info.lastlayer.text': 'After F2L, each line that orients or solves the last layer is named after its case. Suggestions come from the sets ticked in Options, the one that is quickest to the end of the solve first; every case and alg is on the Algs page.',
   'info.profile.title': 'Profile',

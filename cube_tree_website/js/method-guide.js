@@ -282,7 +282,7 @@ class MethodGuide {
     const next = path[k + 2], flows = !!next && !!this.flow[`${node.step}>${next.step}`], costs = new Map();
     const flowOf = (x) => { const a = `${x.hold} ${x.moves}`.trim(); if (!costs.has(a)) costs.set(a, flows ? this.flowCost(node, next, applyAlgorithm(f, a)) : 0); return costs.get(a); };
     const rows = (list) => { const best = Math.min(...list.map(x => x.score)); return StepSearch.own(list).map(x => ({ step: node.step, label: node.name, hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, flow: flowOf(x), score: x.score + flowOf(x), searched: true, ...(x.score === best && best <= entry.sure + 1e-9 ? { proven: true } : {}) }))
-      .sort((a, b) => a.score - b.score).slice(0, 20); };
+      .sort((a, b) => a.score - b.score).filter((x, i) => i < 20 || x.proven); };
     const args = { step: node.step, scramble: moves, topN: flows ? 200 : 20, ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : {}), ...(first ? { holds: this.holds(this.paths[0][0].step) } : MethodGuide.after(views)) };
     const early = first && this.known && this.known(args);
     entry.finish = (r) => {
@@ -387,7 +387,8 @@ class MethodGuide {
     if (this.shown !== f) { this.shown = f; if (this.checking) this.prove(null); }     // (a proof for the cube before is not waited for)
     if (stage.state === 'done') return { rows: [], busy: false };
     if (stage.state === 'auf') { const t = MethodGuide.finish(f); if (t) return { rows: [{ setId: 'auf', label: 'auf', toks: t.split(' '), score: 0 }], busy: false }; }
-    const groups = new Map(), mean = n => (n.set ? (this.lists[n.set] ? this.lists[n.set].mean : 0) : MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)][n.step] || 0);
+    const among = id => (typeof Pace === 'undefined' || !id ? 1 : Pace.among(id, this.hand));
+    const groups = new Map(), mean = n => (n.set ? (this.lists[n.set] ? this.lists[n.set].mean * among(n.set) : 0) : MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)][n.step] || 0);
     const restOf = (path, k) => path.slice(k).reduce((t, n) => t + mean(n), 0);
     let busy = false, failed = false;
     this.paths.forEach((path, i) => {
@@ -404,7 +405,7 @@ class MethodGuide {
       if (rows.length) groups.set(node.step, { rows, rest });
     });
     // the searched steps in one list, by what the step and all that follows takes; an alg set's algs stay together
-    const all = [...groups.values()], first = g => g.rows[0].seconds + (g.rows[0].flow || 0) + g.rest;
+    const all = [...groups.values()], first = g => g.rows[0].seconds * among(g.rows[0].setId) + (g.rows[0].flow || 0) + g.rest;
     const free = all.filter(g => g.rows[0].searched).flatMap(g => g.rows.map(x => ({ x, total: x.score + g.rest }))).sort((a, b) => a.total - b.total).map(y => y.x);
     const blocks = all.filter(g => !g.rows[0].searched).map(g => ({ rows: g.rows, at: first(g) }));
     if (free.length) blocks.push({ rows: free, at: Math.min(...all.filter(g => g.rows[0].searched).map(first)) });

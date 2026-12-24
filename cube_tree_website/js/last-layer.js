@@ -135,7 +135,7 @@ const LastLayer = (() => {
       }
       const own = rows.filter(r => r.main);
       if (own.length > 1) own.map(r => [(r.score || 0) / 100 + entry(r.toks), r]).sort((x, y) => x[0] - y[0]).forEach((x, i) => { rows[i] = x[1]; });
-      if (rows.length) groups.push({ rows, s: rows[0].seconds + restAfter(setId, data) });
+      if (rows.length) groups.push({ rows, s: rows[0].seconds * (typeof Pace === 'undefined' ? 1 : Pace.among(setId, hand)) + restAfter(setId, data) });
     }
     groups.sort((a, b) => a.s - b.s);
     for (const g of groups) out.push(...g.rows);

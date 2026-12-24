@@ -77,7 +77,7 @@
   }
 
   const hand = () => Hand.key();
-  const secs = (set, a) => Pace.text(AlgData.seconds(set, a, hand()), hand());
+  const secs = (set, a) => Pace.text(AlgData.seconds(set, a, hand()), hand(), { set });
   // the grip marks before each move; the other hand's are the mirrored alg's, sides swapped
   function gripsOf(alg) {
     if (!pref('fingertricks', false) || Hand.get() !== '2h' || typeof TimeModel === 'undefined') return null;
@@ -599,7 +599,7 @@
       cases.push({ set: S.id, k, i, c });
       if (shows(view.show, { set: S.id, k, i, c })) items.push({ set: S.id, k, i, c, head: [ks.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ') });
     }));
-    if (n) $('subset-note').textContent = caption('algs.step', { t: (sum / n * Pace.factor(hand())).toFixed(2) });
+    if (n) $('subset-note').textContent = caption('algs.step', { t: (sum / n * Pace.factor(hand(), { set: S.id })).toFixed(2) });
     renderProgress();
     // (sorted, the groups fall away)
     const by = view.look === 'table' && ORDERS[view.order];
@@ -682,7 +682,7 @@
   }
   function askWorker(typed) {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29968177');
+      worker = new Worker('js/alg-search-worker.js?v=29968240');
       worker.onmessage = (e) => {
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
@@ -799,7 +799,7 @@
     const two = Hand.get() === '2h';
     $('fingertricks-row').hidden = !two;
     $('grip-key').hidden = !two || !pref('fingertricks', false);
-    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29968177').then(() => { if (shown) renderAlgs(); }, () => {});
+    if (two && pref('fingertricks', false) && typeof TimeModel === 'undefined') script('js/time-model.js?v=29968240').then(() => { if (shown) renderAlgs(); }, () => {});
   }
   function bindTools() {
     const menus = [...document.querySelectorAll('#grid-tools .menu')], shut = (but = null) => { for (const m of menus) if (m !== but) m.open = false; };
@@ -922,7 +922,7 @@
     // (proven for the alg by itself: the order also counts how it fits into a solve)
     const proven = c.proven ? c.algs.reduce((x, y) => (y.cost < x.cost ? y : x)) : null;
     const sure = chancesOf(id, c), ranks = ranksOf(id, c);
-    $('case-sure').textContent = sure && sure.n > 1 ? caption('algs.sure', { p: percent(sure.first), s: (Confidence.SIGMA[Hand.get()] * Pace.factor(hand())).toFixed(2) }) : '';
+    $('case-sure').textContent = sure && sure.n > 1 ? caption('algs.sure', { p: percent(sure.first), s: (Confidence.SIGMA[Hand.get()] * Pace.factor(hand(), { set })).toFixed(2) }) : '';
     $('case-sure').title = caption('algs.sure.title');
     const rows = grouped(id, c, sortBy()).flatMap((g) => { const open = shown.open.has(g[0].alg) || g.slice(1).some(a => a.alg === shown.alg || a.own || a === proven || main.includes(a.alg)); return [[g[0], g.length - 1, open], ...(open ? g.slice(1).map(a => [a, -1]) : [])]; });
     shown.ranks = ranks;
@@ -1013,7 +1013,7 @@
     $('case-title').textContent = caseTitle(set, name) + (NICKNAMES[id] ? ` · ${NICKNAMES[id]}` : '');
     $('case-sub').replaceChildren(...[S.subs[k][1], c.sub].filter(Boolean).map(t => `${t} · `), el('span', c.proven ? 'proven-mark' : '', `${c.proven ? '◆ ' : ''}${caption(c.proven ? 'algs.proven' : 'algs.notProven')}`));
     $('case-sub').title = caption(c.proven ? 'algs.proven.title' : 'algs.notProven.title');
-    $('case-rec').textContent = caption('algs.rec', { t: (AlgData.rec(set, hand()) * Pace.factor(hand())).toFixed(2) });
+    $('case-rec').textContent = caption('algs.rec', { t: (AlgData.rec(set, hand()) * Pace.factor(hand(), { set })).toFixed(2) });
     const n = at(set, k, i);
     $('case-panel').dataset.case = `${set}/${id.split('/')[1]}`;
     $('case-count').textContent = n < 0 ? '' : `${n + 1} / ${list.length}`;
@@ -1113,7 +1113,7 @@
   // (2: also timed for the other hand)
   const modelId = () => `2 ${MAN.models['2h']} ${MAN.models.oh}`;
   async function scored(set, o) {
-    await script('js/time-model.js?v=29968177');
+    await script('js/time-model.js?v=29968240');
     const out = { alg: o.alg, pre: o.pre, post: o.post, cs: {}, cost: {}, v: modelId() };
     for (const h of ['2h', 'oh', '2hm', 'ohm']) {
       const M = TimeModel.model(h.slice(0, 2)), S = M.forSet(set.toUpperCase()), own = h[2] ? AlgTools.mirrorAlg(o.alg) : o.alg;
@@ -1222,7 +1222,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29968177');
+        await script('js/sheet.js?v=29968240');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -1236,7 +1236,7 @@
     });
   }
   async function exportTab(set, most) {
-    const S = AlgData.set(set), h = hand(), f = Pace.factor(h), r2 = x => Math.round(100 * x) / 100, rec = r2(AlgData.rec(set, h) * f);
+    const S = AlgData.set(set), h = hand(), f = Pace.factor(h, { set }), r2 = x => Math.round(100 * x) / 100, rec = r2(AlgData.rec(set, h) * f);
     const rows = [['Case', 'Group', 'Alg', 'Time', 'Recognition', 'Execution', 'Moves', 'Mark']];
     await loadNames(set);
     for (let k = 0; k < S.subs.length; k++) {

@@ -173,7 +173,7 @@ const TrainPage = (() => {
     if (it.list) renderBest(it); else $('train-answer').replaceChildren(el('p', 'train-wait', caption('train.searching')));
     if (it.done) finish(it);
   }
-  const secs = s => Pace.text(s, Hand.get()), full = x => [x.hold, x.moves].filter(Boolean).join(' '), count = m => m.split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
+  const pace = h => Pace.factor(h, { method: method().id }), secs = s => `${(s * pace(Hand.get())).toFixed(2)} s`, full = x => [x.hold, x.moves].filter(Boolean).join(' '), count = m => m.split(' ').filter(t => t && !/^[xyz]/.test(t)).length;
   // a solution the solver types
   async function gradeOwn(it, text) {
     if (!text) return null;
@@ -231,7 +231,7 @@ const TrainPage = (() => {
     return li;
   }
   function renderBest(it) {
-    const box = $('train-answer'), l = it.list || [], f = Pace.factor(it.hand);
+    const box = $('train-answer'), l = it.list || [], f = pace(it.hand);
     box.replaceChildren();
     if (it.own && l.length) {
       const lost = (it.own.seconds - l[0].seconds) * f, at = l.findIndex(x => x.score >= it.own.score - 1e-6);
@@ -261,7 +261,7 @@ const TrainPage = (() => {
     body.replaceChildren();
     const l = log.data.steps.filter(r => r.step === drill.id && r.hand === Hand.get()), late = Train.lately(log.data.steps, drill.id, Hand.get());
     box.hidden = !l.length;
-    $('train-history-title').textContent = late ? caption('train.history.lost', { n: late.n, t: (late.lost * Pace.factor(Hand.get())).toFixed(2) }) : caption('train.history.steps', { n: l.length });
+    $('train-history-title').textContent = late ? caption('train.history.lost', { n: late.n, t: (late.lost * pace(Hand.get())).toFixed(2) }) : caption('train.history.steps', { n: l.length });
     const ol = body.appendChild(el('ol', 'train-list'));
     for (const r of l.slice(-200).reverse()) {
       const li = el('li', 'train-past');

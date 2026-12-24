@@ -345,7 +345,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (!['zbls', 'ols'].every(id => LastLayer.LOADED[id])) { ensureLastLayerData(); return null; }
     const M = TimeModel.model(hand()), n = id => (AlgData.set(id) || {}).n || 0, rows = LastLayer.lastSlotAlgs(cube, LastLayer.LOADED, LS_PER_SET).map((a) => {
       const text = a.toks.join(' '), t = TimeModel.seconds(Hand.mirrored() ? MirrorSearch.alg(text) : text, hand(), true);
-      return t === null ? null : { setId: a.setId, label: a.name.toLowerCase(), caseId: a.caseId, toks: a.toks, moves: text, hold: '', seconds: t + M.recognition(n(a.setId)), score: t + M.recognition(n(a.setId)), alg: a.alg, main: a.main, lastSlot: true };
+      return t === null ? null : { setId: a.setId, label: a.name.toLowerCase(), caseId: a.caseId, toks: a.toks, moves: text, hold: '', seconds: t + M.recognition(n(a.setId)), score: (t + M.recognition(n(a.setId))) * Pace.among(a.setId, hand()), alg: a.alg, main: a.main, lastSlot: true };
     }).filter(Boolean);
     // (per set the solver's own algs of the case, else the best)
     return ['ols', 'zbls'].flatMap((id) => { const l = rows.filter(x => x.setId === id).sort((x, y) => x.score - y.score), own = l.filter(x => x.main); return own.length ? own : l.slice(0, 1); });
@@ -1961,12 +1961,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (!fits.length) { from = typedNext({ rows, busy }, tokens, partial); fits = tokenPrefixMatches(from.rows, tokens, partial); if (from.busy) setThinking(true); }
     if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: rowsShown() };
     const every = searcherPicks(fits.map(m => ({ m, tpp: m.score, coreAlg: m.moves, rotation: m.hold, targetNodeId: m.step || m.setId })), { answers: answers() }, morePicks.n + 1);
+    // (the one that nothing beats by itself is always among those shown, also when others lead better into the next step)
+    const shown = every.slice(0, morePicks.n), sure = fits.find(m => m.proven);
+    if (sure && !shown.some(p => p.r.m.proven)) shown.splice(Math.max(1, Math.min(shown.length, morePicks.n - 1)), 1, { r: { m: sure } });
     say.textContent = every.length ? '' : caption(from && from.busy ? 'suggest.following' : busy ? 'suggest.thinking' : 'suggest.keepGoing');
-    for (const { r: { m } } of every.slice(0, morePicks.n)) {
+    for (const { r: { m } } of shown) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';
-      b.innerHTML = pickHtml(m.toks.join(' '), m.label, Pace.text(m.seconds, hand()), m.moves, m.proven);
+      b.innerHTML = pickHtml(m.toks.join(' '), m.label, Pace.text(m.seconds, hand(), { set: m.setId, method: methodOf(sessions.get(activeIndex) || {}) }), m.moves, m.proven);
       b.dataset.preview = `${stepKey}|${m.toks.join(' ')}`;
       b.addEventListener('click', () => commitLastLayer({ toks: m.toks, label: m.label }));
       b.addEventListener('mouseenter', () => previewCandidate(null, b, [...llRead.steps.flatMap(st => st.toks), ...m.toks]));
@@ -2037,7 +2040,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';
-      b.innerHTML = pickHtml(p.m.toks.join(' '), p.m.label, p.m.seconds ? Pace.text(p.m.seconds, hand()) : '', p.m.toks.join(' '));
+      b.innerHTML = pickHtml(p.m.toks.join(' '), p.m.label, p.m.seconds ? Pace.text(p.m.seconds, hand(), { set: p.m.setId, method: methodOf(session) }) : '', p.m.toks.join(' '));
       b.addEventListener('click', () => commitLastLayer({ toks: p.m.toks, label: p.m.label }));
       row.appendChild(b);
       if (!p.m.main) {
