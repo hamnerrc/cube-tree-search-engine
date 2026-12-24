@@ -144,6 +144,16 @@ function pcFill(z, ib, sb, p, minX, maxX, py, ax, ay, ad, bx, by, bd, cx, cy, cd
   }
 }
 
+// the corners around these points
+function pcHull(points) {
+  const flat = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), lower = [], upper = [], cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  for (const p of flat) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+  for (const p of flat.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+const pcCss = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+const PC_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
 class PixelCube {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
@@ -210,9 +220,12 @@ class PixelCube {
       this.canvas.height = h;
     }
     this.canvas.style.imageRendering = across ? 'pixelated' : 'auto';
-    if (this.img && this.W === w && this.H === h) return;
+    if (this.W === w && this.H === h && !!this.img === !!across) return;
     this.W = w;
     this.H = h;
+    this.img = null;
+    this.draw();
+    if (!across) return;
     this.img = this.ctx.createImageData(w, h);
     this.zbuf = new Float32Array(w * h);
     this.ibuf = new Int32Array(w * h);
@@ -220,7 +233,6 @@ class PixelCube {
     // the same picture a pixel at a time
     this.words = new Uint32Array(this.img.data.buffer);
     this._word = new Uint32Array(1); this._px = new Uint8Array(this._word.buffer);
-    this.draw();
   }
 
   animateMove(token, ms = 160) {
@@ -234,7 +246,7 @@ class PixelCube {
         const t = Math.min(1, (now - start) / duration);
         const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
         this.anim = { axis: g.axis, layers: g.layers, angle: total * e };
-        this.draw();
+        this.drawNow();
         if (t < 1) this._raf = requestAnimationFrame(step);
         else { this.anim = null; resolve(); }
       };
@@ -267,14 +279,77 @@ class PixelCube {
     return rotateVec(p, a.axis, a.angle);
   }
 
-  // all that changes in one go is drawn once, before the page is shown
-  draw() {
-    if (this._due) return;
-    this._due = true;
-    queueMicrotask(() => { this._due = false; this._draw(); });
+  // all that changes before the page is shown again is drawn once
+  draw() { if (!this._due) this._due = requestAnimationFrame(() => { this._due = 0; this._draw(); }); }
+  // (a frame of an animation, or a picture to be read)
+  drawNow() { if (this._due) cancelAnimationFrame(this._due); this._due = 0; this._draw(); }
+  _draw() { if (this.img) this._pixels(); else if (this.W) this._shapes(); }
+
+  // The smooth picture, in shapes that the canvas fills. The cube, or a layer of it, has no hollows, so what faces away is all that is hidden;
+  // the layers of a turn are drawn from the far one to the near one.
+  _shapes() {
+    const { ctx, W, H, theme } = this, a = this.anim, viewDir = this._viewDirWorld(), mix = (c, d, k) => pcCss(c.map((v, i) => (v * k + d[i] * (1 - k)) | 0));
+    const trace = (pts) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); };
+    const quad = (c, s, half, turn) => PC_CORNERS.map(([i, k]) => { const p = [0, 1, 2].map(d => c[d] + (i * s.col[d] + k * s.row[d]) * half); return this._project(this._view(turn ? rotateVec(p, a.axis, a.angle) : p)); });
+    // a sticker: its edges a tone lighter above and to the left, darker below and to the right
+    const sticker = (pts, tones, shade) => {
+      trace(pts); ctx.fillStyle = tones[shade]; ctx.fill();
+      const side = Math.sign((pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1]) - (pts[1][1] - pts[0][1]) * (pts[2][0] - pts[0][0]));
+      for (const light of [true, false]) {
+        const tone = light ? Math.max(0, shade - 1) : Math.min(2, shade + 1);
+        if (tone === shade) continue;
+        ctx.beginPath();
+        pts.forEach((p, i) => {
+          const q = pts[(i + 1) % 4], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = side * (q[1] - p[1]) / l, ny = side * (p[0] - q[0]) / l;
+          if ((Math.abs(ny) > Math.abs(nx) ? ny : nx) < 0 !== light) return;
+          ctx.moveTo(p[0] - nx / 2, p[1] - ny / 2); ctx.lineTo(q[0] - nx / 2, q[1] - ny / 2);
+        });
+        ctx.strokeStyle = tones[tone]; ctx.stroke();
+      }
+    };
+    const shadeOf = (s, turn) => { const n = this._view(turn ? rotateVec(s.n, a.axis, a.angle) : s.n), lit = n[1] * 0.75 + n[2] * 0.35 - n[0] * 0.25; return lit > 0.55 ? 0 : lit > 0.05 ? 1 : 2; };
+    const turns = l => !!a && a.layers.includes(l), axis = a ? a.axis : 0, inks = {}, ghosts = {};
+    for (const [k, tones] of Object.entries(this.palette)) { inks[k] = tones.map(pcCss); ghosts[k] = tones.map(c => mix(c, theme.bg, 0.62)); }
+
+    ctx.clearRect(0, 0, W, H);
+    if (!theme.clear) { ctx.fillStyle = pcCss(theme.bg); ctx.fillRect(0, 0, W, H); }
+    if (theme.floorShadow && this.pitch > 0.05) { trace(this._floorShape()); ctx.fillStyle = pcCss(theme.shadow || theme.bg.map((v, k) => Math.round(v * 0.8 + theme.line[k] * 0.2))); ctx.fill(); }
+    ctx.lineWidth = 1;
+    if (this.backFaces) {
+      const far = [];
+      PC_STICKERS.forEach((s, i) => {
+        if (s.n[0] * viewDir[0] + s.n[1] * viewDir[1] + s.n[2] * viewDir[2] <= 0.2) return;
+        const turn = turns(s.cubie[axis]), pts = quad(s.cubie.map((v, k) => v * 0.92 + s.n[k] * 2.35), s, 0.4, turn);
+        far.push([pts[0][2] + pts[2][2], pts, ghosts[this.facelets[i]] || ghosts.W, shadeOf(s, turn)]);
+      });
+      far.sort((p, q) => q[0] - p[0]).forEach(([, ...x]) => sticker(...x));
+    }
+    const layers = [];
+    for (const l of [-1, 0, 1]) { const last = layers[layers.length - 1]; if (last && last.turn === turns(l)) last.to = l; else layers.push({ from: l, to: l, turn: turns(l) }); }
+    const eye = -11 * viewDir[axis], away = l => Math.max(l.from - 0.5 - eye, eye - l.to - 0.5, 0);
+    layers.sort((p, q) => away(q) - away(p));
+    for (const l of layers) {
+      const pts = [];
+      for (const end of [l.from - 0.5, l.to + 0.5]) for (const [i, k] of PC_CORNERS) { const p = [0, 0, 0]; p[axis] = end; p[(axis + 1) % 3] = i * 1.5; p[(axis + 2) % 3] = k * 1.5; pts.push(this._project(this._view(l.turn ? rotateVec(p, axis, a.angle) : p))); }
+      l.outline = pcHull(pts);
+    }
+    ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.strokeStyle = pcCss(theme.line);
+    for (const l of layers) { trace(l.outline); ctx.stroke(); }
+    ctx.lineWidth = 1;
+    for (const l of layers) {
+      trace(l.outline); ctx.fillStyle = pcCss(this.bodyRgb[1]); ctx.fill();
+      PC_STICKERS.forEach((s, i) => {
+        if (s.cubie[axis] < l.from || s.cubie[axis] > l.to) return;
+        const ring = !!this.marks && this.marks.has(i), at = s.cubie.map((v, k) => v + s.n[k] * 0.504), pts = quad(at, s, ring ? 0.49 : this.half, l.turn);
+        if (((pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1]) - (pts[1][1] - pts[0][1]) * (pts[2][0] - pts[0][0])) * this._winding({ u: s.col, v: s.row, n: s.n }) > 0) return;
+        if (ring) { trace(pts); ctx.fillStyle = pcCss(PC_RING); ctx.fill(); }
+        sticker(ring ? quad(at, s, this.half * 0.72, l.turn) : pts, inks[this.facelets[i]] || inks.W, shadeOf(s, l.turn));
+      });
+    }
   }
-  _draw() {
-    if (!this.img) return;
+
+  // the picture in large pixels, worked out one by one
+  _pixels() {
     const { W, H } = this;
     const z = this.zbuf;
     const ib = this.ibuf;
@@ -343,19 +418,15 @@ class PixelCube {
     this.ctx.putImageData(this.img, 0, 0);
   }
 
-  _floorMask() {
-    if (!this.theme.floorShadow || this.pitch <= 0.05) return null;
-    const { W, H } = this;
+  // the shadow on the floor
+  _floorShape() {
     const foot = [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]];
     const cast = [1.7, -0.7]; // the light's direction on the floor (x, z)
-    const flat = [...foot, ...foot.map(([x, z]) => [x + cast[0], z + cast[1]])]
-      .map(([x, z]) => this._project(this._view([x, -1.52, z])));
-    flat.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-    const lower = [], upper = [];
-    for (const p of flat) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
-    for (const p of flat.slice().reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
-    const pts = [...lower.slice(0, -1), ...upper.slice(0, -1)];
+    return pcHull([...foot, ...foot.map(([x, z]) => [x + cast[0], z + cast[1]])].map(([x, z]) => this._project(this._view([x, -1.52, z]))));
+  }
+  _floorMask() {
+    if (!this.theme.floorShadow || this.pitch <= 0.05) return null;
+    const { W, H } = this, pts = this._floorShape();
     const mask = this._floor && this._floor.length === W * H ? this._floor : (this._floor = new Uint8Array(W * H));
     mask.fill(0);
     let minX = W, maxX = 0, minY = H, maxY = 0;
@@ -563,13 +634,15 @@ class CubePlayer {
           const geo = moveGeometry(route[glide.done].tok);
           this.cube.anim = geo ? { axis: geo.axis, layers: geo.layers, angle: geo.quarters * Math.PI / 2 * glide.frac } : null;
         } else this.cube.anim = null;
-        this.cube.setFacelets(this.atState);
         if (p >= 1) {
           this.glide = null;
           this.cube.anim = null;
           this.at = this.tokens.slice(0, k);
           this.atState = this.stateAt(k);
-          this.cube.setFacelets(this.atState);
+        }
+        this.cube.setFacelets(this.atState);
+        this.cube.drawNow();
+        if (p >= 1) {
           this.onChange(this);
           resolve();
           return;
@@ -584,6 +657,20 @@ class CubePlayer {
   seek(k, animate = true) {
     this._stopPlay();
     return this.goTo(k, { instant: !animate });
+  }
+
+  // The cube as it is x moves in, part of a turn included, at once: for a hand on the slider. goTo() goes on from there.
+  scrub(x) {
+    this._stopPlay();
+    this._stopGlide();
+    x = Math.max(0, Math.min(this.tokens.length, x));
+    const pos = Math.round(x), k = this.animated ? Math.floor(x) : pos, frac = Math.max(0, x - k), geo = frac > 0 && k < this.tokens.length ? moveGeometry(this.tokens[k]) : null;
+    this.at = this.tokens.slice(0, k);
+    this.atState = this.stateAt(k);
+    if (geo) this.glide = { route: [{ tok: this.tokens[k], back: false }], done: 0, frac, resolve() {}, raf: 0 };
+    this.cube.anim = geo ? { axis: geo.axis, layers: geo.layers, angle: geo.quarters * Math.PI / 2 * frac } : null;
+    this.cube.setFacelets(this.atState);
+    if (pos !== this.pos) { this.pos = pos; this.onChange(this); }
   }
 
   step(d) { return this.seek(this.pos + d, true); }

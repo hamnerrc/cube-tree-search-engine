@@ -70,7 +70,7 @@ test('CubePlayer glides: every frame shows a real path; retargets mid-turn settl
   global.performance = { now: () => now };
   global.requestAnimationFrame = (f) => { queue.push(f); return queue.length; };
   global.cancelAnimationFrame = () => {};
-  const cube = { anim: null, f: null, setFacelets(f) { this.f = f; } };
+  const cube = { anim: null, f: null, setFacelets(f) { this.f = f; }, drawNow() {} };
   const player = new CubePlayer(cube);
   let frames = 0;
   const run = (ms) => {
@@ -105,6 +105,14 @@ test('CubePlayer glides: every frame shows a real path; retargets mid-turn settl
   assert.ok(frames > 100);
   assert.strictEqual(cube.f, applyAlgorithm(SOLVED_FACELETS, seqs[0].join(' ')));
   assert.ok(now - t0 >= 500);
+  // a hand on the slider: at once, part of a turn too; let go, it goes on to the nearest whole move
+  player.scrub(3.75);
+  assert.strictEqual(cube.f, applyAlgorithm(SOLVED_FACELETS, 'R U R2')); assert.strictEqual(player.pos, 4);
+  assert.ok(Math.abs(cube.anim.angle - moveGeometry('F').quarters * Math.PI / 2 * 0.75) < 1e-9);
+  player.goTo(player.pos); run(16); assert.ok(Math.abs(cube.anim.angle) >= Math.PI / 2 * 0.75 - 1e-9, 'on from where the hand left it');
+  run(300); assert.strictEqual(cube.f, applyAlgorithm(SOLVED_FACELETS, "R U R2 F")); assert.strictEqual(cube.anim, null);
+  player.scrub(3.25); player.goTo(player.pos); run(300); assert.strictEqual(player.pos, 3); assert.strictEqual(cube.f, applyAlgorithm(SOLVED_FACELETS, 'R U R2')); assert.strictEqual(cube.anim, null);
+  player.scrub(99); assert.strictEqual(player.pos, 8); player.scrub(-1); assert.strictEqual(player.pos, 0); assert.strictEqual(cube.anim, null);
 });
 
 if (failures) { console.error(`\n${failures} test(s) failed.`); process.exit(1); }

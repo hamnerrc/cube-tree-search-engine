@@ -1694,11 +1694,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     player.setSequence(tokens, [], target, startOf(session, tokens));
   }
 
+  let scrubbing = false, litStep = null;   // a hand is on the slider; the step that is lit in the solution
   function renderPlayback() {
     const scrub = $('scrub');
     if (scrub && player) {
       scrub.max = String(player.length);
-      scrub.value = String(player.pos);
+      if (!scrubbing) scrub.value = String(player.pos);
     }
     const label = $('cube-step');
     if (label && player) {
@@ -1709,7 +1710,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     const play = $('pb-play');
     if (play && player) play.textContent = player.playing ? 'Pause' : 'Play';
-    layoutGutter();
+    const lit = player && !previewing ? (stepGroups().find(x => player.pos > x.from && player.pos <= x.to) || { from: player.pos ? -1 : -2 }).from : null;
+    if (!scrubbing || lit !== litStep) layoutGutter();
+    litStep = lit;
   }
 
   function previewCandidate(r, el = null, after = null) {
@@ -1790,7 +1793,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     on('pb-fwd', () => player.step(1));
     on('pb-play', () => player.play());
     const scrub = $('scrub');
-    if (scrub) scrub.addEventListener('input', () => player.seek(parseInt(scrub.value, 10) || 0));
+    if (scrub) {
+      // the cube goes with the hand, and on to a whole move when it lets go; keys go a move at a time
+      scrub.addEventListener('input', () => { scrubbing = true; player.scrub(+scrub.value || 0); });
+      scrub.addEventListener('change', () => { scrubbing = false; player.goTo(player.pos); renderPlayback(); });
+      scrub.addEventListener('keydown', (e) => {
+        const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -5, PageUp: 5, Home: -Infinity, End: Infinity }[e.key];
+        if (d) { e.preventDefault(); player.step(d); }
+      });
+    }
     let resizeTimer = 0;
     window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => pixelCube.resize(), 80); });
   }

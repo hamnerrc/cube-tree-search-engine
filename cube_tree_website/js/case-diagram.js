@@ -58,6 +58,7 @@ const CaseDiagram = (() => {
     const MARK = 77;
     cube.palette = Object.fromEntries(Array.from({ length: 54 }, (_, i) => [`s${i}`, [0, 1, 2].map(t => [i, t, MARK])]));
     cube.setFacelets(Array.from({ length: 54 }, (_, i) => `s${i}`));
+    cube.drawNow();
     const d = cube.img.data, w = cube.img.width, h = cube.img.height, base = new Uint32Array(w * h), at = [], what = [];
     for (let p = 0; p < base.length; p++) {
       const o = 4 * p;

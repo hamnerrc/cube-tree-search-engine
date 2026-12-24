@@ -7,15 +7,17 @@ const STAND_IN = `(() => { const Real = Worker, undo = s => s.trim().split(/\\s+
   const T = 1.5, S = { 'x y': 1.4, '': 1.5, y: 1.55, U: 1.8 };
   window.Worker = class { constructor(url, o) { if (!/step-worker/.test(url)) return new Real(url, o); }
     postMessage({ id, type, args }) { const a = undo(args.scramble) + " R U R'", rows = Object.keys(S).map(e => ({ hold: '', moves: (a + ' ' + e).trim(), score: S[e], seconds: T, cost: 1, goal: 0 }));
-      const result = type === 'solve' ? { capped: false, nodes: 0, list: rows } : { solved: true, ...(rows.find(r => r.moves === args.moves) || { score: 2.5, seconds: 1.9 }), hold: undefined };
+      const result = type === 'solve' ? { capped: false, nodes: 0, list: rows } : type === 'prove' ? { list: [], sure: 0, through: true } : { solved: true, ...(rows.find(r => r.moves === args.moves) || { score: 2.5, seconds: 1.9 }), hold: undefined };
       setTimeout(() => this.onmessage({ data: { id, done: true, result } }), 20); }
     terminate() {} }; })()`;
 require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: STAND_IN });
   await go('index.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:6,colours:['yellow'],method:{'2h':'CFOP'}}});cubeProfiles.signIn(p.id);return 1})()");
   await go('train.html#step/cross'); await until("TrainPage.state.now && TrainPage.state.now.done", 8000);
-  const list = await ev("TrainPage.state.now.list.map(x=>[x.moves.split(' ').pop(), +x.score.toFixed(3)])"), end = await ev("fetch('data/train/steps.json').then(r=>r.json()).then(d=>d.flow['2h']['cross>pair1'].hold.x)");
-  assert.deepStrictEqual(list.map(x => x[1]), [1.5, +(1.4 + end).toFixed(3)], JSON.stringify(list)); assert.strictEqual(list[1][0], 'y');   // (the ones with a turn too many are left out)
+  const list = await ev("TrainPage.state.now.list.map(x=>[x.moves.split(' ').pop(), +x.score.toFixed(3)])"), hold = await ev("fetch('data/train/steps.json').then(r=>r.json()).then(d=>d.flow['2h']['cross>pair1'].hold)");
+  // (with the cross alone done, the four ways to hold it on one side are the same)
+  const down = Math.min(hold[''], hold.y, hold.y2, hold["y'"]), side = Math.min(hold['x y'], hold.z, hold["x' y'"], hold["z' y2"]);
+  assert.deepStrictEqual(list.map(x => x[1]), [+(1.5 + down).toFixed(3), +(1.4 + side).toFixed(3)], JSON.stringify(list)); assert.strictEqual(list[1][0], 'y');   // (the ones with a turn too many are left out)
   const txt = q => ev(`(document.querySelector(${JSON.stringify(q)})||{}).textContent`), click = q => ev(`(()=>{document.querySelector(${JSON.stringify(q)}).click();return 1})()`), hid = q => ev(`document.querySelector(${JSON.stringify(q)}).offsetParent === null`);
   const key = k => ev(`(()=>{document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true}));return 1})()`), past = () => ev("JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('cubetree.train'))||'')||'{\"steps\":[]}').steps");
   // plan, turn, say which one it was: no typing
