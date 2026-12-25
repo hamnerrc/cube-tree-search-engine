@@ -4,7 +4,7 @@
 const assert = require('assert');
 require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   const set = (label, v) => ev(`(()=>{const s=document.querySelector('[aria-label="${label}"]');s.value='${v}';if(s.value!=='${v}')throw new Error('${label}: no ${v}');s.dispatchEvent(new Event(s.tagName==='SELECT'?'change':'input',{bubbles:true}));return 1})()`);
-  const next = async () => { await ev("document.getElementById('onboard-next').click()"); await sleep(300); await until("location.pathname.endsWith('solver.html') && document.readyState==='complete' && !!window.treeFor"); };
+  const next = async () => { await ev("document.getElementById('onboard-next').click()"); await sleep(300); await until("location.pathname.endsWith('solver.html') && document.readyState==='complete'"); };
   const options = () => ev("(OptionsDrawer.open(),document.getElementById('settings').close(),1) && [...document.querySelectorAll('[data-group=advanced] input, #multislot, #pair-planning')].filter(x=>x.checked).map(x=>x.id||x.value).sort()");
   const edit = async (average) => { await go('index.html?profiles'); await until("!!document.querySelector('[aria-label=average]')"); await set('average', average); await next(); return options(); };
   await go('index.html'); await until("!!document.getElementById('welcome-start')"); await shot('welcome'); assert.strictEqual(await ev("document.querySelectorAll('.welcome-list li').length"), 3);
@@ -12,12 +12,12 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   assert.ok(!/style|working on|inspection/i.test(await ev("document.getElementById('screen').innerText")));
   await set('name', 'test'); await set('average', '9'); await set('one-handed average', '17.5'); await shot('setup');
   await set('method oh', 'Roux'); await next();
-  assert.deepStrictEqual(await options(), ['pair-planning', 'xcross']); console.log('sub-10: planning, XCross');
+  assert.deepStrictEqual(await options(), ['xcross']); console.log('sub-10: XCross');
   await ev("document.getElementById('multislot').click()"); await sleep(100);
   await go('index.html?profiles'); await until("!!document.querySelector('[aria-label=average]')"); await shot('profile');
   assert.ok(await ev("!document.querySelector('.profile-list')")); await next();
-  assert.deepStrictEqual(await options(), ['multislot', 'pair-planning', 'xcross']); console.log('an edit at the same level keeps the multislot switched on by hand');
-  assert.deepStrictEqual(await edit('4.7'), ['full_pseudo', 'multislot', 'pair-planning', 'xcross', 'xxcross', 'xxxcross']); console.log('sub-5: everything');
+  assert.deepStrictEqual(await options(), ['multislot', 'xcross']); console.log('an edit at the same level keeps the multislot switched on by hand');
+  assert.deepStrictEqual(await edit('4.7'), ['full_pseudo', 'multislot', 'xcross', 'xxcross', 'xxxcross']); console.log('sub-5: everything');
   // stickers and plastic: the cube changes at once, and on the other pages
   const pixels = () => ev("(()=>{const c=document.getElementById('cube-canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,n={};for(let i=0;i<d.length;i+=16){const k=(d[i]<<16)|(d[i+1]<<8)|d[i+2];n[k]=(n[k]||0)+1}return Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,14).map(x=>+x[0])})()");
   const pick = (id, v) => ev(`(()=>{const s=document.getElementById('${id}');s.value='${v}';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()`), usual = await pixels();

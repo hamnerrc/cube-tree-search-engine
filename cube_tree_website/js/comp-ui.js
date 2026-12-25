@@ -59,7 +59,7 @@ const CompPage = (() => {
       } else store().save(scramble, '', r.hand, s.t, method, x);
     }).catch(() => null);
   }
-  const groupOf = r => `${caption('comp.title')} ${new Date(r.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}${r.name ? `, ${r.name}` : ''}`.slice(0, 60);
+  const groupOf = r => `${caption('comp.title')} ${new Date(r.t).toLocaleString(Lang.locale(), { dateStyle: 'medium', timeStyle: 'short' })}${r.name ? `, ${r.name}` : ''}`.slice(0, 60);
 
   // ---- the clock
   function clock() {
@@ -165,7 +165,7 @@ const CompPage = (() => {
     if (round) { phase = round.solves.length >= C.SOLVES ? 'over' : 'ready'; delete round.late; }
     choices(); paint();
     await arrived(); paint();
-    fetch('data/finals.json?v=29970162').then(r => r.json()).then((x) => { finals = x; choices(); if (link) $('comp-from').value = 'link'; paint(); }).catch(() => null);
+    fetch('data/finals.json?v=29970276').then(r => r.json()).then((x) => { finals = x; choices(); if (link) $('comp-from').value = 'link'; paint(); }).catch(() => null);
     $('comp-start').addEventListener('click', start);
     $('comp-again').addEventListener('click', leave); $('comp-leave').addEventListener('click', leave); $('comp-share').addEventListener('click', share);
     $('comp-judge').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) judge(b.dataset.penalty === 'DNF' ? 'DNF' : +b.dataset.penalty); });

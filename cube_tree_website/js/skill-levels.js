@@ -20,7 +20,7 @@ const AVERAGE_RANGES = [[4.7, 'Sub-5'], [5.5, 'Sub-6'], [7, 'Sub-8'], [9, 'Sub-1
 const LEARNING_GOALS = [
   { id: 'xcross', from: 0, to: 3, caption: 'goal.xcross', settings: { advanced: ['xcross'] } },
   { id: 'wide_cross', from: 0, to: 3, caption: 'goal.wide_cross', settings: {} },
-  { id: 'pair_influencing', from: 1, to: 3, caption: 'goal.pair_influencing', settings: { view: { planning: true } } },
+  { id: 'pair_influencing', from: 1, to: 3, caption: 'goal.pair_influencing', settings: {} },
   { id: 'multislot', from: 2, to: 3, caption: 'goal.multislot', settings: { view: { multislot: true } } },
   { id: 'xxcross', from: 3, to: 3, caption: 'goal.xxcross', settings: { advanced: ['xcross', 'xxcross'] } },
   { id: 'pseudo_f2l', from: 3, to: 3, caption: 'goal.pseudo_f2l', settings: { advanced: ['full_pseudo'] } },
@@ -94,7 +94,7 @@ function averageDefaults(seconds) {
   const has = id => levelFor(t) >= LEARNING_GOALS.find(g => g.id === id).from;
   return {
     advanced: [has('xcross') && 'xcross', has('xxcross') && 'xxcross', t < XXXCROSS_UNDER && 'xxxcross', has('pseudo_f2l') && 'full_pseudo'].filter(Boolean),
-    view: { multislot: has('multislot'), planning: has('pair_influencing') },
+    view: { multislot: has('multislot') },
   };
 }
 const sameDefaults = (a, b) => JSON.stringify(averageDefaults(a)) === JSON.stringify(averageDefaults(b));

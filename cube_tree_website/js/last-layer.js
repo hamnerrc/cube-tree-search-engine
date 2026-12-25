@@ -297,6 +297,15 @@ const LastLayer = (() => {
     return MORE;
   }
   // the lists of the other hand, or in another order: what was loaded has to be loaded again
+  /** the last-slot sets' algs on a cube with one pair left, as the guide's rows (js/method-guide.js, extras); h: '2h' or 'oh'; the sets have to be loaded */
+  function lastSlotRows(cube, h) {
+    const M = TimeModel.model(h), n = id => (AlgData.set(id) || {}).n || 0, rows = lastSlotAlgs(cube, LOADED).map((a) => {
+      const text = a.toks.join(' '), t = TimeModel.seconds(Hand.mirrored() ? AlgTools.mirrorAlg(text) : text, h, true);
+      return t === null ? null : { setId: a.setId, label: a.name.toLowerCase(), caseId: a.caseId, toks: a.toks, moves: text, hold: '', seconds: t + M.recognition(n(a.setId)), score: (t + M.recognition(n(a.setId))) * Pace.among(a.setId, h), alg: a.alg, main: a.main, lastSlot: true };
+    }).filter(Boolean);
+    // (per set the solver's own algs of the case, else the best)
+    return ['ols', 'zbls'].flatMap((id) => { const l = rows.filter(x => x.setId === id).sort((x, y) => x.score - y.score), own = l.filter(x => x.main); return own.length ? own : l.slice(0, 1); });
+  }
   function setHand(h) {
     const v = typeof Hands === 'undefined' ? 0 : Hands.version(h);
     if (h === hand && v === version) return false;
@@ -308,7 +317,7 @@ const LastLayer = (() => {
 
   return {
     loadOlsMore, adopt, setHand, FROM,
-    stageOf, setsFor, restAfter, casesOf, suggestions, readSteps, stepLabel, caseLabel, bodyOf, lastSlotAlgs, load, LOADED, STAGE_RANK,
+    stageOf, setsFor, restAfter, casesOf, suggestions, readSteps, stepLabel, caseLabel, bodyOf, lastSlotAlgs, lastSlotRows, load, LOADED, STAGE_RANK,
     PREFS, setPrefs, caseId, orderedAlgs, lastSlotAllowed, stmOf,
   };
 })();

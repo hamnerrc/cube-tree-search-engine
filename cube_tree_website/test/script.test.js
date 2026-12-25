@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
  * Regression tests for the pure, exported functions in script.js
- * (pruneGraph, isPseudoState, calculateSolvedPieces, cleanScramble,
- * altAlgs).
+ * (cleanScramble, altAlgs, the scoring).
  *
  * These had zero test coverage before this file, and a real bug
  * (tree_gen.py's extract_solved_slots() mislabeling every node's
@@ -15,12 +14,10 @@
  * Run: node test/script.test.js
  */
 const assert = require('assert');
-const path = require('path');
+const path = require('path'), fs = require('fs');
 const {
   altAlgs,
   cleanScramble,
-  isPseudoState,
-  calculateSolvedPieces,
   algSpeed,
 } = require(path.join(__dirname, '..', 'js', 'script.js'));
 
@@ -36,15 +33,6 @@ function test(name, fn) {
   }
 }
 
-// pruneGraph is not exported via module.exports (only used in the
-// DOMContentLoaded browser path), so pull it out of the file source
-// directly for testing rather than duplicating its logic here.
-const fs = require('fs');
-const scriptSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'script.js'), 'utf8');
-const pruneGraphMatch = scriptSrc.match(/function pruneGraph\([\s\S]*?\n}\n/);
-assert(pruneGraphMatch, 'could not locate pruneGraph source to extract for testing');
-// eslint-disable-next-line no-eval
-const pruneGraph = eval(`(${pruneGraphMatch[0]})`);
 
 // ---------------------------------------------------------------------
 // cleanScramble
@@ -66,47 +54,17 @@ test('cleanScramble collapses internal whitespace', () => {
 // isPseudoState
 // ---------------------------------------------------------------------
 
-test('isPseudoState: empty state is not pseudo', () => {
-  assert.strictEqual(isPseudoState({ corners: [], edges: [] }), false);
-});
 
-test('isPseudoState: matched single pair is not pseudo', () => {
-  assert.strictEqual(isPseudoState({ corners: ['FR'], edges: ['FR'] }), false);
-});
 
-test('isPseudoState: mismatched single pair IS pseudo', () => {
-  assert.strictEqual(isPseudoState({ corners: ['FR'], edges: ['FL'] }), true);
-});
 
-test('isPseudoState: matched two-pair state is not pseudo regardless of array order', () => {
-  assert.strictEqual(isPseudoState({ corners: ['FL', 'FR'], edges: ['FR', 'FL'] }), false);
-});
 
-test('isPseudoState: unequal corner/edge counts IS pseudo', () => {
-  assert.strictEqual(isPseudoState({ corners: ['FR', 'FL'], edges: ['FR'] }), true);
-});
 
 // ---------------------------------------------------------------------
 // calculateSolvedPieces
 // ---------------------------------------------------------------------
 
-test('calculateSolvedPieces: root transition (cross unsolved) adds 4 for the cross', () => {
-  const root = { state: { cross_solved: false, corners: [], edges: [] } };
-  const target = { state: { cross_solved: true, corners: [], edges: [] } };
-  assert.strictEqual(calculateSolvedPieces(root, target), 4);
-});
 
-test('calculateSolvedPieces: non-root transition does not double-count the cross', () => {
-  const source = { state: { cross_solved: true, corners: [], edges: [] } };
-  const target = { state: { cross_solved: true, corners: ['FR'], edges: ['FR'] } };
-  assert.strictEqual(calculateSolvedPieces(source, target), 2);
-});
 
-test('calculateSolvedPieces: only counts newly-solved pieces, not already-solved ones', () => {
-  const source = { state: { cross_solved: true, corners: ['FR'], edges: ['FR'] } };
-  const target = { state: { cross_solved: true, corners: ['FR', 'FL'], edges: ['FR', 'FL'] } };
-  assert.strictEqual(calculateSolvedPieces(source, target), 2);
-});
 
 // ---------------------------------------------------------------------
 // altAlgs
@@ -142,75 +100,6 @@ test('algSpeed: appending an x rotation always adds cost (2000 random contexts)'
     const base = algSpeed(a, false, false);
     for (const x of ['x', "x'", 'x2']) assert.ok(algSpeed(`${a} ${x}`, false, false) > base, `${a} + ${x}`);
   }
-});
-
-// ---------------------------------------------------------------------
-// pruneGraph
-// ---------------------------------------------------------------------
-
-function makeSyntheticTree() {
-  return {
-    nodes: [
-      { id: 'N0', state: { cross_solved: false, corners: [], edges: [] } },
-      { id: 'N1', state: { cross_solved: true, corners: [], edges: [] } },
-      { id: 'N2', state: { cross_solved: true, corners: ['FR'], edges: ['FR'] } },
-      { id: 'N3', state: { cross_solved: true, corners: ['FR', 'FL'], edges: ['FR', 'FL'] } },
-      { id: 'N4', state: { cross_solved: true, corners: ['FR'], edges: ['FL'] } }, // pseudo
-      { id: 'N5', state: { cross_solved: true, corners: ['FR', 'BL'], edges: ['FL', 'FR'] } }, // pseudo, different mismatch
-      { id: 'N6', state: { cross_solved: true, corners: ['FL', 'FR'], edges: ['FL', 'FR'] } }, // repair of N4
-    ],
-    edges: [
-      { source: 'N0', target: 'N1', solved_step: { corners: [], edges: [] } },
-      { source: 'N0', target: 'N2', solved_step: { corners: ['FR'], edges: ['FR'] } },
-      { source: 'N0', target: 'N3', solved_step: { corners: ['FR', 'FL'], edges: ['FR', 'FL'] } },
-      { source: 'N0', target: 'N4', solved_step: { corners: ['FR'], edges: ['FL'] } },
-      { source: 'N1', target: 'N2', solved_step: { corners: ['FR'], edges: ['FR'] } },
-      { source: 'N1', target: 'N3', solved_step: { corners: ['FR', 'FL'], edges: ['FR', 'FL'] } },
-      { source: 'N4', target: 'N6', solved_step: { corners: ['FL'], edges: ['FR'] }, full_pseudo_only: false },
-      { source: 'N4', target: 'N5', solved_step: { corners: ['BL'], edges: ['FR'] }, full_pseudo_only: true },
-    ],
-  };
-}
-
-function edgeKeys(pruned) {
-  return pruned.edges.map(e => `${e.source}->${e.target}`).sort();
-}
-
-test('pruneGraph: with no advanced options, only plain cross + single-pair non-root transitions survive', () => {
-  const pruned = pruneGraph(makeSyntheticTree(), { advanced: [] });
-  assert.deepStrictEqual(edgeKeys(pruned), ['N0->N1', 'N1->N2']);
-});
-
-test('pruneGraph: xcross option allows the root->1-pair edge', () => {
-  const pruned = pruneGraph(makeSyntheticTree(), { advanced: ['xcross'] });
-  assert.deepStrictEqual(edgeKeys(pruned), ['N0->N1', 'N0->N2', 'N1->N2']);
-});
-
-test('pruneGraph: xcross+xxcross+multislotting allows 2-pair edges too, pseudo still excluded', () => {
-  const pruned = pruneGraph(makeSyntheticTree(), { advanced: ['xcross', 'xxcross', 'multislotting'] });
-  assert.deepStrictEqual(edgeKeys(pruned), ['N0->N1', 'N0->N2', 'N0->N3', 'N1->N2', 'N1->N3']);
-});
-
-test('pruneGraph: full_pseudo includes the mismatched-pair node and its root edge', () => {
-  const pruned = pruneGraph(makeSyntheticTree(), { advanced: ['xcross', 'full_pseudo'] });
-  assert.deepStrictEqual(edgeKeys(pruned), ['N0->N1', 'N0->N2', 'N0->N4', 'N1->N2', 'N4->N5', 'N4->N6']);
-  assert.ok(pruned.nodes.some(n => n.id === 'N4'), 'pseudo node N4 should be present in validNodes');
-});
-
-test('pruneGraph: simplified_pseudo keeps only the direct repair out of a mismatched node', () => {
-  const pruned = pruneGraph(makeSyntheticTree(), { advanced: ['xcross', 'full_pseudo', 'simplified_pseudo'] });
-  assert.deepStrictEqual(edgeKeys(pruned), ['N0->N1', 'N0->N2', 'N0->N4', 'N1->N2', 'N4->N6']);
-});
-
-test('pruneGraph: simplified_pseudo without pseudo F2L changes nothing (no mismatched nodes survive)', () => {
-  const plain = pruneGraph(makeSyntheticTree(), { advanced: ['xcross'] });
-  const simplified = pruneGraph(makeSyntheticTree(), { advanced: ['xcross', 'simplified_pseudo'] });
-  assert.deepStrictEqual(edgeKeys(simplified), edgeKeys(plain));
-});
-
-test('pruneGraph: without multislotting, a non-root edge solving 2 pairs at once is excluded', () => {
-  const pruned = pruneGraph(makeSyntheticTree(), { advanced: ['xcross', 'xxcross'] });
-  assert.ok(!edgeKeys(pruned).includes('N1->N3'), 'N1->N3 (2-pair multislot step) should be excluded without multislotting');
 });
 
 test('stepPenalty (PROJECT_STATUS §4.35, §4.47): penalties only, step-aware rotations, naturalness', () => {
@@ -263,42 +152,6 @@ test('algSurprise (PROJECT_STATUS §4.47): human F2L sequences are natural, mach
   assert.ok(algSurprise(pro4) < held.surprise(pro4), 'null restores the default model');
 });
 
-test('stepPenalty (PROJECT_STATUS §4.46): one function for every step', () => {
-  const { stepPenalty, STEP_PENALTIES: P } = require('../js/script.js');
-  assert.ok(!('wideRLFirst' in P), 'no first-step values');
-  assert.strictEqual(stepPenalty("r U r'", P), stepPenalty("r U r'"));
-  assert.strictEqual(stepPenalty("f R' f'", P), stepPenalty("f R' f'"));
-  // SolveSession.pathCost: every step, first or later, the same penalty.
-  const scriptExports = require('../js/script.js');
-  for (const k of ['algSpeed', 'algSpeedPrefix', 'algSpeedResume', 'stepPenalty']) global[k] = scriptExports[k]; // browser globals
-  const { stepsPathCost } = require('../js/solver-bridge.js');
-  const { algSpeed } = scriptExports;
-  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
-  near(stepsPathCost({}, [], "r U R'"), algSpeed("r U R'") + stepPenalty("r U R'"));
-  near(stepsPathCost({}, ["r U R'"], "l U' L'"), algSpeed("r U R' l U' L'") + stepPenalty("r U R'") + stepPenalty("l U' L'"));
-});
-
-test('scoringFor: pair planning off ranks with its own constants, everywhere a path is scored', () => {
-  const S = require('../js/script.js');
-  for (const k of ['algSpeed', 'algSpeedPrefix', 'algSpeedResume', 'stepPenalty', 'scoringFor']) global[k] = S[k];
-  const { stepsPathCost } = require('../js/solver-bridge.js');
-  assert.strictEqual(S.scoringFor({ planning: true }), S.DEFAULT_SCORING);
-  assert.strictEqual(S.scoringFor({}), S.DEFAULT_SCORING);
-  assert.strictEqual(S.scoringFor({ planning: false }), S.PLANNING_OFF_SCORING);
-  assert.deepStrictEqual(Object.keys(S.PLANNING_OFF_SCORING.mcc).sort(), Object.keys(S.ALG_SPEED_DEFAULTS).sort());
-  assert.deepStrictEqual(Object.keys(S.PLANNING_OFF_SCORING.pen).sort(), Object.keys(S.STEP_PENALTIES).sort());
-  // any constants: the path cost is algSpeed with them plus the penalties with them
-  const scoring = { mcc: { ...S.ALG_SPEED_DEFAULTS, rotation: 7, double: 2.5 }, pen: { ...S.STEP_PENALTIES, F: 5, natural: 1 } };
-  const A = Object.keys(S.ALG_SPEED_DEFAULTS).map(k => scoring.mcc[k]);
-  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
-  const holder = { scoring };
-  near(stepsPathCost(holder, ["y R U R'", "F U F'"], "U2 y' R' F R2"), S.algSpeed("y R U R' F U F' U2 y' R' F R2".split(' '), false, false, ...A)
-    + S.stepPenalty("y R U R'", scoring.pen) + S.stepPenalty("F U F'", scoring.pen) + S.stepPenalty("U2 y' R' F R2", scoring.pen));
-  // the cached committed path follows a change of constants
-  holder.scoring = S.DEFAULT_SCORING;
-  near(stepsPathCost(holder, ["y R U R'", "F U F'"], "U2 y' R' F R2"), S.algSpeed("y R U R' F U F' U2 y' R' F R2") + S.stepPenalty("y R U R'") + S.stepPenalty("F U F'") + S.stepPenalty("U2 y' R' F R2"));
-});
-
 test('normalizeCriteria: pro move set + cross optimisation always on, retired options moved to view settings', () => {
   const { normalizeCriteria, ALWAYS_ON_OPTIONS } = require(path.join(__dirname, '..', 'js', 'script.js'));
   const fresh = normalizeCriteria({ colors: ['white'], advanced: ['xcross'] });
@@ -329,9 +182,6 @@ test('no search settings: solutions per search and time limit are gone, saved on
   }
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(!/id="max-solutions"|id="time-limit"|id="search-group"/.test(html), 'no search fieldset');
-  const { DISTANCE1_LIMITS } = require(path.join(__dirname, '..', 'js', 'solver-bridge.js'));
-  assert.deepStrictEqual(DISTANCE1_LIMITS, { 0: 9, 1: 10, 2: 10, 3: 11 }, 'cross 9, xcross 10, xxcross 10, xxxcross 11');
-  assert.ok(/const DEFAULT_MAX_SOLUTIONS = 10000;/.test(fs.readFileSync(path.join(__dirname, '..', 'js', 'solver-bridge.js'), 'utf8')), '10000 per call');
 });
 
 test('algSpeedPrefix/algSpeedResume equal algSpeed of the whole sequence', () => {

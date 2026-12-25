@@ -1,34 +1,29 @@
 # cube⑂tree
 
-cube⑂tree is a browser-based solver for the Cross + F2L part of a CFOP 3×3
-solve. Given a scramble, it helps a human find the **fastest
-humanly-executable** path through Cross + F2L, not the shortest one. For
-the last slot and the last layer it has six algorithm sets, ranked the same
-way (see "Algorithm sets").
+cube⑂tree is a website for speedcubers. It reconstructs a solve step by step
+and finds the **fastest humanly-executable** ways to go on, not the shortest
+ones, in CFOP and the other 3×3 methods, for two hands and for one. It lists
+the algs of the common sets, ranked the same way (see "Algorithm sets"), and
+trains them, the steps and the look-ahead between them.
 
 > **This document is the product specification**: what cube⑂tree should do.
 > What is actually built, measured and still open is tracked in
 > [PROJECT_STATUS.md](../PROJECT_STATUS.md).
 
-## The core idea: a DAG of abstract F2L states
-
-Cross + F2L has 12 pieces: 4 cross edges and the 4 corner/edge pairs of the
-slots FR, FL, BR and BL. cube⑂tree precomputes a **DAG** of abstract states
-(cross solved or not, which corners and edges are in their slots),
-independent of any scramble. An edge is a "solve N more pieces in one step"
-transition. A solution is a path from the unsolved node to the node with all
-12 pieces solved, normally **2–5 steps** (an XCross solves the cross and a
-pair at once, a multislot two pairs at once).
-
 ## How solving works
 
-1. The solver searches the DAG edges leaving the **current node** (at first,
-   the unsolved node).
-2. Each result is **one DAG edge**: the next step, never a whole solution.
-3. The user picks a result (Tab, a click on a suggestion) or types a step of
-   their own; it is committed, the cube advances, and the solver searches
-   again from the new node.
-4. This repeats until Cross + F2L is solved.
+1. A method is a list of **steps** (`data/train/steps.json`), each with its
+   goals: which pieces have to be solved, oriented or left alone, and how the
+   cube may be held. `js/method-guide.js` reads off the cube which step comes
+   next, in CFOP and in every other method.
+2. The **step search** (`js/step-search.js`, `stepsearch/`) finds the quickest
+   ways to turn that step: by the time model of the alg lists plus what the way
+   it ends costs the average next step. Steps with algs are looked up in the
+   lists instead.
+3. The user picks one (Tab, a click on a suggestion) or types a step of their
+   own; the cube advances, and the search starts again from there. It gives
+   one step at a time, never a whole solution (Best solution goes on by itself,
+   the same way, step by step).
 
 ### The solution bar, the cube, the suggestions
 
@@ -99,8 +94,7 @@ for the primary action and solved stages, blue for links, green for the
   it. The same word appears after the step's line in the solution.
 - **Options** is the same drawer on every page (`js/options-ui.js`), under its button or at
   `#settings`, with four parts: Display (also whose times are shown, which is chosen nowhere
-  else), Steps (the last-slot sets folded; Simple pseudo only and planning while Pseudo F2L is
-  on), Hands, Last layer. What is kept, and telling the pages of a change, also from another
+  else), Steps (the last-slot sets folded; Simple pseudo only while Pseudo F2L is on), Hands, Last layer. What is kept, and telling the pages of a change, also from another
   tab: `js/options.js` (`SiteOptions.onChange`). `OptionsDrawer.open('pace')` opens it at a
   control. Tests: `test/options.test.js`, `test/options-browser.js`.
 - **The simple page** (Options, Display, Detail): what it leaves out is one rule in `styles.css`
@@ -123,8 +117,8 @@ for the primary action and solved stages, blue for links, green for the
 - **Hands** (Options > Hands): left-handed for 2H, the turning hand for OH. The
   lists and searches are a right-hander's in 2H and a left hand's in OH; for the
   other hand everything is mirrored: the lists by `data/algs/mirror.json`
-  (`test/mirror.test.js`), the searches by `js/mirror-search.js`
-  (`test/mirror-search-e2e.js`, real engines, about 20 s).
+  (`test/mirror.test.js`), the searches by a mirrored scramble (`Hand.key()`,
+  `test/hands-browser.js`).
 - **Moves I never do, M moves avoided** (`js/moves.js`): not suggested on Solve;
   last in the alg lists. Browser tests: `test/hands-browser.js`,
   `test/hands-algs-browser.js`.
@@ -225,7 +219,7 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   method and variant for each, cross colours. One profile per device; a profile
   that does one hand only has no 2H/OH switch. Test: `test/settings-browser.js`.
 - **The average sets the steps** (developer, 2026-12-22): XCross always;
-  planning under 10 s; multislot under 8; XXCross and pseudo F2L under 6;
+  multislot under 8; XXCross and pseudo F2L under 6;
   XXXCross under 5 (4 of 935 professional solves start with one). All can be
   changed in Options, and an edit of the profile that keeps the level keeps
   those changes.
@@ -552,8 +546,6 @@ that added it.
 
 ## Out of scope (for now)
 
-- EO-aware solving beyond the F2L DAG and the last-slot sets; other
-  last-layer sets (EOLL, ELL...).
 - Batch ranking across scrambles.
 - XXXXCross as a target; a cross anywhere but the bottom.
 
@@ -591,5 +583,5 @@ engines. Notices and the list of changes to vendored code are in
 - Interface references: `UI_references/` (screenshots and third-party art the
   developer collected as the design brief; kept on the developer's machine
   only, git-ignored and not in the public repository).
-- Other code (DAG generator, UI, cube renderer, scoring plumbing) was
-  written with AI assistance.
+- Everything else (search engine, UI, cube renderer, scoring) was written
+  with AI assistance.

@@ -13,11 +13,10 @@ for (const f of fs.readdirSync(path.join(ROOT, 'js')).filter(x => x.endsWith('.j
   for (const m of text.matchAll(/(?:fetch|importScripts|new Worker)\(([^)]*)\)/g)) for (const a of m[1].matchAll(/'([^']+\.(?:js|json|bin|wasm))(\?[^']*)?'/g)) assert.ok(a[2] || (f === 'offline-keep.js' && a[1] === 'release.json'), `js/${f}: ${a[1]} is loaded without a version`);
 }
 for (const a of ['js/step-worker.js?v=', 'js/step-search.js?v=', 'stepsearch/stepsearch.js?v=', 'stepsearch/stepsearch.wasm?v=', 'data/train/steps.json?v=', 'data/train/least-2h.bin?v=', 'data/algs/manifest.json?v=']) assert.ok(of('solver.html').some(x => x.startsWith(a)), `solver.html: ${a}`);
-const late = r.late.map(i => r.files[i][0]);
-for (const a of ['js/pro-steps.js?v=', 'js/spelling-search.js?v=', 'js/postprocess-worker.js?v=', ...['worker-persistent.js', 'solver.js', 'solver.wasm'].map(f => `crossSolver/${f}?v=`), ...['worker3.js', 'pseudo.js', 'pseudo.wasm'].map(f => `pseudoCrossSolver/${f}?v=`)]) assert.ok(late.some(x => x.startsWith(a)), `late: ${a}`);
-for (const p of PAGES) assert.ok(!of(p).some(a => late.includes(a)), `${p}: nothing late`);
 assert.ok(of('algs.html').some(a => a.startsWith('js/alg-search-worker.js?v=')) && of('train.html').some(a => a.startsWith('data/train/ahead.json?v=')));
 assert.ok(!of('index.html').some(a => /f2l_nodes|\.wasm/.test(a)), 'the first page stays small');
+
+assert.deepStrictEqual(r.late.map(i => r.files[i][0].split('?')[0]), ['js/zh.js']); for (const p of PAGES) assert.ok(!of(p).some(a => /zh\.js/.test(a)) && of(p).some(a => /lang\.js/.test(a)), p);
 
 // a choice: each hand's method, what is known, the last pair of CFOP
 const by = (a) => OfflineKeep.choice({ answers: a }, methodById), size = c => OfflineKeep.wanted(r.lists, c).reduce((n, a) => n + r.lists[a][1], 0);

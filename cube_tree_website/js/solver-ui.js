@@ -4,324 +4,53 @@
  */
 'use strict';
 
-// Bump whenever crossSolver/ or pseudoCrossSolver/ binaries or workers change:
-// the workers forward this query string to solver.js/pseudo.js and to the
-// .wasm files, so a browser can never keep running a cached older engine
-// (which would silently lack e.g. setNoopMoves).
-const ENGINE_VERSION = '20261006b';
-const ENGINE_GLUE_VERSION = '2';
-
-// The cache-buster this script was loaded with (solver.html's ?v=...), passed
-// on to the post-processing workers so they load the same script versions.
+// what this script was loaded with (?v=...): the scripts that come later are asked for the same way
 const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src)
   ? new URL(document.currentScript.src).search : '';
 
 (function () {
-  let helper = null;
-  let pseudoHelper = null;
-  let prunedTree = null;
   let criteria = null;
-  const sessions = new Map(); // scrambleIndex -> SolveSession
+  const sessions = new Map(); // place in the list of scrambles -> what is known of its solve: { scramble, mirrored, _text, _method, _title, _result, _hand, _guide }
   let activeIndex = 0;
-  let searchToken = 0; // bumped on every navigation/click to discard stale async results
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
 
   function getCheckedColors() {
     const colors = criteria && criteria.colors;
     return (colors && colors.length) ? colors : ['white'];
   }
 
-  const HARDWARE_THREADS = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
-  const ENGINE_POOL_SIZE = HARDWARE_THREADS >= 8 ? 2 : 1;
-
-  const TABLE_DB = 'cubetree-engine-tables';
-  const knownTables = new Set();
-  function tableDb() {
-    return new Promise((resolve, reject) => {
-      if (typeof indexedDB === 'undefined') { reject(new Error('no IndexedDB')); return; }
-      const req = indexedDB.open(TABLE_DB, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('tables');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  }
-  async function loadStoredTables() {
-    try {
-      const db = await tableDb();
-      const prefix = `${ENGINE_VERSION}|`;
-      const tables = await new Promise((resolve, reject) => {
-        const out = [];
-        const store = db.transaction('tables', 'readwrite').objectStore('tables');
-        const req = store.openCursor();
-        req.onsuccess = () => {
-          const cur = req.result;
-          if (!cur) { resolve(out); return; }
-          if (String(cur.key).startsWith(prefix)) out.push({ key: String(cur.key).slice(prefix.length), data: cur.value });
-          else cur.delete(); // another engine version's tables
-          cur.continue();
-        };
-        req.onerror = () => reject(req.error);
-      });
-      db.close();
-      return tables;
-    } catch (err) {
-      return [];
-    }
-  }
-  async function storeTables(tables) {
-    try {
-      const db = await tableDb();
-      const tx = db.transaction('tables', 'readwrite');
-      for (const t of tables) tx.objectStore('tables').put(t.data, `${ENGINE_VERSION}|${t.key}`);
-      await new Promise((resolve) => { tx.oncomplete = tx.onerror = tx.onabort = resolve; });
-      db.close();
-    } catch (err) { /* storage unavailable or full: tables are rebuilt next time */ }
-  }
-  const tableSyncs = new Map();
-  function syncTablesFrom(h, pool) {
-    if (typeof h.tableKeys !== 'function') return;
-    if (tableSyncs.get(h)) { tableSyncs.set(h, 'again'); return; }
-    tableSyncs.set(h, 'running');
-    (async () => {
-      do {
-        tableSyncs.set(h, 'running');
-        const fresh = (await h.tableKeys()).filter(k => !knownTables.has(k));
-        if (!fresh.length) continue;
-        for (const k of fresh) knownTables.add(k);
-        const tables = await h.getTables(fresh);
-        if (!tables.length) continue;
-        for (const other of pool) if (other !== h) other.putTables(tables);
-        storeTables(tables);
-      } while (tableSyncs.get(h) === 'again');
-    })().catch(err => console.error('Table sharing failed', err))
-      .finally(() => tableSyncs.delete(h));
-  }
-
-  async function restartEngine(h) {
-    if (!h._restarting) {
-      h._restarting = (async () => {
-        try {
-          console.error('Engine worker failed; restarting it');
-          h.terminate();
-          await h.init();
-          const tables = await loadStoredTables();
-          if (tables.length && typeof h.putTables === 'function') await h.putTables(tables);
-        } catch (err) {
-          console.error('Engine worker restart failed', err);
-        } finally {
-          h._restarting = null;
-        }
-      })();
-    }
-    return h._restarting;
-  }
-
-  // the older search, which Pseudo F2L uses: its scripts are loaded when it first runs
-  let oldScripts = null;
   const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src.includes('?') ? src : src + UI_SCRIPT_QUERY; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
-  function loadOldSearch() {
-    if (!oldScripts) oldScripts = ['js/pro-steps.js', 'js/cross-optimization.js', 'js/spelling-search.js', 'crossSolver/solver-helper.js', 'pseudoCrossSolver/solver-helper.js'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((e) => { oldScripts = null; throw e; });
-    return oldScripts;
-  }
-
-  async function ensureHelper() {
-    if (!helper) {
-      helper = (async () => {
-        await loadOldSearch();
-        const stored = loadStoredTables();
-        const started = Array.from({ length: ENGINE_POOL_SIZE }, async () => {
-          const h = new CrossSolverHelper(`crossSolver/worker-persistent.js?v=${ENGINE_VERSION}&glue=${ENGINE_GLUE_VERSION}`);
-          await h.init();
-          return h;
-        });
-        const settled = await Promise.allSettled(started);
-        const pool = settled.filter(r => r.status === 'fulfilled').map(r => r.value);
-        if (!pool.length) throw settled[0].reason;
-        const tables = await stored;
-        if (tables.length && typeof pool[0].putTables === 'function') {
-          for (const t of tables) knownTables.add(t.key);
-          await Promise.all(pool.map(h => h.putTables(tables)));
-        }
-        for (const h of pool) {
-          for (const m of ['solveCross', 'solveXcross', 'solveXxcross', 'solveXxxcross', 'solveXxxxcross']) {
-            const solve = h[m].bind(h);
-            h[m] = (...args) => Promise.resolve()
-              .then(() => solve(...args))
-              .catch(async (err) => {
-                if (err && err.fatal) await restartEngine(h);
-                throw err;
-              })
-              .finally(() => syncTablesFrom(h, pool));
-          }
-        }
-        return pool;
-      })();
-      helper.catch(() => { helper = null; });
-    }
-    return helper;
-  }
-
-  async function ensurePseudoHelper() {
-    const needed = prunedTree && typeof isPseudoState === 'function'
-      && prunedTree.nodes.some(n => isPseudoState(n.state));
-    if (!needed || typeof PseudoSolverHelper === 'undefined') return null;
-    if (!pseudoHelper) {
-      try {
-        const started = Array.from({ length: ENGINE_POOL_SIZE }, async () => {
-          const h = new PseudoSolverHelper(`pseudoCrossSolver/worker3.js?v=${ENGINE_VERSION}`);
-          await h.init();
-          return h;
-        });
-        const settled = await Promise.allSettled(started);
-        const pool = settled.filter(r => r.status === 'fulfilled').map(r => r.value);
-        if (!pool.length) throw settled[0].reason;
-        pseudoHelper = pool;
-      } catch (err) {
-        console.error('Failed to load pseudo solver; pseudo results disabled', err);
-        return null;
-      }
-    }
-    return pseudoHelper;
-  }
-
-  const POST_POOL_SIZE = Math.max(2, Math.min(12, HARDWARE_THREADS - ENGINE_POOL_SIZE));
-  let postPool = null;
-  function postProcessor() {
-    if (postPool === false) return null;
-    if (!postPool) {
-      try {
-        if (typeof Worker === 'undefined') throw new Error('no Worker');
-        const jobs = new Map();
-        let nextId = 0;
-        const workers = Array.from({ length: POST_POOL_SIZE }, () => {
-          const w = new Worker(`js/postprocess-worker.js${UI_SCRIPT_QUERY}`);
-          w.pending = new Set();
-          w.onmessage = (e) => {
-            const { id, candidates, error, stopped, report } = e.data;
-            const job = jobs.get(id);
-            if (report) { if (job && job.live) job.live.report(report); return; }
-            if (stopped && candidates) candidates.stopped = true; // the time budget cut it (postProcessCall)
-            if (!job) return;
-            jobs.delete(id);
-            w.pending.delete(id);
-            if (job.seed) w.seeding = false;
-            if (job.live) job.live.detach();
-            if (error) job.reject(new Error(error)); else job.resolve(candidates);
-          };
-          w.onerror = (e) => {
-            console.error('Post-processing worker failed; using the main thread', e.message || e);
-            w.broken = true;
-            for (const id of w.pending) { const job = jobs.get(id); jobs.delete(id); if (job) { if (job.live) job.live.detach(); job.reject(new Error('worker failed')); } }
-            w.pending.clear();
-            w.seeding = false;
-          };
-          return w;
-        });
-        const waiting = [];
-        const pump = () => {
-          if (!workers.some(w => !w.broken)) {
-            while (waiting.length) waiting.shift().reject(new Error('no post-processing worker'));
-            return;
-          }
-          for (;;) {
-            if (!waiting.length) return;
-            // a replaced search's jobs (owner.stale) after everyone else's
-            let best = 0;
-            const stale = x => !!(x.owner && x.owner.stale);
-            for (let i = 1; i < waiting.length; i++) {
-              const x = waiting[i];
-              const b = waiting[best];
-              if (stale(x) !== stale(b)) { if (!stale(x)) best = i; continue; }
-              const c = compareSearchRanks(x.rank, b.rank);
-              if (c < 0 || (c === 0 && x.cores.length > b.cores.length)) best = i;
-            }
-            const seed = !!waiting[best].job.seedOnly;
-            const w = workers.find(x => !x.broken && x.pending.size < 1)
-              || (seed ? workers.find(x => !x.broken && x.pending.size < 2 && !x.seeding) : null);
-            if (!w) return;
-            const { ctx, job: queued, cores, prepare, live, resolve, reject } = waiting.splice(best, 1)[0];
-            const job = prepare ? prepare(queued) : queued;
-            const id = nextId++;
-            const trace = typeof window !== 'undefined' && Array.isArray(window.CUBETREE_TRACE) ? window.CUBETREE_TRACE : null;
-            if (trace) trace.push([performance.now(), 'start', id, job.pairCount, cores.length, job.seedOnly ? 'seed' : '']);
-            jobs.set(id, { resolve: trace ? (c) => { trace.push([performance.now(), 'end', id, c ? c.length : 0]); resolve(c); } : resolve, reject, live, seed });
-            w.pending.add(id);
-            if (seed) w.seeding = true;
-            w.postMessage({ id, ctx, job, cores, live: !!live });
-            if (live) live.attach((limits) => { if (jobs.has(id)) w.postMessage({ id, limits }); });
-          }
-        };
-        const send = (ctx, job, cores, rank, prepare, owner, live) => new Promise((resolve, reject) => {
-          if (!workers.some(w => !w.broken)) { reject(new Error('no post-processing worker')); return; }
-          waiting.push({ ctx, job, cores, rank, prepare, resolve, reject, owner, live });
-          pump();
-        });
-        for (const w of workers) {
-          const settle = w.onmessage;
-          w.onmessage = (e) => { settle(e); pump(); };
-          const fail = w.onerror;
-          w.onerror = (e) => { fail(e); pump(); };
-        }
-        const make = (owner) => {
-          const f = (ctx, job, cores, rank, prepare, live) => send(ctx, job, cores, rank, prepare, owner, live)
-            .catch(() => postProcessCall(ctx, job, cores, { lastYield: performance.now() }));
-          f.workers = workers.length; // solver-bridge.js completeChunks
-          f.forJob = make;
-          return f;
-        };
-        postPool = make(null);
-      } catch (err) {
-        console.error('Post-processing workers unavailable; using the main thread', err);
-        postPool = false;
-        return null;
-      }
-    }
-    return postPool;
-  }
-
   function getOrCreateSession(index) {
     if (!sessions.has(index)) {
       const raw = scrambleController.sequenceList[index];
-      const scramble = cleanScramble(raw || '');
-      const session = new SolveSession(scramble, prunedTree, getCheckedColors(), (criteria && criteria.advanced) || []);
-      const post = postProcessor();
-      if (post) session.postProcessor = post;
-      session.mirrored = Hand.mirrored();
-      session._status = 'pending'; // pending|searching|done|error
-      sessions.set(index, session);
+      sessions.set(index, { scramble: cleanScramble(raw || ''), mirrored: Hand.mirrored() });
     }
     return sessions.get(index);
   }
 
   // ---- the method of a solve ----
-  // Every solve goes by a MethodGuide. Only with pseudo pairs on are CFOP's cross and pairs still solved by the searches below, and
-  // its last layer by LastLayer.
+  // Every solve goes by a MethodGuide.
   const OWN_LAST_LAYER = ['CFOP', 'CFOP-COLL', 'CFOP-ZBLL', 'CFOP-1LLL', 'ZB', 'CFOP-WV'];
   const plainMethod = id => (!methodById(id) || OWN_LAST_LAYER.includes(id) ? 'CFOP' : id);
   const methodOf = session => plainMethod(session._method || (answers().method || {})[Hand.get()] || 'CFOP');
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970162').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970276').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
-  // the guide of a solve; null: none needed; { waiting } until its data is here
+  // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
-    const oh = hand() === 'oh', plain = methodOf(session), old = !oh && pseudoOn();
-    if (plain === 'CFOP' && old) return null;
+    const oh = hand() === 'oh', plain = methodOf(session);
     const id = plain === 'CFOP' && oh ? [session._method, (answers().method || {}).oh].find(m => OWN_LAST_LAYER.includes(m)) || 'CFOP' : plain;
-    const isCfop = methodById(id).name === 'CFOP', cfop = old && isCfop, opts = guideOptions(plain === 'CFOP' && !oh, isCfop);
-    const key = [id, Hand.key(), cfop, JSON.stringify(opts), getCheckedColors().join(), Moves.key()].join('|');
+    const isCfop = methodById(id).name === 'CFOP', opts = guideOptions(plain === 'CFOP' && !oh, isCfop);
+    const key = [id, Hand.key(), JSON.stringify(opts), getCheckedColors().join(), Moves.key()].join('|');
     if (session._guide && session._guide.key === key) return session._guide;
     if (!stepData || !stepData.data) {
       if (!stepData) loadStepData().then(() => syncEditor(), () => setStatus(caption('solve.loadFailed'), 'error'));
-      return { waiting: true, whole: !cfop };
+      return { waiting: true };
     }
     let shown = 0;
     session._guide = new MethodGuide(id, {
-      data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, after: cfop ? 'pair4' : null, search: session._search || stepSearch, known: args => firstLooks.get(lookKey(args)) || null, ...opts,
+      data: stepData.data, algs: AlgData, hand: Hand.key(), prefs: LastLayer.PREFS, search: session._search || stepSearch, known: args => firstLooks.get(lookKey(args)) || null, ...opts,
       never: Moves.letters() + (Moves.avoidM() ? 'M' : ''), extras: plain === 'CFOP' && !oh ? lastSlotRowsOf : null,
       holds: step => Train.holdsFor(stepData.data.steps.find(s => s.id === step).holds, getCheckedColors()),
       prove: session._search || !(stepData.data.hands[hand()] || {}).proof || navigator.deviceMemory < 4 ? null : proveStep,
@@ -340,25 +69,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
   // what Options says about the steps: longer first steps, two pairs at once, and the sets that may end the solve
   function guideOptions(sets, isCfop) {
-    const on = x => ((criteria && criteria.advanced) || []).includes(x), first = (n, as) => ({ steps: ['cross', 'pair1', 'pair2', 'pair3'].slice(0, n + 1), as, name: StepNames.first(n) });
-    const two = n => ({ steps: [`pair${n}`, `pair${n + 1}`], as: `pair${n + 1}`, name: StepNames.pair(n, n + 1) });
-    return {
-      leaps: !isCfop ? [] : [...(on('xcross') ? [first(1, 'xcross')] : []), ...(on('xxcross') ? [first(2, 'xxcross')] : []), ...(on('xxxcross') ? [first(3, 'pair3')] : []),
-        ...(view.multislot ? [1, 2, 3].filter(n => n < 3 || !sets || !lastSlotOn()).map(two) : [])],
-      atOnce: !!view.multislot,
-      also: sets ? LL_SETS.filter(k => view.llSets.includes(k)).map(k => ({ coll: 'CFOP-COLL', zbll: 'CFOP-ZBLL', '1lll': 'CFOP-1LLL' }[k])) : [],
-    };
+    return MethodGuide.choices({ cfop: isCfop, sets, advanced: (criteria && criteria.advanced) || [], view, lastSlot: lastSlotOn() });
   }
   // the last-slot sets' algs on a cube with one pair left; null while they load
   function lastSlotRowsOf(cube) {
     if (!lastSlotOn() || !llAvailable()) return [];
     if (!['zbls', 'ols'].every(id => LastLayer.LOADED[id])) { ensureLastLayerData(); return null; }
-    const M = TimeModel.model(hand()), n = id => (AlgData.set(id) || {}).n || 0, rows = LastLayer.lastSlotAlgs(cube, LastLayer.LOADED, LS_PER_SET).map((a) => {
-      const text = a.toks.join(' '), t = TimeModel.seconds(Hand.mirrored() ? MirrorSearch.alg(text) : text, hand(), true);
-      return t === null ? null : { setId: a.setId, label: a.name.toLowerCase(), caseId: a.caseId, toks: a.toks, moves: text, hold: '', seconds: t + M.recognition(n(a.setId)), score: (t + M.recognition(n(a.setId))) * Pace.among(a.setId, hand()), alg: a.alg, main: a.main, lastSlot: true };
-    }).filter(Boolean);
-    // (per set the solver's own algs of the case, else the best)
-    return ['ols', 'zbls'].flatMap((id) => { const l = rows.filter(x => x.setId === id).sort((x, y) => x.score - y.score), own = l.filter(x => x.main); return own.length ? own : l.slice(0, 1); });
+    return LastLayer.lastSlotRows(cube, hand());
   }
   // (ahead: for the scramble that comes next, not for the one shown)
   function stepSearch(question, onUpdate, ahead = false) {
@@ -396,42 +113,26 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         if (r) { keep(r.list, true); firstLooks.get(key).sure = r.sure; }
         return r;
       } });
-      if (guide && guide.whole && !guide.waiting) guide.suggestions(applyAlgorithm(SOLVED_FACELETS, scramble), scramble);
+      if (guide && !guide.waiting) guide.suggestions(applyAlgorithm(SOLVED_FACELETS, scramble), scramble);
     };
     return { stop, soon: () => { clearTimeout(timer); timer = setTimeout(look, 700); } };
   })();
-  // the typed text is read by a guide: LastLayer's, or the method's
-  const inGuide = session => session.isComplete || !!(guideOf(session) || {}).whole;
-  const isStage = (stage, what) => !!stage && (typeof stage === 'string' ? stage : stage.state) === what;
-  const LAST_LAYER = {
-    readSteps: (start, lines) => LastLayer.readSteps(start, lines, LastLayer.LOADED),
-    stageOf: f => LastLayer.stageOf(f),
-    further: (a, b) => !!b && !!a && LastLayer.STAGE_RANK[b] > LastLayer.STAGE_RANK[a],
-    labelOf: (before, a, b) => LastLayer.stepLabel(before, a, b, LastLayer.LOADED),
-    next: f => ({ rows: LastLayer.suggestions(f, LastLayer.LOADED, view.llSets), busy: !Object.keys(LastLayer.LOADED).length }),
-  };
-  function readerOf(session) {
-    const g = guideOf(session);
-    if (!g) return LAST_LAYER;
-    if (g.waiting) return null;
-    return {
-      whole: g.whole, method: true, readSteps: (start, lines) => g.readSteps(start, lines), stageOf: f => g.stageOf(f), further: MethodGuide.further,
-      labelOf: (before, a, b) => g.labelOf(before, a, b),
-      next: (f, moves) => g.suggestions(f, moves),
-    };
-  }
+  const isStage = (stage, what) => !!stage && stage.state === what;
+  // the guide of a solve once its data is here
+  const readerOf = (session) => { const g = guideOf(session); return g.waiting ? null : g; };
   // what may come next in the active solve
   function nextRows(cube = llRead.cube) {
     const session = sessions.get(activeIndex), reader = readerOf(session);
     if (!reader) return { rows: [], busy: true };
-    return reader.next(cube, [session.scramble, ...solutionTokens(session), ...llRead.steps.flatMap(st => st.toks)].join(' '));
+    return reader.suggestions(cube, [session.scramble, ...llRead.steps.flatMap(st => st.toks)].join(' '));
   }
   // the typed start of a step that no suggestion has: ways to finish it, searched once the typing rests
+  const CONTINUATION_DELAY = 350; // ms after the last keystroke
   let typedTimer = 0, typedKey = '', typedReady = '';
   function typedNext(next, tokens, partial) {
     const session = sessions.get(activeIndex), g = session && guideOf(session), full = (partial ? tokens.slice(0, -1) : tokens).map(normTok), none = { rows: [], busy: false };
     if (!g || g.waiting || !llRead || llRead.finished || !full.length || full.some(t => !isMoveToken(t)) || (next.rows.length && !next.rows[0].searched) || tokenPrefixMatches(next.rows, full, '').length) return none;
-    const key = `${g.key}|${llRead.cube}|${full.join(' ')}`, moves = [session.scramble, ...solutionTokens(session), ...llRead.steps.flatMap(st => st.toks)].join(' ');
+    const key = `${g.key}|${llRead.cube}|${full.join(' ')}`, moves = [session.scramble, ...llRead.steps.flatMap(st => st.toks)].join(' ');
     const found = g.typedRows(llRead.cube, moves, full, { search: typedReady === key });
     if (!found) return none;
     if (typedReady !== key && !found.rows.length) {
@@ -444,7 +145,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const session = sessions.get(activeIndex);
     if (!session || !reading) return;
     llRead = readLastLayer(session);
-    if (llRead && llRead.method && llRead.steps.length && lastSlotOn()) ensureLastLayerData();
+    if (llRead && llRead.steps.length && lastSlotOn()) ensureLastLayerData();
     renderSuggestions();
     renderSearcher();
     renderPath(session);
@@ -463,10 +164,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (from !== to) {
         session._texts = { ...session._texts, [from]: session._text };
         session._text = session._texts[to] || '';
+        session._others = { ...session._others, [from]: session._other || '' }; session._other = session._others[to] || '';
       }
       session._method = box.value;
       session._guide = null;
-      while (session.committedRows.length) session.undo();
       editorSession = null;      // (what the editor still shows is saved above)
       window.onActiveScrambleChanged(activeIndex);
     });
@@ -478,19 +179,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const answers = () => (profile() && profile().answers) || {};
   const prefs = () => ({ ...(typeof PROFILE_DEFAULT_PREFS !== 'undefined' ? PROFILE_DEFAULT_PREFS : {}), ...((profile() && profile().prefs) || {}) });
 
-  function rowsText(session) {
-    const out = [];
-    let pairs = 0;
-    session.committedRows.forEach((row, i) => {
-      const node = session.nodeMap.get(row.targetNodeId);
-      const after = node ? (node.state.corners || []).length : pairs;
-      if (i === 0 && row.rotation) out.push(`${row.rotation} // inspection`);
-      out.push(`${row.coreAlg} // ${stepLabel(i === 0, pairs, after, /pseudo/i.test(row.type || ''))}`);
-      pairs = after;
-    });
-    return out.length ? out.join('\n') + '\n' : '';
-  }
-
   // a finished step as it is written: the turns before the first move of a solve are the inspection
   function stepLines(toks, label, first = false) {
     let n = 0;
@@ -499,8 +187,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   // the steps as they are copied: under their own names, with the times that stand in the comments
-  const readLines = (r, parsed) => r.steps.flatMap((st, i) => stepLines(st.toks, st.label + VideoTimes.timeIn((parsed[r.base + st.lastLine] || {}).comment), i === 0 && r.whole));
-  const rowNotes = read => { const out = []; if (read) read.lines.forEach((l, i) => { if (l.row !== undefined) out[l.row] = VideoTimes.timeIn(read.parsed[i].comment); }); return out; };
+  const readLines = (r, parsed) => r.steps.flatMap((st, i) => stepLines(st.toks, st.label + VideoTimes.timeIn((parsed[r.base + st.lastLine] || {}).comment), i === 0));
   function tailText() {
     if (!reading || !reading.tail.tokens.length) return '';
     if (!llRead) return reading.tail.tokens.join(' ');
@@ -509,60 +196,52 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return lines.join('\n');
   }
 
-  function wholeAlg(session) {
-    const algs = cancelledSteps(session.committedRows.map(row => row.coreAlg || '')).map(st => st.alg);
-    if (llRead) for (const st of llRead.steps) algs.push(st.toks.join(' '));
-    return algs.join(' ');
+  function wholeAlg() {
+    return llRead ? llRead.steps.map(st => st.toks.join(' ')).join(' ') : '';
   }
-  const solutionCounts = session => countText(wholeAlg(session));
-  const countAll = session => ['stm', 'htm', 'qtm', 'etm'].map(m => `${countMoves(wholeAlg(session), m)} ${m.toUpperCase()}`).join(', ');
+  const solutionCounts = () => countText(wholeAlg());
+  const countAll = () => ['stm', 'htm', 'qtm', 'etm'].map(m => `${countMoves(wholeAlg(), m)} ${m.toUpperCase()}`).join(', ');
 
   // the time of what is written so far: { seconds, turns } of the fastest solver, or null
-  function solutionTime(session) {
+  function solutionTime(session, llRead_ = llRead) {
     if (typeof SolveTime === 'undefined') return null;
     if (!AlgData.sets().length) { AlgData.manifest().then(() => renderPath(session), () => {}); return null; }
-    const M = Hand.mirrored() ? MirrorSearch.alg : a => a, bare = (toks, first) => { let n = 0; while (first && n < toks.length && SE_ROTATION.test(toks[n])) n++; return toks.slice(n).join(' '); };
-    const steps = cancelledSteps(session.committedRows.map(row => row.coreAlg || '')).map(st => ({ moves: st.alg, label: '' }));
-    if (llRead) llRead.steps.forEach((st, i) => steps.push({ moves: bare(st.toks, i === 0 && llRead.whole), label: st.label || '' }));
+    const M = Hand.mirrored() ? AlgTools.mirrorAlg : a => a, bare = (toks, first) => { let n = 0; while (first && n < toks.length && SE_ROTATION.test(toks[n])) n++; return toks.slice(n).join(' '); };
+    const steps = llRead_ ? llRead_.steps.map((st, i) => ({ moves: bare(st.toks, i === 0), label: st.label || '' })) : [];
     try { return SolveTime.of(steps.map(s => ({ ...s, moves: s.moves && M(s.moves) })), AlgData.sets(), hand()); } catch (e) { return null; }
   }
+  // the time of a text that is not in the editor: { seconds, solved }, or null
+  function timeOf(session, text) { const read = readLastLayerOf(session, readPlain(text), text), t = read && read.steps.length ? solutionTime(session, read) : null; return t && { seconds: t.seconds, solved: !!read.stage && isStage(read.stage, 'done') }; }
+  // the way beside the one that is written (solve-ways.js)
+  function bindWays() {
+    SolveWays.bind({ box: $('other-way'), factor: () => Pace.factor(hand()), time: (text) => { const s = sessions.get(activeIndex); return s ? timeOf(s, text) : null; }, change(text, other) {
+      const session = getOrCreateSession(activeIndex); stopWriting(); session._other = other;
+      if (text !== null) { editor.value = text; editor.focus(); editor.setSelectionRange(text.length, text.length); }
+      syncEditor();
+    } });
+  }
+  function anotherWay(line) { const session = getOrCreateSession(activeIndex), was = editor.value, text = SolveWays.upTo(was, line); if (session._other || !was.slice(text.length).trim()) return; stopWriting(); session._other = was; editor.value = text; editor.focus(); editor.setSelectionRange(text.length, text.length); syncEditor(); }
   const isSolved = () => !!llRead && !!llRead.stage && isStage(llRead.stage, 'done');
 
   const metric = () => (['stm', 'htm', 'etm'].includes(prefs().metric) ? prefs().metric : 'stm');
   const countText = alg => `${countMoves(alg, metric())} ${metric().toUpperCase()}`;
   const hand = () => (typeof Hand !== 'undefined' ? Hand.get() : '2h');
-  const stepTimes = new Map();
-  // seconds a step takes to turn, for the solver Options names
-  function stepTime(alg, isAlg = false) {
-    const other = Hand.mirrored(), key = `${hand()}${other ? 'm' : ''}|${isAlg ? 1 : 0}|${alg}`;
-    if (!stepTimes.has(key)) {
-      if (stepTimes.size > 3000) stepTimes.clear();
-      let s = null;
-      try { s = TimeModel.seconds(other ? MirrorSearch.alg(alg) : alg, hand(), isAlg); } catch (e) { s = null; }
-      stepTimes.set(key, s);
-    }
-    const s = stepTimes.get(key);
-    return s === null ? '' : Pace.text(s, hand());
-  }
-
-  function copyText(session, tail = '', read = reading) {
-    return solutionText(session, rowNotes(read)) + (tail ? `\n${tail}` : '');
-  }
+  const copyText = (session, tail = '') => session.scramble + (tail ? `\n${tail}` : '');
 
   function renderPath(session) {
-    const lines = solutionLines(session);
     const copy = $('copy-btn');
-    if (copy) copy.disabled = !lines.length && !tailText();
+    if (copy) copy.disabled = !tailText();
     const copyAll = $('copy-all-btn');
-    if (copyAll) copyAll.disabled = ![...sessions.values()].some(s => s.committedRows.length || (inGuide(s) && s._text));
+    if (copyAll) copyAll.disabled = ![...sessions.values()].some(s => s._text);
     const share = $('share-btn');
-    if (share) share.disabled = !lines.length && !tailText();
+    if (share) share.disabled = !tailText();
     const count = $('move-count');
-    const any = lines.length || (llRead && llRead.steps.length);
-    if (count) { count.textContent = any ? solutionCounts(session) : ''; count.title = any ? caption('solve.counts.title', { all: countAll(session) }) : ''; }
-    const tps = $('solve-tps'); if (tps) tps.textContent = any && session._result ? caption('solve.tps', { tps: (countMoves(wholeAlg(session), 'stm') / session._result).toFixed(2) }) : '';
+    const any = !!llRead && llRead.steps.length > 0;
+    if (count) { count.textContent = any ? solutionCounts() : ''; count.title = any ? caption('solve.counts.title', { all: countAll() }) : ''; }
+    const tps = $('solve-tps'); if (tps) tps.textContent = any && session._result ? caption('solve.tps', { tps: (countMoves(wholeAlg(), 'stm') / session._result).toFixed(2) }) : '';
     const time = $('solve-time'), t = any ? solutionTime(session) : null;
     if (t !== lineTimes) { lineTimes = t; layoutGutter(); }
+    SolveWays.render(editorSession === session ? editor.value : session._text || '', session._other || '', cleanScramble(session.scramble || ''));
     if (video) video.sync();
     FixLine.sync(reading && editorSession === session && !session._asAlg && !writing ? { scramble: cleanScramble(session.scramble), text: editor.value, lines: reading.parsed } : null);
     if (time) { time.textContent = t ? caption(isSolved() ? 'solve.time' : 'solve.time.sofar', { t: Pace.text(t.seconds, hand()) }) : ''; time.classList.toggle('done', isSolved()); time.title = t ? caption('solve.time.title') : ''; }
@@ -574,12 +253,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (!session) return cleanScramble(raw || '');
       if (idx === activeIndex) return copyText(session, tailText());
       let ll = '';
-      const read = session._text ? readText(session, session._text) : null;
-      if (inGuide(session) && read) {
+      const read = session._text ? readPlain(session._text) : null;
+      if (read) {
         const r = readLastLayerOf(session, read, session._text);
         if (r) ll = readLines(r, read.parsed).join('\n');
       }
-      return copyText(session, ll, read);
+      return copyText(session, ll);
     }).join('\n\n');
   }
 
@@ -644,7 +323,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       openSolve({ ...x, hand: hand(), scramble: x.scramble || here().scramble });
     });
     bindScrambleText();
-    SolveLines.bind({ box: $('editor'), input: editor, copy: copyToClipboard, method: () => methodOf(sessions.get(activeIndex) || {}), hand: () => Hand.key(), full: () => document.documentElement.dataset.look !== 'simple', factor: set => Pace.factor(hand(), set ? { set, method: methodOf(sessions.get(activeIndex) || {}) } : undefined),
+    bindWays();
+    SolveLines.bind({ practice: x => OwnSteps.add(trainLog(), { ...x, lost: 0 }, { soon: true }), another: line => anotherWay(line), alone: () => !(sessions.get(activeIndex) || {})._other, box: $('editor'), input: editor, copy: copyToClipboard, method: () => methodOf(sessions.get(activeIndex) || {}), hand: () => Hand.key(), full: () => document.documentElement.dataset.look !== 'simple', factor: set => Pace.factor(hand(), set ? { set, method: methodOf(sessions.get(activeIndex) || {}) } : undefined),
       solve: () => ({ scramble: cleanScramble((sessions.get(activeIndex) || {}).scramble || ''), moves: player && !previewing ? player.tokens : reading.parsed.flatMap(l => l.tokens.filter(t => t.valid).map(t => normTok(t.tok))) }) });
   }
   // the scramble itself can be typed over
@@ -718,19 +398,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const before = textBeforeTail();
     if (before !== editor.value && !(before === `${editor.value}\n`)) setEditorText(before);
     for (let i = 0; i < 16 && go(); i++) {
-      const session = getOrCreateSession(activeIndex);
-      if (!inGuide(session)) {
-        if (!await until(() => (currentList() && shownFinal) || $('search-status').dataset.state === 'error')) break;
-        const top = searcherPicks(currentList(), pickContext(session), 1)[0];
-        if (!top) break;
-        commitSuggestion(top.r);
-      } else {
-        if (!guideOf(session)) await ensureLastLayerData();
-        if (!await until(() => llRead && (isStage(llRead.stage, 'done') || !nextRows().busy)) || isStage(llRead.stage, 'done')) break;
-        const next = nextRows().rows[0];
-        if (!next) break;
-        commitLastLayer({ toks: next.toks, label: next.label });
-      }
+      if (!await until(() => llRead && (isStage(llRead.stage, 'done') || !nextRows().busy)) || isStage(llRead.stage, 'done')) break;
+      const next = nextRows().rows[0];
+      if (!next) break;
+      commitLastLayer({ toks: next.toks, label: next.label });
     }
     if (writing === mine) stopWriting();
   }
@@ -757,43 +428,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     btn._reset = setTimeout(() => { btn.textContent = label; }, 1500);
   }
 
-  function renderUndoButton(session) {
+  function renderUndoButton() {
     const btn = $('undo-btn');
-    if (btn) btn.disabled = !session.canUndo && !tailText();
+    if (btn) btn.disabled = !tailText();
   }
 
-  const STATUS_LABELS = { pending: 'queued', searching: 'searching…', done: '', error: 'search failed' };
-  const PAGE_TITLE = typeof document !== 'undefined' ? document.title : '';
-
-  function renderScrambleStatus() {
-    const el = $('scramble-status');
-    const session = sessions.get(activeIndex);
-    const status = !session ? 'pending' : inGuide(session) ? 'done' : (session._status || 'pending');
-    if (el) {
-      el.textContent = STATUS_LABELS[status] || '';
-      el.className = 'scramble-status ' + status;
-    }
-    const prefix = status === 'searching' ? 'searching… · ' : status === 'error' ? 'failed · ' : '';
-    document.title = prefix + PAGE_TITLE;
-  }
-
-  function renderScrambleStatusIfActive(session) {
-    if (sessions.get(activeIndex) === session) renderScrambleStatus();
-  }
-
-  // multislot, freePseudo, planning, llSets, and lsSets (with any on, the last two pairs are solved one at a time)
+  // multislot, freePseudo, llSets, and lsSets (with any on, the last two pairs are solved one at a time)
   const view = SiteOptions.view();
   const lastSlotOn = () => SiteOptions.LAST_SLOT.some(k => view.lsSets[k]);
-  let shownResults = null; // the current step's list (complete or partial)
-  // the scramble and step the list belongs to, so a stale pick can't be committed elsewhere
-  let shownOwner = null;
-  let shownPartial = false;
-  let shownFinal = false; // the list on screen will not change any more (what is still searched is hidden)
-  function activeStepKey() {
-    const s = sessions.get(activeIndex);
-    return s ? `${activeIndex}|${s.rotation}|${s.stepAlgs.join(' | ')}` : null;
-  }
-  const currentList = () => (shownResults && shownOwner === activeStepKey() ? shownResults : null);
 
   function syncLastLayerPrefs() {
     if (typeof LastLayer === 'undefined') return;
@@ -805,8 +447,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       lastSlot: { ...(view.lsSets || {}) },
     });
   }
-
-  const pseudoOn = () => !!(criteria && (criteria.advanced || []).includes('full_pseudo'));
 
   // changed in Options: here, on another page or in another tab
   function bindOptions() {
@@ -822,42 +462,32 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (what.has('stepNames')) StepNames.set(prefs().stepNames);
       if (any('metric', 'ghost', 'stepNames', 'look')) again();
       if (any('colors', 'advanced')) { clearTimeout(applyTimer); applyTimer = setTimeout(applyCriteria, 500); }
-      if (any('multislot', 'freePseudo', 'planning', 'llSets', 'lsSets')) followView(what);
+      if (any('multislot', 'freePseudo', 'llSets', 'lsSets')) followView();
     });
     Pace.onChange(again);
     Hand.onChange(() => { const s = sessions.get(activeIndex); if (s && s._hand) { s._hand = hand(); persistSessionState(); } again(); searchForHands(); });
-    Moves.onChange(() => { lastSlotMemo.clear(); again(); searchForHands(); });
+    Moves.onChange(() => { again(); searchForHands(); });
     window.addEventListener('themechange', cubeTheme);
   }
-  function followView(what) {
-    const had = { ll: view.llSets, ols: view.lsSets.ols }, relist = () => { lastSlotMemo.clear(); renderSuggestions(); renderSearcher(); };
+  function followView() {
+    const had = view.lsSets.ols;
     Object.assign(view, SiteOptions.view());
     syncLastLayerPrefs();
-    if (view.llSets.includes('1lll') && !had.ll.includes('1lll') && llAvailable() && !LastLayer.LOADED['1lll'] && !guideOf(getOrCreateSession(activeIndex))) LastLayer.load('1lll').then(relist).catch(() => null);
-    if (view.lsSets.ols && !had.ols && llAvailable()) LastLayer.loadOlsMore().then(relist);
-    if (what.has('llSets') || what.has('lsSets')) lastSlotMemo.clear();
-    if (what.has('planning')) runSearch();
-    else if (['multislot', 'freePseudo', 'lsSets'].some(k => what.has(k))) runSearch({ keepRows: true });
-    if (what.has('llSets')) relist();
+    if (view.lsSets.ols && !had) LastLayer.loadOlsMore().then(() => { renderSuggestions(); renderSearcher(); });
+    renderAll();
   }
 
-  // Colours and first steps change the tree itself: a new one, with every scramble's text read again on it
+  // other colours or first steps: every scramble's text is read again
   function applyCriteria() {
     const next = normalizeCriteria({ ...criteria, ...SiteOptions.criteria(), version: CRITERIA_VERSION });
     if (sameList(next.colors, criteria.colors) && sameList(next.advanced, criteria.advanced)) return;
     stopWriting();
     if (editorSession && editor) editorSession._text = editor.value;
-    const texts = [...sessions].map(([i, s]) => [i, s._text]), kept = [...sessions].map(([i, s]) => [i, { _method: s._method, _title: s._title, _result: s._result, _hand: s._hand }]);
-    for (const s of sessions.values()) {
-      if (s.resultsCache && s.resultsCache.job) scheduler.setStale(s.resultsCache.job);
-      s.resultsCache = null; // stops its search
-    }
+    const texts = [...sessions].map(([i, s]) => [i, s._text]), kept = [...sessions].map(([i, s]) => [i, { _method: s._method, _title: s._title, _result: s._result, _hand: s._hand, _other: s._other }]);
     criteria = next;
-    prunedTree = window.treeFor(criteria);
     sessions.clear();
-    lastSlotMemo.clear();
     editorSession = null;
-    for (const [i, x] of kept) if (x._method !== undefined || x._title || x._result || x._hand) Object.assign(getOrCreateSession(i), x);
+    for (const [i, x] of kept) if (x._method !== undefined || x._title || x._result || x._hand || x._other) Object.assign(getOrCreateSession(i), x);
     for (const [i, text] of texts) if (text) getOrCreateSession(i)._text = text;
     window.onActiveScrambleChanged(activeIndex);
   }
@@ -872,238 +502,47 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (searcher) searcher.classList.toggle('thinking', kind === 'busy');
   }
 
-  function renderActiveResults(results, partial = false) {
-    if (Array.isArray(window.CUBETREE_TRACE)) window.CUBETREE_SHOWN = results;
-    shownResults = results;
-    shownOwner = activeStepKey();
-    shownPartial = partial;
-    const final = !partial || (results.onlyMultislotPending && !view.multislot);
-    shownFinal = final;
-    if (results.failedCalls) setStatus(caption('solve.someFailed'), 'error');
-    else if (final && !results.length) setStatus(caption('solve.noResults'), 'done');
-    else setStatus('', final ? 'done' : 'busy');
+  function renderAll() {
+    const session = getOrCreateSession(activeIndex);
+    renderPath(session);
+    renderUndoButton();
+    setStatus('', 'done');
     renderSuggestions();
     renderSearcher();
-    if (final) maybeContinuationSearch();
-  }
-
-  const scheduler = createSearchScheduler();
-  const { ACTIVE, BACKGROUND } = SEARCH_PRIORITY;
-
-  let nodeById = null;
-  function finishesF2l(r) {
-    if (!prunedTree) return false;
-    if (!nodeById || nodeById.tree !== prunedTree) { nodeById = new Map(prunedTree.nodes.map(n => [n.id, n])); nodeById.tree = prunedTree; }
-    const node = nodeById.get(r.targetNodeId);
-    return !!node && (node.state.corners || []).length >= 4;
-  }
-
-  function resultFilter() {
-    const simple = pseudoOn() && !view.freePseudo;
-    const single = !view.multislot;
-    const never = Moves.letters() + (Moves.avoidM() ? 'M' : '');
-    // with a last-slot set on, the last pair goes in on its own
-    const lastTwo = !single && lastSlotOn();
-    if (!simple && !single && !lastTwo && !never) return { fn: null, key: '' };
-    return {
-      fn: r => Moves.allowed(r.coreAlg, never) && !(simple && r.fullPseudoOnly) && !(single && r.multislot)
-        && !(lastTwo && r.multislot && (r.corners || []).length > 1 && finishesF2l(r)),
-      key: [simple ? 'simple' : '', single ? 'single' : '', lastTwo ? 'lastslot' : '', never && `never${never}`].join(''),
-    };
-  }
-
-  function searchOptions() {
-    const filter = resultFilter();
-    return {
-      filter: filter.fn,
-      filterKey: filter.key,
-      multislot: true,
-      wideMoves: true,
-      planning: view.planning,
-    };
-  }
-
-  function resultsFor(session, h, ph, priority) {
-    const opts = searchOptions();
-    const key = [session.currentNodeId, session.scoredPath, opts.filterKey, opts.planning ? '' : 'noplan', session.mirrored ? 'mirrored' : ''].join('|');
-    if (!session.resultsCache || session.resultsCache.key !== key) {
-      if (session.resultsCache && session.resultsCache.job) scheduler.setStale(session.resultsCache.job);
-      session._status = 'searching';
-      renderScrambleStatusIfActive(session);
-      const cache = { key, live: null };
-      session.resultsCache = cache;
-      const isShown = () => sessions.get(activeIndex) === session && session.resultsCache === cache;
-      const onStatus = () => { if (isShown() && !cache.live) setStatus('', 'busy'); };
-      onStatus();
-      const onUpdate = (list) => {
-        if (session.resultsCache !== cache) return;
-        cache.live = list;
-        if (isShown()) renderActiveResults(list, true);
-      };
-      const isCancelled = () => session.resultsCache !== cache;
-      const job = submitSearch(session, h, ph, opts, priority, { onUpdate, onStatus, isCancelled });
-      const promise = job.promise;
-      cache.job = job;
-      cache.promise = promise;
-      promise.then(() => {
-        cache.live = null;
-        if (session.resultsCache !== cache) return;
-        session._status = 'done';
-        renderScrambleStatusIfActive(session);
-      }).catch(() => {
-        if (session.resultsCache !== cache) return;
-        session._status = 'error';
-        renderScrambleStatusIfActive(session);
-        session.resultsCache = null;
-      });
-    } else {
-      setJobsPriority(session, priority);
-      if (session.resultsCache.live && sessions.get(activeIndex) === session) renderActiveResults(session.resultsCache.live, true);
-    }
-    return session.resultsCache.promise;
-  }
-
-  const treeFor = colors => window.treeFor({ ...criteria, colors });
-  const searchFor = session => (session.mirrored ? MirrorSearch.search : searchStep);
-  function submitSearch(session, h, ph, opts, priority, { onUpdate, onStatus, isCancelled }) {
-    let job = null;
-    job = scheduler.submit((wrap) => {
-      if (session.postProcessor && session.postProcessor.forJob) session.postProcessor = session.postProcessor.forJob(job);
-      return searchFor(session)(session, wrap(h), onStatus, wrap(ph), { ...opts, treeFor, onUpdate, isCancelled });
-    }, priority);
-    trackJob(session, job, priority);
-    return job;
-  }
-
-  function trackJob(session, job, priority) {
-    if (!session._jobs) session._jobs = new Set();
-    session._jobs.add(job);
-    const done = () => session._jobs.delete(job);
-    job.promise.then(done, done);
-    setJobsPriority(session, priority);
-  }
-
-  function setJobsPriority(session, priority) {
-    for (const job of session._jobs || []) scheduler.setPriority(job, priority);
-  }
-
-  function setSessionPriority(index, priority) {
-    const session = sessions.get(index);
-    if (session) setJobsPriority(session, priority);
-  }
-
-  function scheduleBackgroundSearches(h, ph) {
-    scrambleController.sequenceList.forEach((_, idx) => {
-      if (idx === activeIndex) return;
-      const session = getOrCreateSession(idx);
-      if (inGuide(session) || session.resultsCache) return;
-      const promise = resultsFor(session, h, ph, BACKGROUND);
-      promise
-        .then((results) => {
-          if (sessions.get(activeIndex) === session && session.resultsCache && session.resultsCache.promise === promise) renderActiveResults(results);
-        })
-        .catch(() => {});
-    });
-  }
-
-  async function runSearch({ keepRows = false } = {}) {
-    if (!prunedTree) return;
-    const session = getOrCreateSession(activeIndex);
-    const myToken = ++searchToken;
-    renderPath(session);
-    renderUndoButton(session);
-    renderScrambleStatus();
-    if (inGuide(session)) {
-      shownResults = null;
-      shownOwner = null;
-      setStatus('', 'done');
-      renderSuggestions();
-      renderSearcher();
-      return;
-    }
-    if (!keepRows || shownOwner !== activeStepKey()) {
-      shownResults = null;
-      shownOwner = null;
-      renderSuggestions();
-      renderSearcher();
-      setStatus('', 'busy');
-    }
-    let h;
-    try {
-      h = await ensureHelper();
-    } catch (err) {
-      setStatus(caption('solve.loadFailed'), 'error');
-      return;
-    }
-    if (myToken !== searchToken) return;
-    const ph = await ensurePseudoHelper();
-    if (myToken !== searchToken) return;
-    const activePromise = resultsFor(session, h, ph, ACTIVE);
-    scheduleBackgroundSearches(h, ph);
-    let results;
-    try {
-      results = await activePromise;
-    } catch (err) {
-      if (myToken === searchToken) setStatus(caption('solve.searchFailed'), 'error');
-      return;
-    }
-    if (myToken !== searchToken) return;
-    renderActiveResults(results);
   }
 
   let editor = null;
   let editorSession = null; // the session whose text the editor holds
-  let reading = null;      // readSolution of the active session's text
+  let reading = null;      // readPlain of the active session's text
   let activeIdx = -1;      // keyboard-selected suggestion (shown as the ghost)
-  let suggestions = [];    // [{ kind: 'alg'|'comment', r?, toks?, text }]
-  let tailStep = null;     // the typed tail as a finished step ({ label, row }), or null
-  let llRead = null;       // after the F2L: the last-layer steps read from the tail (readLastLayer)
+  let suggestions = [];    // [{ kind: 'll' | 'comment', toks?, text }]
+  let llRead = null;       // the steps read from the text (readLastLayer)
   let syncTimer = 0;
 
   function syncEditor() {
     clearTimeout(syncTimer);
-    if (!prunedTree || !editor) return;
+    if (!criteria || !editor) return;
     const session = getOrCreateSession(activeIndex);
     if (editorSession !== session) return; // the editor is not showing this session yet
     session._text = editor.value;
-    const atNode = session.committedRows.length;
-    const list = currentList() || [];
-    const read = readText(session, editor.value, list);
-    let changed = false;
-    while (session.committedRows.length > read.keep) { session.undo(); changed = true; }
-    for (const st of read.steps) { session.commit(st.row); changed = true; }
-    reading = read;
+    reading = readPlain(editor.value);
     llRead = readLastLayer(session);
-    if (llRead) { try { markTypedKnown(session); } catch (e) { /* the marking is a convenience */ } }
-    if (changed || atNode !== session.committedRows.length) {
-      persistSessionState();
-      runSearch();
-    } else {
-      persistSessionState();
-    }
-    renderSuggestions();
-    renderSearcher();
-    renderPath(session);
-    renderUndoButton(session);
+    persistSessionState();
+    renderAll();
     updatePlayer();
-    maybeContinuationSearch();
   }
 
-  const readText = (session, text, list = []) => ((guideOf(session) || {}).whole ? readPlain(text) : readSolution(session, text, list));
   function readLastLayer(session) {
     return reading && editor ? readLastLayerOf(session, reading, editor.value) : null;
   }
   function readLastLayerOf(session, reading, text) {
-    if (!inGuide(session) || !reading || !llAvailable()) return null;
+    if (!reading) return null;
     const reader = readerOf(session);
     if (!reader) return null;
-    if (!reader.method) ensureLastLayerData();
-    let lastF2l = -1;
-    reading.lines.forEach((x, li) => { if (x.kind === 'step' || x.kind === 'merged') lastF2l = li; });
-    const first = reading.tail.tokens.length ? reading.tail.line : lastF2l + 1;
+    const first = reading.tail.tokens.length ? reading.tail.line : 0;
     const parsed = reading.parsed.slice(first);
     const lineToks = l => l.tokens.filter(t => t.valid).map(t => normTok(t.tok));
-    const start = applyAlgorithm(scrambledState(session.scramble), solutionTokens(session).join(' '));
+    const start = scrambledState(session.scramble);
     const readLines = n => reader.readSteps(start, parsed.slice(0, n).map(l => ({ tokens: lineToks(l) })));
     let done = text.endsWith('\n') ? parsed.length : Math.max(0, parsed.length - 1);
     let r = readLines(done);
@@ -1116,7 +555,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         reading.lines[first + li] = { kind: li === st.lastLine ? 'step' : 'merged', label: li === st.lastLine ? st.label : null };
       }
     }
-    if (reader.whole && r.steps.length) {
+    if (r.steps.length) {
       const { firstLine: a, lastLine: b } = r.steps[0];
       if (a < b && lineToks(parsed[a]).every(t => SE_ROTATION.test(t))) reading.lines[first + a].label = 'inspection';
     }
@@ -1128,32 +567,25 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       try {
         const after = applyAlgorithm(r.cube, tailTokens.join(' '));
         const next = reader.stageOf(after);
-        if (reader.further(r.stage, next)) {
-          const auf = isStage(next, 'auf') ? (reader.next(after, '').rows[0] || {}).toks || [] : [];
+        if (MethodGuide.further(r.stage, next)) {
+          const auf = isStage(next, 'auf') ? (reader.suggestions(after, '').rows[0] || {}).toks || [] : [];
           finished = { label: reader.labelOf(r.cube, r.stage, next), stage: auf.length ? 'done' : next, auf };
         }
       } catch (e) { finished = null; }
     }
-    return { whole: !!reader.whole, method: !!reader.method, steps: r.steps, base: first, cube: r.cube, stage: r.stage, tailTokens, tailLine, finished };
+    return { steps: r.steps, base: first, cube: r.cube, stage: r.stage, tailTokens, tailLine, finished };
   }
 
   const llAvailable = () => typeof LastLayer !== 'undefined' && typeof AlgSets !== 'undefined';
   let llLoading = null, llAsked = '';
-  // the sets this solve is read with: all of them, or with a guide (it has its own lists) the last slot's
-  function setsWanted() {
-    const session = sessions.get(activeIndex);
-    if (session && guideOf(session)) return lastSlotOn() ? ['zbls', 'ols'] : [];
-    return AlgSets.SETS.map(s => s.id).filter(id => id !== '1lll' || view.llSets.includes('1lll'));
-  }
   function ensureLastLayerData() {
     if (!llAvailable()) return llLoading;
-    const want = setsWanted(), key = want.join();
+    const want = lastSlotOn() ? ['zbls', 'ols'] : [], key = want.join();
     if (llLoading && (llAsked === key || !want.length)) return llLoading;
     llAsked = key;
     llLoading = Promise.all(want.map(id => LastLayer.load(id).catch(() => null)))
       .then(() => (view.lsSets && view.lsSets.ols ? LastLayer.loadOlsMore() : null))
       .then(() => {
-        lastSlotMemo.clear();
         if (reading) {
           const session = sessions.get(activeIndex);
           if (session) llRead = readLastLayer(session);
@@ -1189,7 +621,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const kind = reading.lines[li].kind;
       let pos = line.start;
       html += '<span class="ln">';
-      const cls = kind === 'tail' && !tailStep ? 'tok-pending' : 'tok-step';
+      const cls = kind === 'tail' && !(llRead && llRead.finished) ? 'tok-pending' : 'tok-step';
       for (const t of line.tokens) {
         html += esc(text.slice(pos, t.start));
         html += `<span class="${cls}${t.valid ? '' : ' tok-bad'}">${esc(t.tok)}</span>`;
@@ -1291,13 +723,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return (text && !/\s$/.test(text) ? ' ' : '') + rest.join(' ');
   }
 
-  function labelFor(session, r) {
-    const before = session.isAtRoot ? 0 : (session.currentNode.state.corners || []).length;
-    const node = session.nodeMap.get(r.targetNodeId);
-    const after = node ? (node.state.corners || []).length : before + (r.corners || []).length;
-    return stepLabel(session.isAtRoot, before, after, /pseudo/i.test(r.type || ''));
-  }
-
   function textBeforeTail() {
     const text = editor.value;
     const tail = reading ? typedTail() : null;
@@ -1316,30 +741,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     syncEditor();
   }
 
-  const committable = r => !!r && ((currentList() || []).includes(r) || !!(continuation && continuation.list && continuation.list.includes(r))
-    || lastSlotRows().includes(r));
-
   // with the arrow, a step that was pressed is gone through turn by turn: the cube waits before it
   function followTurns(before) {
     if (!player || !player.arrows || caretInBar()) return false;
     endPreview();
     learning = { index: activeIndex, at: playbackTokens(before).length };
     return true;
-  }
-
-  function commitSuggestion(r) {
-    const session = getOrCreateSession(activeIndex);
-    if (!committable(r)) return;
-    (session._followed = session._followed || new Set()).add(rowTokens(r, session.isAtRoot).join(' '));
-    const label = labelFor(session, r) + (r.lastSlot ? ` (${r.lastSlot.name})` : '');
-    const node = session.nodeMap.get(r.targetNodeId);
-    const end = node && (node.state.corners || []).length >= 4 ? '' : '\n'; // the last pair ends the text
-    const lines = session.isAtRoot && r.rotation
-      ? `${r.rotation} // inspection\n${r.coreAlg} // ${label}${end}`
-      : `${r.coreAlg} // ${label}${end}`;
-    const before = textBeforeTail(), follow = followTurns(before);
-    setEditorText(before + lines);
-    if (!follow) editor.focus();
   }
 
   function acceptSuggestion() {
@@ -1355,8 +762,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       setEditorText(`${text} ${s.text}${s.final ? '' : '\n'}`);
       return true;
     }
-    if (s.kind === 'll') { commitLastLayer(s); return true; }
-    commitSuggestion(s.r);
+    commitLastLayer(s);
     return true;
   }
 
@@ -1364,8 +770,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const before = textBeforeTail(), follow = followTurns(before);
     let solved = false;
     try { solved = isStage(readerOf(sessions.get(activeIndex)).stageOf(applyAlgorithm(llRead.cube, s.toks.join(' '))), 'done'); } catch (e) { solved = false; }
-    tabbedLL.add(s.toks.join(' '));
-    setEditorText(`${before}${stepLines(s.toks, s.label, llRead.whole && !llRead.steps.length).join('\n')}${solved ? '' : '\n'}`);
+    setEditorText(`${before}${stepLines(s.toks, s.label, !llRead.steps.length).join('\n')}${solved ? '' : '\n'}`);
     if (!follow) editor.focus();
   }
 
@@ -1373,21 +778,20 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function finishedTailCommented() {
     const text = editor.value;
     if (!reading || text.endsWith('\n') || !lastLineOf(text).includes('//')) return false;
-    return !!(tailStep || (llRead && llRead.finished));
+    return !!(llRead && llRead.finished);
   }
 
   function renderSuggestions() {
     const session = sessions.get(activeIndex);
     suggestions = [];
-    tailStep = null;
     const text = editor ? editor.value : '';
     const lastLine = reading ? reading.parsed[reading.parsed.length - 1] : null;
     const lastInfo = reading ? reading.lines[reading.parsed.length - 1] : null;
     const commented = !!lastLine && lastLine.commentStart >= 0 && !text.endsWith('\n');
     if (lastLine && !commented && !text.endsWith('\n') && lastInfo && lastInfo.kind === 'step' && lastInfo.label && lastLine.tokens.length) {
-      suggestions.push({ kind: 'comment', text: `// ${lastInfo.label}`, final: isLastStepFinal(session) });
+      suggestions.push({ kind: 'comment', text: `// ${lastInfo.label}`, final: !!llRead && isStage(llRead.stage, 'done') });
     }
-    const llTail = session && reading && inGuide(session) && llRead && llRead.stage && !isStage(llRead.stage, 'done') ? typedTail() : null;
+    const llTail = session && reading && llRead && llRead.stage && !isStage(llRead.stage, 'done') ? typedTail() : null;
     if (llTail && (!commented || !llTail.tokens.length)) {
       const { tokens, partial } = llTail;
       if (llRead.finished && tokens.length) {
@@ -1402,57 +806,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         }
       }
     }
-    if (session && reading && !inGuide(session)) {
-      const tail = reading.tail;
-      const list = currentList();
-      const done = tail.tokens.length && !tail.onNewLine ? stepFromTail(session, tail.tokens, list) : null;
-      tailStep = done;
-      if (done && !commented) suggestions.push({ kind: 'comment', text: `// ${done.label}`, final: false });
-      const pools = commented ? [] : [list, continuationFor(tail), lastSlotRows()].filter(p => p && p.length);
-      for (const pool of pools) {
-        for (const m of prefixMatches(pool, tail.tokens, tail.partial, session.isAtRoot)) {
-          if (suggestions.length >= 5) break;
-          if (done && m.toks.length === tail.tokens.length) continue; // that one is typed already
-          if (suggestions.some(x => x.kind === 'alg' && x.toks.join(' ') === m.toks.join(' '))) continue;
-          suggestions.push({ kind: 'alg', r: m.r, toks: m.toks });
-        }
-        if (suggestions.some(x => x.kind === 'alg')) break; // the step's own list first
-      }
-    }
     if (activeIdx >= suggestions.length) activeIdx = -1;
     renderEditor();
-  }
-
-  function isLastStepFinal(session) {
-    if (!session || !inGuide(session)) return false;
-    if (!llRead || !llRead.steps.length) return !llRead || !llRead.whole; // the f2l's last pair
-    return isStage(llRead.stage, 'done');
-  }
-
-  function lastSlotPicks(session, picks) {
-    const rows = lastSlotRows();
-    if (!rows.length) return [];
-    const leaves = (r) => {
-      try {
-        const f = replayFacelets(session.scramble, session.rotation, session.scoredPath, r.coreAlg);
-        return LastLayer.stageOf(f);
-      } catch (e) { return null; }
-    };
-    // the solver's algs of the case, else the best row
-    const ofSet = (setId) => {
-      const l = rows.filter(r => r.lastSlot.setId === setId), own = l.find(r => r.lastSlot.main);
-      return own ? l.filter(r => r.lastSlot.main && r.lastSlot.caseId === own.lastSlot.caseId) : l.slice(0, 1);
-    };
-    const ols = ofSet('ols');
-    const pickStages = picks.map(p => leaves(p.r));
-    if (ols.length && !pickStages.some(st => st === 'oriented' || st === 'auf' || st === 'done')) {
-      return ols.map(r => ({ r }));
-    }
-    const zbls = ofSet('zbls');
-    if (zbls.length && view.llSets.includes('zbll') && !pickStages.some(st => st && st !== 'f2l')) {
-      return zbls.map(r => ({ r }));
-    }
-    return [];
   }
 
   function tokenPrefixMatches(items, typed, partial) {
@@ -1466,149 +821,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     });
   }
 
-  const lastSlotMemo = new Map();
   if (typeof Hand !== 'undefined' && llAvailable()) {
     LastLayer.setHand(Hand.key());
     const relist = () => {
       if (!LastLayer.setHand(Hand.key())) return;
       const had = !!llLoading;
       llLoading = null;
-      lastSlotMemo.clear();
       if (had) ensureLastLayerData();
     };
     Hand.onChange(relist);
     if (typeof Moves !== 'undefined') Moves.onChange(relist);
   }
-  const LS_PER_SET = 4; // algs per set and case
-  function lastSlotRows() {
-    const session = sessions.get(activeIndex);
-    if (!session || inGuide(session) || session.isAtRoot || !lastSlotOn() || !llAvailable()) return [];
-    if ((session.currentNode.state.corners || []).length !== 3) return [];
-    const key = `${activeIndex}|${session.scoredPath}|${session.rotation}`;
-    if (lastSlotMemo.has(key)) return lastSlotMemo.get(key);
-    const sets = ['zbls', 'ols'].filter(id => LastLayer.LOADED[id]);
-    if (sets.length < 2) { ensureLastLayerData(); return []; }
-    const rows = [];
-    const here = replayFacelets(session.scramble, session.rotation, session.scoredPath, '');
-    for (const ls of LastLayer.lastSlotAlgs(here, LastLayer.LOADED, LS_PER_SET)) {
-      const row = userStepRow(session, ls.toks);
-      if (!row) continue;
-      row.coreAlg = ls.toks.join(' ');
-      row.lastSlot = { setId: ls.setId, name: ls.name, caseId: ls.caseId, alg: ls.alg, main: ls.main, tags: ls.tags };
-      rows.push(row);
-    }
-    rows.sort((a, b) => a.tpp - b.tpp);
-    lastSlotMemo.set(key, rows);
-    return rows;
-  }
-
-  function stepFromTail(session, tokens, list) {
-    const cand = (list || []).find((c) => {
-      const want = rowTokens(c, session.isAtRoot);
-      return want.length === tokens.length && want.every((t, j) => t === normTok(tokens[j]));
-    });
-    const row = cand || userStepRow(session, tokens);
-    if (!row) return null;
-    const node = session.nodeMap.get(row.targetNodeId);
-    return { label: labelFor(session, row), row, last: !!node && (node.state.corners || []).length >= 4 };
-  }
-
-  let continuation = null; // { key, list (null while searching), job }
-  let continuationTimer = 0;
-  const CONTINUATION_DELAY = 350; // ms after the last keystroke
-  const CONTINUATION_ROWS = 400;  // rescored found rests (best first)
-  const COLOUR_OF_FACELET = { W: 'white', Y: 'yellow', G: 'green', B: 'blue', R: 'red', O: 'orange' };
-
-  const continuationTyped = tail => (tail.partial ? tail.tokens.slice(0, -1) : tail.tokens).map(normTok);
-  const continuationKey = typed => `${activeStepKey()}|${typed.join(' ')}`;
-
-  function continuationFor(tail) {
-    if (!continuation || !continuation.list) return null;
-    return continuation.key === continuationKey(continuationTyped(tail)) ? continuation.list : null;
-  }
-  const continuationPending = () => !!(continuation && !continuation.list && reading
-    && continuation.key === continuationKey(continuationTyped(reading.tail)));
-
-  function maybeContinuationSearch() {
-    clearTimeout(continuationTimer);
-    const session = sessions.get(activeIndex);
-    const list = currentList();
-    if (!session || !reading || inGuide(session) || !list || !shownFinal) return;
-    const typed = continuationTyped(reading.tail);
-    if (!typed.length || typed.some(t => !isMoveToken(t))) return;
-    if (prefixMatches(list, typed, '', session.isAtRoot).length) return; // the step's list has it
-    if (stepFromTail(session, typed, list)) return; // already a finished step
-    const key = continuationKey(typed);
-    if (continuation && continuation.key === key) return;
-    if (continuation && continuation.job) scheduler.setStale(continuation.job);
-    const mine = { key, list: null, job: null };
-    continuation = mine; // pending from now on: the suggestions panel says it's searching
-    renderSearcher();
-    continuationTimer = setTimeout(() => {
-      runContinuation(session, typed, mine).catch(() => { if (continuation === mine) { mine.list = []; renderSearcher(); } });
-    }, CONTINUATION_DELAY);
-  }
-
-  async function runContinuation(session, typed, mine) {
-    if (continuation !== mine) return;
-    const h = await ensureHelper();
-    const ph = await ensurePseudoHelper();
-    if (continuation !== mine) return;
-    const isRoot = session.isAtRoot;
-    let fork;
-    let rotToks = [];
-    let algToks = typed;
-    let wantRotation = -1;
-    if (isRoot) {
-      let k = 0;
-      while (k < typed.length && SE_ROTATION.test(typed[k])) k++;
-      rotToks = typed.slice(0, k);
-      algToks = typed.slice(k);
-      if (!algToks.length) { mine.list = []; return; }
-      const frame = canonicalizeForEngine(rotToks.join(' '), algToks.map(AlgTools.short).join(' '));
-      const early = frame.moves ? relabelAlgForRotation(frame.moves, inverseRotation(frame.rotation)) : '';
-      const scramble = [session.scramble, early].filter(Boolean).join(' ');
-      const asTyped = applyAlgorithm(SOLVED_FACELETS, [session.scramble, ...typed].join(' '));
-      if (applyAlgorithm(SOLVED_FACELETS, [scramble, frame.rotation].filter(Boolean).join(' ')) !== asTyped) { mine.list = []; return; }
-      wantRotation = rotationIndex(frame.rotation || '');
-      fork = Object.assign(Object.create(SolveSession.prototype), session, {
-        scramble,
-        colors: [COLOUR_OF_FACELET[asTyped[31]]].filter(Boolean), // the cross on D, as typed
-        stepAlgs: [], committedRows: [], resultsCache: null,
-        searchMemo: new Map(), engineMemo: new Map(), // their keys do not hold the scramble
-      });
-    } else {
-      fork = session.fork();
-      fork.stepAlgs = [...session.stepAlgs, typed.join(' ')];
-    }
-    const job = scheduler.submit(wrap => searchFor(fork)(fork, wrap(h), () => {}, wrap(ph), {
-      ...searchOptions(), treeFor, isCancelled: () => continuation !== mine,
-    }), ACTIVE);
-    mine.job = job;
-    let results = [];
-    try { results = (await job.promise) || []; } catch (err) { results = []; }
-    if (continuation !== mine) return;
-    const out = [];
-    const seen = new Set();
-    for (const r of results) {
-      if (out.length >= CONTINUATION_ROWS) break;
-      if (isRoot && rotationIndex(r.rotation || '') !== wantRotation) continue;
-      const rest = String(r.coreAlg || '').split(/\s+/).filter(Boolean);
-      if (cancelBoundary(algToks, rest).merged) continue;
-      const toks = [...typed, ...rest];
-      const k = toks.join(' ');
-      if (seen.has(k)) continue;
-      seen.add(k);
-      let row = null;
-      try { row = userStepRow(session, toks); } catch (err) { row = null; }
-      if (row) out.push(row);
-    }
-    out.sort((a, b) => a.tpp - b.tpp);
-    mine.list = out;
-    renderSuggestions();
-    renderSearcher();
-  }
-
   function followLayout() {
     let t = 0;
     window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(layoutGutter, 60); });
@@ -1688,12 +911,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return [session._asAlg ? applyAlgorithm(SOLVED_FACELETS, before)[31] : own[0] || 'W'];
   }
 
-  function solutionTokens(session) {
-    const toks = [];
-    session.committedRows.forEach((row, i) => toks.push(...rowTokens(row, i === 0)));
-    return toks;
-  }
-
   function caretMoveIndex() {
     if (!reading || !editor) return Infinity;
     const caret = editor.selectionEnd;
@@ -1713,9 +930,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (!player || previewing) return;
     const session = sessions.get(activeIndex);
     if (!session) return;
-    const sol = solutionTokens(session);
-    const tail = reading ? reading.tail.tokens.filter(t => isMoveToken(t)) : [];
-    const tokens = [...sol, ...tail];
+    const tokens = reading ? reading.tail.tokens.filter(t => isMoveToken(t)) : [];
     if (learning && (learning.index !== activeIndex || learning.at >= tokens.length)) learning = null;
     const target = learning ? learning.at : caretInBar() ? Math.min(tokens.length, caretMoveIndex()) : restPos(tokens.length);
     player.setSequence(tokens, [], target, startOf(session, tokens));
@@ -1753,14 +968,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     try { return Rhythm.solve(steps, AlgData.sets(), Hand.key(), Pace.factor(hand())); } catch (e) { return null; }
   }
 
-  function previewCandidate(r, el = null, after = null) {
+  function preview(toks, el) {
     if (!player || !pixelCube || matchMedia('(hover: none)').matches || (learning && player.pos < player.length)) return;
     const session = sessions.get(activeIndex);
     if (!session) return;
     previewing = true;
     previewEl = el;
     player.pause();
-    const toks = [...solutionTokens(session), ...(after || rowTokens(r, session.isAtRoot))];
     player.setSequence(toks, [], toks.length, scrambledState(session.scramble));
     renderPlayback(); // the box on the cube says it is a preview
   }
@@ -1852,13 +1066,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => pixelCube.resize(), 80); });
   }
 
-  function pickContext(session) {
-    const a = answers();
-    // what is switched on in Options counts as chosen, whatever the average
-    const on = view.multislot ? ['multislot'] : [];
-    return { answers: { ...a, goals: [...(a.goals || []), ...on] }, isRoot: session.isAtRoot };
-  }
-
   function drawProfileChip() {
     const p = profile();
     const chip = $('profile-chip');
@@ -1922,81 +1129,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     picksEl.innerHTML = '';
     actions.innerHTML = '';
     title.textContent = caption('suggest.title');
-    const list = currentList();
-    const statusBusy = ($('search-status') || {}).dataset ? $('search-status').dataset.state === 'busy' : false;
-    setThinking(!session || (!inGuide(session) && (!list || statusBusy)) || continuationPending());
-    if (!session) { say.textContent = caption('suggest.thinking'); return; }
-    if (inGuide(session) && !llRead) { say.textContent = caption('suggest.thinking'); setThinking(true); return; }
-    if (inGuide(session) && llRead && llRead.stage && !isStage(llRead.stage, 'done') && !isStage(llRead.stage, 'auf')) {
+    setThinking(!session || !llRead);
+    if (!session || !llRead) { say.textContent = caption('suggest.thinking'); return; }
+    if (llRead.stage && !isStage(llRead.stage, 'done') && !isStage(llRead.stage, 'auf')) {
       const next = nextRows();
-      if (llRead.method && (next.rows.length ? next.rows[0].searched : next.busy || next.failed)) { renderSearchedPicks(next, say, picksEl, title, actions); return; }
+      if ((next.rows.length ? next.rows[0].searched : next.busy || next.failed)) { renderSearchedPicks(next, say, picksEl, title, actions); return; }
       renderLastLayerPicks(session, say, picksEl, title, actions);
       return;
     }
-    if (inGuide(session)) {
-      const auf = llRead && isStage(llRead.stage, 'auf');
-      say.textContent = caption(auf ? 'suggest.ll.auf' : 'suggest.solved');
-      if (auf) showHint('auf');
-      else if (llRead && llRead.method && llRead.whole && typeof SolveReview !== 'undefined') renderReview(session, say, picksEl, title, actions);
-      return;
-    }
-    let pickList = list;
-    if (reading && reading.tail.tokens.length) {
-      if (tailStep) {
-        say.textContent = caption(tailStep.last ? 'suggest.lastDone' : 'suggest.stepDone', { label: caseName(tailStep.label) });
-        return;
-      }
-      if (!suggestions.some(s => s.kind === 'alg')) {
-        say.textContent = caption(continuationPending() || !shownFinal ? 'suggest.following' : 'suggest.offNode');
-        return;
-      }
-      const cont = continuationFor(reading.tail);
-      if (cont && list && !prefixMatches(list, reading.tail.tokens, reading.tail.partial, session.isAtRoot).length) pickList = cont;
-    }
-    if (!pickList || !pickList.length) { say.textContent = caption(list ? 'solve.noResults' : 'suggest.thinking'); return; }
-    const stepKey = activeStepKey();
-    if (morePicks.key !== stepKey) morePicks = { key: stepKey, n: rowsShown() };
-    showHint(session.isAtRoot ? 'cross' : 'pair');
-    const every = searcherPicks(pickList, pickContext(session), morePicks.n + 1);
-    let picks = every.slice(0, morePicks.n);
-    if (reading && reading.tail.tokens.length) {
-      picks = picks.filter(p => prefixMatches([p.r], reading.tail.tokens, reading.tail.partial, session.isAtRoot).length);
-    }
-    picks.push(...lastSlotPicks(session, picks).filter(l => !reading || !reading.tail.tokens.length || prefixMatches([l.r], reading.tail.tokens, reading.tail.partial, false).length));
-    say.textContent = !picks.length ? caption('suggest.keepGoing') : picks.length === 1 ? caption('suggest.greetingOne') : '';
-    picks.forEach((p) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'pick';
-      const tokens = rowTokens(p.r, session.isAtRoot).join(' ');
-      b.innerHTML = pickHtml(tokens, labelFor(session, p.r) + (p.r.lastSlot ? ` (${p.r.lastSlot.name})` : ''), stepTime(p.r.coreAlg, !!p.r.lastSlot), p.r.coreAlg);
-      b.addEventListener('click', () => commitSuggestion(p.r));
-      b.dataset.preview = `${activeIndex}|${session.committedRows.length}|${tokens}`;
-      b.addEventListener('mouseenter', () => previewCandidate(p.r, b));
-      b.addEventListener('mouseleave', endPreview);
-      const ls = p.r.lastSlot;
-      if (ls && ls.caseId && ls.alg && !ls.main) {
-        const row = document.createElement('div');
-        row.className = 'pick-row';
-        const star = document.createElement('button');
-        star.type = 'button';
-        star.className = 'btn quiet star';
-        star.textContent = '★';
-        star.title = caption('suggest.ll.makeMain');
-        star.setAttribute('aria-label', star.title);
-        star.addEventListener('click', () => { setMainAlg(ls.caseId, ls.alg.alg); commitSuggestion(p.r); });
-        row.append(b, star);
-        picksEl.appendChild(row);
-      } else picksEl.appendChild(b);
-    });
-    if (every.length > morePicks.n && !(reading && reading.tail.tokens.length)) {
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'btn quiet';
-      more.textContent = 'More';
-      more.addEventListener('click', () => { morePicks.n += MORE_PICKS; renderSearcher(); });
-      actions.appendChild(more);
-    }
+    const auf = isStage(llRead.stage, 'auf');
+    say.textContent = caption(auf ? 'suggest.ll.auf' : 'suggest.solved');
+    if (auf) showHint('auf'); else if (typeof SolveReview !== 'undefined') renderReview(session, say, picksEl, title, actions);
   }
 
   // as many as the list keeps room for
@@ -2008,12 +1151,19 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // a searched step of another method: like the pairs', without the options that are theirs
   // a finished solve, step by step next to the best the search finds: { key, n: steps looked at, of, found: [{ entry, at }], done, shown }
   let review = null;
+  // what the Trainer keeps (train.js); steps that lost clearly are asked again there
+  const trainLog = () => Train.store(siteStore(), scopedKey('cubetree.train'));
+  async function keepStep(session, entry, before) {
+    const lost = entry.best && !entry.best.setId ? entry.lost * Pace.factor(hand(), { method: methodOf(session) }) : 0, moves = [...before, ...entry.toks];
+    if (lost < OwnSteps.LEAST || SHARED_VIEW) return;
+    try { OwnSteps.add(trainLog(), { ...await SolveLines.question(cleanScramble(session.scramble), moves, { from: before.length, to: moves.length, label: entry.label }, { hand: Hand.key(), method: methodOf(session) }), lost }); } catch (e) { /* no scramble to it */ }
+  }
   const reviewKey = session => { const g = guideOf(session); return g && !g.waiting && llRead ? `${activeIndex}|${session.scramble}|${g.key}|${llRead.steps.map(st => st.toks.join(' ')).join('/')}` : ''; };
   function startReview(session) {
-    const g = guideOf(session), M = Hand.mirrored() ? MirrorSearch.alg : a => a, steps = llRead.steps, mine = review = { key: reviewKey(session), n: 0, of: steps.length, found: [], done: false, shown: rowsShown() };
+    const g = guideOf(session), M = Hand.mirrored() ? AlgTools.mirrorAlg : a => a, steps = llRead.steps, mine = review = { key: reviewKey(session), n: 0, of: steps.length, found: [], done: false, shown: rowsShown() };
     SolveReview.run({ guide: g, start: scrambledState(session.scramble), moves: session.scramble, steps, seconds: (m, isAlg) => (m ? TimeModel.seconds(M(m), hand(), isAlg) : 0),
       wait: () => new Promise(done => setTimeout(done, 60)), alive: () => review === mine && reviewKey(sessions.get(activeIndex)) === mine.key,
-      onStep: (i, entry) => { mine.n = i + 1; if (entry.best) mine.found.push({ entry, before: steps.slice(0, i).flatMap(st => st.toks) }); mine.found.sort((a, b) => b.entry.lost - a.entry.lost); if (review === mine) renderSearcher(); },
+      onStep: (i, entry) => { mine.n = i + 1; if (entry.best) { const before = steps.slice(0, i).flatMap(st => st.toks); mine.found.push({ entry, before }); keepStep(session, entry, before); } mine.found.sort((a, b) => b.entry.lost - a.entry.lost); if (review === mine) renderSearcher(); },
     }).then((r) => { if (r) mine.done = true; else if (review === mine) review = null; renderSearcher(); }, () => { if (review === mine) review = null; renderSearcher(); });
   }
   function renderReview(session, say, picksEl, title, actions) {
@@ -2032,7 +1182,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       b.innerHTML = pickHtml(entry.best.toks.join(' '), entry.label, '', entry.best.moves || entry.best.toks.join(' '));
       b.querySelector('.time').textContent = caption('review.times', { mine: (entry.own * k).toFixed(2), best: (entry.best.seconds * k).toFixed(2) });
       b.dataset.preview = `review|${toks.join(' ')}`;
-      b.addEventListener('mouseenter', () => previewCandidate(null, b, toks));
+      b.addEventListener('mouseenter', () => preview(toks, b));
       b.addEventListener('mouseleave', endPreview);
       b.addEventListener('click', () => { if (!player) return; previewing = true; previewEl = b; player.setSequence(toks, [], before.length, scrambledState(session.scramble)); renderPlayback(); player.play(); });
       picksEl.append(b);
@@ -2041,7 +1191,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
   function renderSearchedPicks({ rows, busy, failed }, say, picksEl, title, actions) {
     setThinking(busy);
-    if (rows.length) { title.textContent = caseName(rows[0].label); showHint((rows[0].step || 'pair4').replace(/^eo-pair/, 'pair').replace(/(corner|edge|pair)\d$/, '$1')); }
+    if (rows.length) { title.textContent = caseName(rows[0].label); showHint(rows[0].pseudo ? 'pseudo' : (rows[0].step || 'pair4').replace(/^eo-pair/, 'pair').replace(/(corner|edge|pair)\d$/, '$1')); }
     if (llRead.finished) { say.textContent = caption('suggest.stepDone', { label: caseName(llRead.finished.label) }); return; }
     if (!rows.length) { say.textContent = caption(failed ? 'solve.searchFailed' : busy ? 'suggest.thinking' : 'suggest.none'); return; }
     const { tokens, partial } = typedTail(), stepKey = `${activeIndex}|${llRead.cube}`;
@@ -2064,7 +1214,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (m === known) { const f = document.createElement('small'); f.className = 'familiar'; f.textContent = caption('suggest.familiar'); f.title = caption('suggest.familiar.title'); b.querySelector('.alg').append(' ', f); }
       b.dataset.preview = `${stepKey}|${m.toks.join(' ')}`;
       b.addEventListener('click', () => commitLastLayer({ toks: m.toks, label: m.label }));
-      b.addEventListener('mouseenter', () => previewCandidate(null, b, [...llRead.steps.flatMap(st => st.toks), ...m.toks]));
+      b.addEventListener('mouseenter', () => preview([...llRead.steps.flatMap(st => st.toks), ...m.toks], b));
       b.addEventListener('mouseleave', endPreview);
       if (m.lastSlot && !m.main) {
         const row = document.createElement('div'), star = document.createElement('button');
@@ -2084,7 +1234,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
   }
   function renderLastLayerPicks(session, say, picksEl, title, actions) {
-    if (!llRead.method && !Object.keys(LastLayer.LOADED).length) { say.textContent = caption('suggest.thinking'); ensureLastLayerData(); return; }
     if (llRead.finished) { say.textContent = caption('suggest.ll.stepDone', { label: caseName(llRead.finished.label) }); return; }
     const pool = nextRows().rows;
     const { tokens, partial } = typedTail();
@@ -2170,33 +1319,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     cubeProfiles.setMainAlg(p.id, caseId, alg);
     syncLastLayerPrefs();
     for (const s of sessions.values()) if (s._guide) s._guide.found.clear();
-    lastSlotMemo.clear();
-  }
-
-  const tabbedLL = new Set(); // alg texts written by tab or a pick
-  function markTypedKnown(session) {
-    if (!llRead || llRead.method || !cubeProfiles || !profile()) return;
-    if (!session._llBaseline) { session._llBaseline = new Set(llRead.steps.map(st => st.toks.join(' '))); return; }
-    if (!llRead.steps.length) return;
-    let cube = applyAlgorithm(scrambledState(session.scramble), solutionTokens(session).join(' '));
-    const ids = [];
-    for (const st of llRead.steps) {
-      const text = st.toks.join(' ');
-      if (!tabbedLL.has(text) && !session._llBaseline.has(text)) {
-        for (const f of LastLayer.casesOf(cube, LastLayer.LOADED)) {
-          if (!st.label.startsWith(LastLayer.caseLabel(f.setId, LastLayer.LOADED, f.case))) continue;
-          // (the mark of a case is that of the algs they starred: another one says nothing about those)
-          const id = LastLayer.caseId(f.setId, f.case), mains = [].concat((LastLayer.PREFS.main || {})[id] || []);
-          if (!mains.length || mains.some(m => AlgTools.sameTurnsKey(m) === AlgTools.sameTurnsKey(text))) ids.push(id);
-        }
-      }
-      try { cube = applyAlgorithm(cube, text); } catch (e) { return; }
-    }
-    const known = LastLayer.PREFS.known || {};
-    const fresh = ids.filter(id => !known[id]);
-    if (!fresh.length) return;
-    cubeProfiles.setKnown(profile().id, fresh, true);
-    syncLastLayerPrefs();
   }
 
   function bindSearcher() {
@@ -2216,13 +1338,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       setEditorText(textBeforeTail());
       return;
     }
-    if (!session.canUndo) return;
-    const last = session.committedRows.length - 1;
-    const first = reading.lines.findIndex(l => l.row === last);
-    if (first < 0) { session.undo(); setEditorText(rowsText(session)); return; }
-    let start = reading.parsed[first].start;
-    if (last === 0) start = 0;
-    setEditorText(editor.value.slice(0, start));
   }
   window.handleUndoClick = handleUndo;
 
@@ -2239,7 +1354,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the turning hand or the allowed moves changed: the steps on screen are searched again
   function searchForHands() {
     for (const s of sessions.values()) s.mirrored = Hand.mirrored();
-    if (prunedTree) { showMethod(); if (editor && editorSession) syncEditor(); runSearch({ keepRows: true }); }
+    if (criteria) { showMethod(); if (editor && editorSession) syncEditor(); }
   }
   const showMethod = () => { const m = methodOf(getOrCreateSession(activeIndex)); $('method-select').value = m; showInUse(); };
   // what the simple page leaves out stays where it is in use (styles.css: the simple page)
@@ -2284,7 +1399,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29970162', 'js/paint-photo.js?v=29970162', 'js/paint-photo-ui.js?v=29970162', 'js/paint-cube-ui.js?v=29970162'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29970276', 'js/paint-photo.js?v=29970276', 'js/paint-photo-ui.js?v=29970276', 'js/paint-cube-ui.js?v=29970276'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();
@@ -2317,7 +1432,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     note.querySelector('span').textContent = l.length ? caption(l.length > 1 ? 'share.guest.many' : 'share.guest.one', { n: l.length }) : caption('share.broken');
     const all = note.querySelector('.all'); all.hidden = l.length < 2; all.href = `solves.html${location.hash}`;
     if (!l.length) return;
-    l.forEach((x, i) => Object.assign(getOrCreateSession(i), { _text: x.text, _method: x.method, _title: x.title, _result: x.result, _hand: x.hand }));
+    l.forEach((x, i) => Object.assign(getOrCreateSession(i), { _text: x.text, _method: x.method, _title: x.title, _result: x.result, _hand: x.hand, _other: x.other }));
     history_().fill(l);
   }
   // a solve from the history: its scramble joins the list, with what was written
@@ -2330,10 +1445,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (x.title !== undefined) session._title = x.title;
     if (x.result !== undefined) session._result = x.result;
     if (x.hand) session._hand = x.hand;
+    if (x.other !== undefined) session._other = x.other;
     if (at !== activeIndex) session._text = x.text;
     scrambleController.activeIndex = at;
     scrambleController.render();
-    if (editor && editor.value.trim() !== x.text) { editor.value = x.text; syncEditor(); }
+    if (editor && (editor.value.trim() !== x.text || x.other)) { editor.value = x.text; syncEditor(); }
   }
   // a solve asked for in the address (solves.html)
   async function openAsked() {
@@ -2356,12 +1472,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const here = sessions.get(activeIndex);
       // (a written solve has its hand)
       if (here && here._text !== undefined) here._hand = here._text.trim() ? here._hand || hand() : undefined;
-      if (here && here._text !== undefined) history_().save(here.scramble, here._text, here._hand || hand(), Date.now(), methodFor(here._method, here._hand || hand()), { title: here._title, result: here._result });
-      const sessionsOut = {};
-      const texts = {}, methods = {}, titles = {}, results = {}, hands = {};
+      if (here && here._text !== undefined) history_().save(here.scramble, here._text, here._hand || hand(), Date.now(), methodFor(here._method, here._hand || hand()), { title: here._title, result: here._result, other: here._other });
+      const others = {}, texts = {}, methods = {}, titles = {}, results = {}, hands = {};
       for (const [idx, session] of sessions.entries()) {
-        if (session.committedRows.length) sessionsOut[idx] = session.committedRows;
         if (session._text) texts[idx] = session._text;
+        if (session._other) others[idx] = session._other;
         if (session._method) methods[idx] = session._method;
         if (session._title) titles[idx] = session._title;
         if (session._hand) hands[idx] = session._hand;
@@ -2372,8 +1487,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         colors: criteria ? criteria.colors : [],
         advanced: criteria ? criteria.advanced : [],
         activeIndex,
-        sessions: sessionsOut,
-        texts, methods, titles, results, hands,
+        texts, others, methods, titles, results, hands,
       }));
     } catch (err) {
       console.error('Failed to persist session state', err);
@@ -2388,25 +1502,17 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let saved;
     try { saved = JSON.parse(raw); } catch (err) { return null; }
     if (!crit || !sameList(saved.scrambles, crit.scrambles)) return null;
-    // (picked steps are places on the tree of their colors: on another tree only what is written stays)
-    if (!sameList(saved.colors, crit.colors) || !sameList(saved.advanced, crit.advanced)) saved.sessions = {};
     return saved;
   }
 
-  // Replays each scramble's committed rows through the same commit() a click
-  // would use; the text comes back as it was typed.
+  // the text comes back as it was typed
   function rehydrateSessions(saved) {
     const n = scrambleController.sequenceList.length;
     for (const [i, id] of Object.entries(saved.methods || {})) if (+i >= 0 && +i < n) getOrCreateSession(+i)._method = id;
     for (const [i, h] of Object.entries(saved.hands || {})) if (+i >= 0 && +i < n && ['2h', 'oh'].includes(h)) getOrCreateSession(+i)._hand = h;
     for (const [i, t] of Object.entries(saved.titles || {})) if (+i >= 0 && +i < n) getOrCreateSession(+i)._title = String(t);
     for (const [i, t] of Object.entries(saved.results || {})) if (+i >= 0 && +i < n) getOrCreateSession(+i)._result = Number(t) || 0;
-    for (const [idxStr, rows] of Object.entries(saved.sessions || {})) {
-      const idx = Number(idxStr);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= n) continue;
-      const session = getOrCreateSession(idx);
-      for (const row of rows) session.commit(row);
-    }
+    for (const [i, t] of Object.entries(saved.others || {})) if (+i >= 0 && +i < n) getOrCreateSession(+i)._other = String(t);
     for (const [idxStr, text] of Object.entries(saved.texts || {})) {
       const idx = Number(idxStr);
       if (!Number.isInteger(idx) || idx < 0 || idx >= n) continue;
@@ -2419,10 +1525,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return Math.max(0, Math.min(idx, length - 1));
   }
 
-  window.onPrunedTreeReady = function (tree, crit) {
-    // (a solve with a guide asks for its lists once it is under way)
-    setTimeout(() => { const s = sessions.get(activeIndex); if (!s || !guideOf(s)) ensureLastLayerData(); }, 1500);
-    prunedTree = tree;
+  window.onSolveReady = function (crit) {
     criteria = crit;
     sessions.clear();
     Object.assign(view, SiteOptions.view());
@@ -2449,27 +1552,20 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   };
 
   window.onActiveScrambleChanged = function (index) {
-    if (index !== activeIndex) {
-      setSessionPriority(activeIndex, BACKGROUND);
-    }
     if (editorSession && editor) editorSession._text = editor.value;
     activeIndex = index;
-    if (!prunedTree) return;
+    if (!criteria) return;
     const session = getOrCreateSession(index);
     showMethod();
     if (editor) {
-      editor.value = session._text !== undefined ? session._text : rowsText(session);
+      editor.value = session._text || '';
       editorSession = session;
     }
-    shownResults = null;
-    shownOwner = null;
     reading = null;
-    continuation = null;
     // (a solve from the history or a link: with the hand it was done with)
     if (session._hand && session._hand !== hand()) Hand.set(session._hand);
     showMeta();
     syncEditor();
     persistSessionState();
-    runSearch();
   };
 })();

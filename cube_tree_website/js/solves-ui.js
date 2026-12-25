@@ -13,7 +13,7 @@
   const shared = SHARED_VIEW, address = x => `solver.html?solve=${encodeURIComponent(x.scramble)}${shared ? location.hash : ''}`;
   const methodOf = x => x.method || (((profile() || {}).answers || {}).method || {})[x.hand] || 'CFOP';
   const metric = () => { const m = ((profile() || {}).prefs || {}).metric; return ['stm', 'htm', 'etm'].includes(m) ? m : 'stm'; }, movesOf = x => countMoves(SolveHistory.moves(x.text), metric());
-  const day = (t, long) => { const d = new Date(t); return !t ? '' : long ? d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : d.toLocaleDateString([], d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { dateStyle: 'short' }); };
+  const day = (t, long) => { const d = new Date(t); return !t ? '' : long ? d.toLocaleString(Lang.locale(), { dateStyle: 'medium', timeStyle: 'short' }) : d.toLocaleDateString(Lang.locale(), d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { dateStyle: 'short' }); };
 
   // ---- the list ----
   function rowOf(x, i) {
@@ -34,8 +34,9 @@
     const box = $('solve-list');
     box.querySelectorAll('.solve-row').forEach(r => r.remove()); if ($('solve-open').parentElement === box) $('solves-main').append($('solve-open'));
     const every = store().list(), names = [...new Set(every.map(x => x.group).filter(Boolean))];
+    if (every.length && !group && every.every(SolveHistory.computed)) group = names[0];
     if (group && group !== HERE && !names.includes(group)) group = '';
-    list = every.filter(x => !group || (group === HERE ? !x.group : x.group === group)).sort((a, b) => (b.t || 0) - (a.t || 0));
+    list = every.filter(x => (!group ? !SolveHistory.computed(x) : group === HERE ? !x.group : x.group === group)).sort((a, b) => (b.t || 0) - (a.t || 0));
     groups(names, every);
     for (const s of [...picked]) if (!list.some(x => x.scramble === s)) picked.delete(s);
     drawn = 0; more();
@@ -52,9 +53,29 @@
     for (const x of every) n.set(x.group || HERE, (n.get(x.group || HERE) || 0) + 1);
     s.replaceChildren(...[['', caption('solves.group.all')], ...(n.get(HERE) ? [[HERE, caption('solves.group.here')]] : []), ...names.map(x => [x, x])].map(([v, t]) => { const o = el('option', '', v ? `${t} (${n.get(v).toLocaleString()})` : t); o.value = v; o.selected = v === group; return o; }));
   }
+  // ---- the best solutions of many scrambles
+  async function best() {
+    if (shared) return;
+    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970276`); } catch (e) { return; }
+    if (SolveBatch.running()) return;
+    const h = Hand.get(), line = $('batch-line'), words = line.querySelector('span');
+    SolveBatch.open({ method: (((profile() || {}).answers || {}).method || {})[h] || 'CFOP', start: ({ id, of, next }) => {
+      const seen = new Set(store().list().map(x => x.scramble)); let last = '', already = 0;
+      $('solves-best').disabled = true; line.hidden = false; $('batch-stop').hidden = false; $('batch-stop').disabled = false; words.textContent = caption('batch.starting');
+      SolveBatch.go({ id, of, next, had: (s) => { const x = seen.has(s); if (x) already++; seen.add(s); return x; }, add: x => Records.here.add([x]),
+        said: ({ n, of: all, left, group: name }) => {
+          words.textContent = caption(left === undefined ? 'batch.now.first' : left >= 90 ? 'batch.now' : 'batch.now.soon', { n, of: all, left: Math.round((left || 0) / 60) });
+          if (!n) return;
+          const box = $('solve-list'), top = box.scrollTop; if (!last) { group = name; picked.clear(); at = 0; numbers = true; } last = name;
+          if (group === name) { draw(at >= 0 && list[at] ? list[at].scramble : null); box.scrollTop = top; }
+        },
+        ended: (n, tried) => { $('solves-best').disabled = false; $('batch-stop').hidden = true; words.textContent = [caption(n === 1 ? 'batch.done.one' : 'batch.done', { n }), already && caption(already === 1 ? 'batch.had.one' : 'batch.had', { n: already }), tried > n && caption('batch.not', { n: tried - n })].filter(Boolean).join(' '); draw(at >= 0 && list[at] ? list[at].scramble : null); },
+      }).catch(() => { words.textContent = caption('solve.loadFailed'); });
+    } });
+  }
   async function addFile(file) {
     if (!file || shared) return;
-    try { await load('js/cstimer-file.js?v=29970162'); await load('js/solves-add.js?v=29970162'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29970276'); await load('js/solves-add.js?v=29970276'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -82,7 +103,7 @@
     const box = $('solve-numbers'); numbers = on && list.length > 0;
     $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29970162'); await load('js/solves-numbers.js?v=29970162'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { await load('js/solve-stats.js?v=29970276'); await load('js/solves-numbers.js?v=29970276'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 
@@ -101,6 +122,8 @@
     $('open-facts').textContent = [day(x.t, true), x.result ? `${x.result.toFixed(2)} s` : '', x.text ? `${moves} ${metric().toUpperCase()}` : '', x.text && x.result ? caption('solve.tps', { tps: (moves / x.result).toFixed(2) }) : '', x.hand === 'oh' ? 'OH' : ''].filter(Boolean).join(' · ');
     $('open-scramble').textContent = x.scramble;
     $('open-text').replaceChildren(...x.text.split('\n').flatMap((l, k) => { const c = l.indexOf('//'); return [...(k ? ['\n'] : []), c < 0 ? l : l.slice(0, c), ...(c < 0 ? [] : [el('span', 'tok-comment', l.slice(c))])]; }));
+    // (a second way below the first)
+    if (x.other) $('open-text').append(el('b', 'way-word', `\n\n${caption('ways.other')}\n`), x.other);
     $('open-go').href = address(x);
     if (focus) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'nearest' }); }
   }
@@ -153,6 +176,7 @@
     $('solves-file').addEventListener('change', (e) => { addFile(e.target.files[0]); e.target.value = ''; });
     document.addEventListener('dragover', (e) => { if (!shared && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
     document.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && !shared) { e.preventDefault(); addFile(f); } });
+    $('solves-best').hidden = shared; $('solves-best').addEventListener('click', best); $('batch-stop').addEventListener('click', () => { $('batch-stop').disabled = true; SolveBatch.stop(); });
     $('solves-numbers').addEventListener('click', () => showNumbers(!numbers));
     $('solves-share').addEventListener('click', () => share($('solves-share'), list.filter(x => !picked.size || picked.has(x.scramble))));
     $('solves-delete').addEventListener('click', () => remove(list.filter(x => picked.has(x.scramble))));

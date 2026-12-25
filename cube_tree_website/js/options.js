@@ -37,7 +37,7 @@ const SiteOptions = (() => {
   // what the pages are told about
   const PREFS = ['theme', 'look', 'stickers', 'plastic', 'animSpeed', 'pace', 'metric', 'stepNames', 'ghost', 'arrow', 'familiar', 'movePad', 'never', 'avoidM', 'measured'];
   const ANSWERS = ['speed', 'speedOh', 'hands', 'method', 'leftHanded', 'ohHand'];
-  const VIEW = ['multislot', 'freePseudo', 'planning', 'llSets', 'lsSets'];
+  const VIEW = ['multislot', 'freePseudo', 'llSets', 'lsSets'];
 
   const profile = () => (typeof cubeProfiles !== 'undefined' && cubeProfiles ? cubeProfiles.active() : null);
   const answers = () => (profile() || {}).answers || {};
@@ -53,12 +53,11 @@ const SiteOptions = (() => {
   function view() {
     let saved = null;
     try { saved = JSON.parse(siteStore().getItem(scopedKey(VIEW_PREFS_KEY)) || 'null'); } catch (e) { saved = null; }
-    const v = { multislot: false, freePseudo: false, planning: true, llSets: null, lsSets: null, ...(saved ? {} : asked().view), ...((savedCriteria() || {}).legacyView || {}), ...(saved || {}) };
+    const v = { multislot: false, freePseudo: false, llSets: null, lsSets: null, ...(saved ? {} : asked().view), ...((savedCriteria() || {}).legacyView || {}), ...(saved || {}) };
     // keys saved by older versions
     for (const k of ['lookaheadDepth', 'lookaheadBreadth', 'noR2L2', 'pageSize', 'wideMoves', 'hideUnorthodox', 'hideAwkwardAlgs']) delete v[k];
     v.freePseudo = !!v.freePseudo;
     v.multislot = !!v.multislot;
-    v.planning = v.planning !== false;
     // (saved before the sets could be combined: one method)
     v.llSets = LAST_LAYER.filter(k => (Array.isArray(v.llSets) ? v.llSets.includes(k) : v.llMethod === k));
     // the last-slot sets: saved, else the setup answer, else WV and SV (plus ZBLS with ZBLL)

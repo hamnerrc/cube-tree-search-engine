@@ -137,10 +137,8 @@ def generate_pair_transitions(current_state, rot, rotations_to_check, pair_sizes
                     # are not a pure repair of that mismatch exist only for
                     # full pseudo. script.js's pruneGraph drops them when the
                     # "simplified pseudo" checkbox is on (README "Pseudo pairs").
-                    # Judged in the source node's own (unrotated) labels, which
-                    # is how solver-bridge.js reads an edge; the two only differ
-                    # on y/y' edges that drop a committed label, and the bridge
-                    # discards those anyway (PROJECT_STATUS.md §4.12).
+                    # Judged in the source node's own (unrotated) labels; only y/y'
+                    # edges that drop a committed label would differ.
                     full_pseudo_only = has_mismatch and not is_pure_mismatch_repair(
                         current_state, next_state
                     )

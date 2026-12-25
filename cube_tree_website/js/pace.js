@@ -46,6 +46,13 @@ const Pace = (() => {
     if (can) { b.type = 'button'; b.className = 'link-btn whose'; b.title = caption('pace.title'); b.addEventListener('click', () => OptionsDrawer.open('pace', b)); }
     return [before, b, after];
   }
-  return { among, factor, factorOf, FASTEST, CHOICES, chosen, who, words, refresh: () => listeners.forEach(f => f()), onChange: f => listeners.push(f), text: (s, hand, of) => `${(s * factor(hand, of)).toFixed(2)} s` };
+  // what a skill takes off a solve, for this hand and method: { xcross, two, six } (cross colors) in seconds of the fastest solver, at most; {}: not known
+  let saved = null;
+  async function skills(hand, method) {
+    saved = saved || fetch('data/train/next.json?v=29970276').then(r => (r.ok ? r.json() : {})).catch(() => { saved = null; return {}; });
+    const m = methodById(method), of = (await saved)[hand] || {};
+    return (m && of[m.name === 'ZZ' ? 'ZZ-OCLL' : m.name]) || {};
+  }
+  return { skills, among, factor, factorOf, FASTEST, CHOICES, chosen, who, words, refresh: () => listeners.forEach(f => f()), onChange: f => listeners.push(f), text: (s, hand, of) => `${(s * factor(hand, of)).toFixed(2)} s` };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Pace };

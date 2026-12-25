@@ -56,11 +56,11 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await click('[data-tab=steps]');
   for (const c of ['yellow', 'green', 'blue', 'red', 'orange']) await click(`#colors-group [value=${c}]`);
   for (const c of ['xcross', 'xxcross', 'xxxcross']) await click(`[data-group=advanced] [value=${c}]`);
-  assert.ok(!await seen('#simple-pseudo') && !await seen('#pair-planning')); await click('[value=full_pseudo]'); assert.ok(await seen('#simple-pseudo') && await seen('#pair-planning')); assert.ok(await ev("document.getElementById('simple-pseudo').checked"), 'on by itself');
+  assert.ok(!await seen('#simple-pseudo')); await click('[value=full_pseudo]'); assert.ok(await seen('#simple-pseudo')); assert.ok(await ev("document.getElementById('simple-pseudo').checked"), 'on by itself');
   assert.deepStrictEqual(await kept('criteria'), { colors: ['white', 'yellow', 'green', 'blue', 'red', 'orange'], advanced: ['xcross', 'xxcross', 'xxxcross', 'full_pseudo', 'cross_opt', 'pro_moves'], scrambles: [SCR], version: 4 });
-  await click('#simple-pseudo'); await click('#multislot'); const plan = await ev("document.getElementById('pair-planning').checked"); await click('#pair-planning'); await click('#ls-ols'); await click('#ls-wv');
+  await click('#simple-pseudo'); await click('#multislot'); await click('#ls-ols'); await click('#ls-wv');
   await click('[data-tab=ll]'); await click('#ll-zbll'); await click('#ll-coll'); await click('#ll-1lll');
-  { const v = await kept('view'); assert.deepStrictEqual({ ...v }, { multislot: true, freePseudo: true, planning: !plan, llSets: ['coll', 'zbll', '1lll'], lsSets: { zbls: false, wv: false, sv: true, vls: false, hls: false, ols: true } }); }
+  { const v = await kept('view'); assert.deepStrictEqual({ ...v }, { multislot: true, freePseudo: true, llSets: ['coll', 'zbll', '1lll'], lsSets: { zbls: false, wv: false, sv: true, vls: false, hls: false, ols: true } }); }
   await click('[data-tab=hands]'); await click('#left-handed'); await pick('#oh-hand', 'right'); assert.strictEqual((await person()).answers.leftHanded, true); assert.strictEqual((await person()).answers.ohHand, 'right');
   for (const m of ['M', 'S', 'E', 'B', 'D', 'fb', 'ud']) await click(`#never-moves [value=${m}]`);
   assert.deepStrictEqual((await person()).prefs.never, ['M', 'S', 'E', 'B', 'D', 'fb', 'ud']); assert.ok(await ev("document.getElementById('avoid-m').disabled")); await shot('options-set');

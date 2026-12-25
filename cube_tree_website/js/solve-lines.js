@@ -14,6 +14,11 @@ const SolveLines = (() => {
     const home = x => [0, 1, 2, 3, 4, 5].every(k => x[9 * k + 4] === SOLVED_FACELETS[9 * k + 4]), back = ROTATIONS.find(r => home(applyAlgorithm(f, r)));
     return { scramble: await to(applyAlgorithm(f, back)), hold: AlgTools.inverse(back.split(' ').filter(Boolean)).join(' ') };
   }
+  /** a step as a question (ask.js): { scramble, hold, hand, method, label, moves }; the first step has the turns of the cube before it in its moves */
+  async function question(scramble, moves, { from, to, label }, { hand, method }, lead_ = null) {
+    const x = lead_ || await lead(scramble, moves, from), whole = x.scramble === scramble;
+    return { ...x, ...(whole ? { hold: '' } : {}), hand, method, label, moves: moves.slice(whole ? 0 : from, to).join(' ') };
+  }
   // an alg as it is written, without the turns of the top around it and which side it is held from
   const body = (toks) => { let a = 0, b = toks.length; while (a < b - 1 && /^[Uy]/.test(toks[a])) a++; while (b > a + 1 && /^[Uy]/.test(toks[b - 1])) b--; return toks.slice(a, b).join(' '); };
   /** the case a line's name stands for, and which of its algs the line has: { set, id, name, c, at (-1: none of them) }, or null */
@@ -35,7 +40,7 @@ const SolveLines = (() => {
   let host = null, tools = null, pop = null, card = null, shownFor = '', html = '', spots = [], timer = 0, asked = 0;
   const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  /** page: { box (the editor), input, solve(): { scramble, moves }, hand(), factor(), full(): the page shows all it has, copy(button, its word, text) } */
+  /** page: { box (the editor), input, solve(): { scramble, moves }, hand(), factor(), full(): the page shows all it has, copy(button, its word, text), alone(): there is no second way yet, another(line): begins one there, practice(question): it comes in the Trainer } */
   function bind(page) {
     host = page;
     tools = host.box.appendChild(el('div', 'line-tools'));
@@ -92,16 +97,27 @@ const SolveLines = (() => {
     const copy = el('button', 'btn', 'Copy');
     copy.type = 'button';
     copy.addEventListener('click', () => host.copy(copy, 'Copy', to.scramble));
-    pop.append(copy);
+    const acts = pop.appendChild(el('div', 'line-acts'));
+    acts.append(copy);
     // (an alg is no question)
     if (!SolveTime.setOf(s.label.toLowerCase(), AlgData.sets()) && s.toks.length) {
       // (made before the press: some browsers copy only what is there at once; the first step with the turns of the cube before it)
-      const whole = to.scramble === scramble, link = `${location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '')}train.html${await Ask.pack({ ...to, ...(whole ? { hold: '' } : {}), hand: host.hand(), method: host.method(), label: s.label, moves: moves.slice(whole ? 0 : s.from, s.to).join(' ') })}`;
+      const x = await question(scramble, moves, s, { hand: host.hand(), method: host.method() }, to), link = `${location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '')}train.html${await Ask.pack(x)}`;
       if (pop !== mine) return;
       const ask = el('button', 'btn line-ask', caption('ask.copy'));
       ask.type = 'button'; ask.title = caption('ask.copy.title');
       ask.addEventListener('click', () => host.copy(ask, caption('ask.copy'), link));
-      pop.append(' ', ask);
+      acts.append(ask);
+      const again = el('button', 'btn line-practice', caption('own.practice'));
+      again.type = 'button'; again.title = caption('own.practice.title');
+      again.addEventListener('click', () => { host.practice(x); again.textContent = caption('own.practice.done'); again.disabled = true; });
+      acts.append(again);
+    }
+    if (host.alone()) {
+      const way = el('button', 'btn line-way', caption('ways.start'));
+      way.type = 'button'; way.title = caption('ways.start.title');
+      way.addEventListener('click', () => { close(); host.another(s.first); });
+      acts.append(way);
     }
     copy.focus({ preventScroll: true });
   }
@@ -113,7 +129,7 @@ const SolveLines = (() => {
   async function show(s) {
     const mine = ++asked, hand = host.hand();
     let x = null;
-    try { [x] = await Promise.all([caseOf(s.label, s.toks, hand), typeof CaseDiagram === 'undefined' ? script('js/case-diagram.js?v=29970162') : null]); } catch (e) { return; }
+    try { [x] = await Promise.all([caseOf(s.label, s.toks, hand), typeof CaseDiagram === 'undefined' ? script('js/case-diagram.js?v=29970276') : null]); } catch (e) { return; }
     if (mine !== asked || !x) return;
     hide();
     shownFor = key(s);
@@ -136,6 +152,6 @@ const SolveLines = (() => {
   }
   let loading = null;
   const script = src => loading || (loading = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { loading = null; no(new Error(src)); }; document.head.append(s); }));
-  return { lead, caseOf, bind, layout, close };
+  return { lead, question, caseOf, bind, layout, close };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolveLines };

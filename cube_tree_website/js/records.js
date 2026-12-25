@@ -211,14 +211,14 @@ const Records = (() => {
       return {
         list: () => (m.list = m.list || [...m.map.values()].filter(x => x.s).sort((a, b) => b.o - a.o).map(x => x.s)),
         gone: () => ({ ...m.gone }),
-        save(scramble, text, hand, t = now(), method = '', { title = '', result = 0 } = {}) {
-          const was = m.map.get(scramble), op = { p, k: 'solve', scramble, text: text.trim(), hand, t, method, title, result: result || 0, o: next() };
+        save(scramble, text, hand, t = now(), method = '', { title = '', result = 0, other } = {}) {
+          const was = m.map.get(scramble), op = { p, k: 'solve', scramble, text: text.trim(), hand, t, method, title, result: result || 0, ...(other === undefined ? {} : { other }), o: next() };
           if (!scramble || ((was || m.whole) && (B.edit((was && was.s) || null, op, scramble) === ((was && was.s) || null)))) return;
           write(op);
         },
         remove(scramble) { write({ p, k: 'gone', scramble, t: now() }); },
         // one that was deleted, at the place it had
-        restore(x) { const was = m.map.get(x.scramble); if (!was || !was.s) write({ p, k: 'solve', scramble: x.scramble, text: x.text, hand: x.hand, t: Math.max(now(), ((was || {}).t || 0) + 1), first: x.t, method: x.method || '', title: x.title || '', result: x.result || 0, ...(x.group ? { group: x.group } : {}), o: (was || {}).o || next() }); },
+        restore(x) { const was = m.map.get(x.scramble); if (!was || !was.s) write({ p, k: 'solve', scramble: x.scramble, text: x.text, hand: x.hand, t: Math.max(now(), ((was || {}).t || 0) + 1), first: x.t, method: x.method || '', title: x.title || '', result: x.result || 0, ...(x.group ? { group: x.group } : {}), ...(x.other ? { other: x.other } : {}), o: (was || {}).o || next() }); },
       };
     }
     /** many solves at once, out of a file; the ones there already stay as they are. How many are new, or null: no room for them */

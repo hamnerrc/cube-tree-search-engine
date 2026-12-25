@@ -1,11 +1,11 @@
 /**
- * Every solve written on the Solve page, newest first: { t, scramble, text, hand, method (if it was chosen for this solve), title, result (seconds), m: changed since }.
+ * Every solve written on the Solve page, newest first: { t, scramble, text, hand, method (if it was chosen for this solve), title, result (seconds), other: a second way, m: changed since }.
  * Kept per profile in this browser, by records.js where there is a larger store; else here, as one list.
  */
 'use strict';
 
 const SolveHistory = (() => {
-  const KEY = 'cubetree.history', MAX = 2000;
+  const KEY = 'cubetree.history', MAX = 2000, BEST = 'Best';
   const B = typeof BigStore !== 'undefined' ? BigStore : require('./big-store.js').BigStore, here = () => (typeof Records !== 'undefined' ? Records.here : null);
   function open(storage, key = KEY) {
     const large = here() && here().solves(storage, key);
@@ -20,8 +20,8 @@ const SolveHistory = (() => {
       list: read,
       gone,
       // one entry per scramble: writing on changes it, without moving it
-      save(scramble, text, hand, t = Date.now(), method = '', { title = '', result = 0 } = {}) {
-        const l = read(), at = l.findIndex(x => x.scramble === scramble), was = l[at] || null, now = B.edit(was, { text, hand, t, method, title, result }, scramble);
+      save(scramble, text, hand, t = Date.now(), method = '', { title = '', result = 0, other } = {}) {
+        const l = read(), at = l.findIndex(x => x.scramble === scramble), was = l[at] || null, now = B.edit(was, { text, hand, t, method, title, result, other }, scramble);
         if (!scramble || now === was) return;
         if (!was) l.unshift(now); else if (now) l[at] = now; else { forget(scramble); l.splice(at, 1); }
         write(l);
@@ -35,6 +35,8 @@ const SolveHistory = (() => {
   }
   // the moves of a written solve, comments left out
   const moves = text => text.split('\n').map(l => l.replace(/\/\/.*$/, '').trim()).filter(Boolean).join(' ');
-  return { KEY, open, moves };
+  // solves the site worked out (solve-batch.js), not somebody's own
+  const computed = x => String(x.group || '').startsWith(`${BEST} `);
+  return { KEY, BEST, open, moves, computed };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolveHistory };

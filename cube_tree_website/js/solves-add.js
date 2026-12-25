@@ -6,7 +6,7 @@
 
 const SolvesAdd = (() => {
   const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-  const MINE = ['333', '333oh'], day = t => new Date(t).toLocaleDateString([], { dateStyle: 'medium' });
+  const MINE = ['333', '333oh'], day = t => new Date(t).toLocaleDateString(Lang.locale(), { dateStyle: 'medium' });
   // two equal quarter turns in a row are one half turn already; each rotation stands where it was made
   function written(x) { if (!x.moves) return ''; const t = CsTimerFile.turns(x); return t.ok ? [t.hold, ...t.turns.map(y => y.move)].filter(Boolean).join(' ') : ''; }
   // one solve as the history has it

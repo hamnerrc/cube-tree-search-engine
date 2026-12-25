@@ -139,61 +139,6 @@ const scrambleController = {
     }
 };
 
-function pruneGraph(tree, criteria) {
-    const { advanced } = criteria;
-    const isPseudoOn = advanced.includes("full_pseudo");
-    const isXcrossOn = advanced.includes("xcross");
-    const isXxcrossOn = advanced.includes("xxcross");
-    const isXxxcrossOn = advanced.includes("xxxcross");
-    const isMultislottingOn = advanced.includes("multislotting");
-    const isSimplifiedPseudoOn = advanced.includes("simplified_pseudo");
-
-    const isNonPseudo = ({ corners, edges }) => {
-        if (!corners.length && !edges.length) return true;
-        if (corners.length !== edges.length) return false;
-
-        const sortedCorners = [...corners].sort();
-        const sortedEdges = [...edges].sort();
-
-        return sortedCorners.every((corner, idx) => corner === sortedEdges[idx]);
-    };
-
-    const validNodes = tree.nodes.filter(node => isPseudoOn || isNonPseudo(node.state));
-    const validNodeIds = new Set(validNodes.map(node => node.id));
-    const nodeMap = new Map(validNodes.map(node => [node.id, node]));
-
-    const unsolvedNode = validNodes.find(n => n.state.cross_solved === false);
-    const unsolvedNodeId = unsolvedNode?.id ?? "N0";
-
-    const validEdges = tree.edges.filter(edge => {
-        if (!validNodeIds.has(edge.source) || !validNodeIds.has(edge.target)) return false;
-
-        // Simplified pseudo: out of a mismatched node, only the direct repair
-        // of that mismatch survives (tree_gen.py flags everything else).
-        if (isSimplifiedPseudoOn && edge.full_pseudo_only) return false;
-
-        const isFromRoot = edge.source === unsolvedNodeId;
-
-        if (isFromRoot) {
-            const pairsSolved = nodeMap.get(edge.target).state.corners.length;
-            if (!isXcrossOn && pairsSolved === 1) return false;
-            if (!isXxcrossOn && pairsSolved === 2) return false;
-            if (!isXxxcrossOn && pairsSolved === 3) return false;
-        }
-
-        if (!isMultislottingOn && !isFromRoot) {
-            const cornersSolved = edge.solved_step?.corners?.length ?? 0;
-            const edgesSolved = edge.solved_step?.edges?.length ?? 0;
-
-            if (cornersSolved > 1 || edgesSolved > 1) return false;
-        }
-
-        return true;
-    });
-
-    return { nodes: validNodes, edges: validEdges };
-}
-
 function altAlgs(algorithms) {
     const FACE_MAP = {
         R: 'F', L: 'B', U: 'U', D: 'D', F: 'L', B: 'R',
@@ -1396,27 +1341,6 @@ function cleanScramble(str) {
         .trim();
 }
 
-function isPseudoState(state) {
-    const corners = state.corners ?? [];
-    const edges = state.edges ?? [];
-    if (corners.length !== edges.length) return true;
-
-    const sortedCorners = [...corners].sort();
-    const sortedEdges = [...edges].sort();
-    return !sortedCorners.every((corner, idx) => corner === sortedEdges[idx]);
-}
-
-function calculateSolvedPieces(sourceNode, targetNode) {
-    const prevCorners = new Set(sourceNode.state.corners ?? []);
-    const prevEdges = new Set(sourceNode.state.edges ?? []);
-
-    const newCorners = (targetNode.state.corners ?? []).filter(corner => !prevCorners.has(corner)).length;
-    const newEdges = (targetNode.state.edges ?? []).filter(edge => !prevEdges.has(edge)).length;
-    const crossAdded = sourceNode.state.cross_solved ? 0 : 4;
-
-    return newCorners + newEdges + crossAdded;
-}
-
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         algSpeed,
@@ -1440,9 +1364,6 @@ if (typeof module !== 'undefined' && module.exports) {
         NATURALNESS,
         altAlgs,
         cleanScramble,
-        isPseudoState,
-        calculateSolvedPieces,
-        pruneGraph,
         normalizeCriteria,
         CRITERIA_VERSION,
         RETIRED_OPTIONS,
@@ -1463,8 +1384,7 @@ if (typeof document !== 'undefined') {
 
         if (!window.location.pathname.endsWith('solver.html')) return;
 
-        // The solver page cannot search without a saved search (opened
-        // directly) or without the DAG; say so instead of sitting idle.
+        // opened directly, without anything saved: say so instead of sitting idle
         const showSetupError = (msg) => {
             const status = document.getElementById('search-status');
             if (status) status.textContent = msg;
@@ -1496,20 +1416,6 @@ if (typeof document !== 'undefined') {
 
         scrambleController.init(criteria.scrambles);
 
-        let rawTree;
-        try {
-            const response = await fetch('data/f2l_nodes_and_edges.json?v=29970162');
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            rawTree = await response.json();
-        } catch (err) {
-            showSetupError(`failed to load the search graph (${err.message}). reload to try again.`);
-            return;
-        }
-        window.treeFor = c => pruneGraph(rawTree, { ...c, advanced: [...c.advanced, 'multislotting'] });
-        const prunedTree = window.treeFor(criteria);
-
-        if (typeof window.onPrunedTreeReady === 'function') {
-            window.onPrunedTreeReady(prunedTree, criteria);
-        }
+        if (typeof window.onSolveReady === 'function') window.onSolveReady(criteria);
     });
 }

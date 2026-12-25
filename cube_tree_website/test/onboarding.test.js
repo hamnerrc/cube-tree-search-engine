@@ -55,14 +55,14 @@ test('goalAllowed: above the level only when the solver chose it', () => {
 });
 
 test('averageDefaults: the average switches steps on', () => {
-  const on = t => { const d = averageDefaults(t); return [...d.advanced, d.view.multislot && 'multislot', d.view.planning && 'planning'].filter(Boolean); };
+  const on = t => { const d = averageDefaults(t); return [...d.advanced, d.view.multislot && 'multislot'].filter(Boolean); };
   assert.deepStrictEqual(on(14), ['xcross']);
-  assert.deepStrictEqual(on(9), ['xcross', 'planning']);
-  assert.deepStrictEqual(on(7), ['xcross', 'multislot', 'planning']);
-  assert.deepStrictEqual(on(5.5), ['xcross', 'xxcross', 'full_pseudo', 'multislot', 'planning']);
-  assert.deepStrictEqual(on(4.8), ['xcross', 'xxcross', 'xxxcross', 'full_pseudo', 'multislot', 'planning']);
+  assert.deepStrictEqual(on(9), ['xcross']);
+  assert.deepStrictEqual(on(7), ['xcross', 'multislot']);
+  assert.deepStrictEqual(on(5.5), ['xcross', 'xxcross', 'full_pseudo', 'multislot']);
+  assert.deepStrictEqual(on(4.8), ['xcross', 'xxcross', 'xxxcross', 'full_pseudo', 'multislot']);
   assert.deepStrictEqual(averageDefaults(null), { advanced: [], view: {} });
-  assert.ok(sameDefaults(12, 15) && !sameDefaults(12, 9) && !sameDefaults(5.5, 4.8));
+  assert.ok(sameDefaults(12, 15) && sameDefaults(12, 9) && !sameDefaults(12, 7) && !sameDefaults(5.5, 4.8));
 });
 
 test('settingsFromAnswers: the average, then inspection and goals on top; without the average only those', () => {
@@ -71,10 +71,10 @@ test('settingsFromAnswers: the average, then inspection and goals on top; withou
   assert.deepStrictEqual(settingsFromAnswers({ inspection: 'multi_pairs', speed: 7, goals: ['xxcross'] }).advanced, ['xcross', 'xxcross']);
   assert.deepStrictEqual(settingsFromAnswers({ inspection: 'xxcross', speed: 5 }, false).advanced, ['xcross', 'xxcross'], 'old saved id');
   assert.deepStrictEqual(settingsFromAnswers({ goals: ['pseudo_f2l'], speed: 9 }, false).advanced, ['full_pseudo']);
-  assert.deepStrictEqual(settingsFromAnswers({ goals: ['multislot'], speed: 14 }).view, { multislot: true, planning: false }, 'a goal beats the average');
+  assert.deepStrictEqual(settingsFromAnswers({ goals: ['multislot'], speed: 14 }).view, { multislot: true }, 'a goal beats the average');
   const s = settingsFromAnswers({ inspection: 'cross', goals: ['xcross', 'multislot', 'pair_influencing', 'wide_cross'], colours: ['yellow', 'white', 'pink'] });
   assert.deepStrictEqual(s.advanced, ['xcross']);
-  assert.deepStrictEqual(s.view, { multislot: true, planning: true });
+  assert.deepStrictEqual(s.view, { multislot: true });
   assert.deepStrictEqual(s.colors, ['yellow', 'white']);
 });
 

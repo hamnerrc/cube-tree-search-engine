@@ -2,7 +2,7 @@
  * Service worker: a page that was opened before opens from the device at once, whole and of one version, also without a connection.
  *   A release is what release.json lists (tools/release.js): the pages and, by address and hash, everything they load. It has a cache of its own,
  *   'cubetree-r<version>'. A page is put there last, once every file it needs is there and is the right one: a release that arrives half is never seen.
- *   What only some use (the older search: `late`) is loaded when it is asked for, and from then on belongs to it as well.
+ *   What only some use (`late`) is loaded when it is asked for, and from then on belongs to it as well.
  *   What is new is asked for on every page, behind the scenes; when nothing was heard for a minute the page waits for it:
  *   up to ANSWER for what is live, up to WAIT for a new version.
  *   One that a tab still uses stays, the one before the newest at least for a day.

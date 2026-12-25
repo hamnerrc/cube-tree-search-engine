@@ -19,7 +19,7 @@ test('nothing kept yet: what the answers of the setup switch on, and nothing is 
   assert.deepStrictEqual(SiteOptions.criteria().colors, ['white', 'yellow']);
   assert.ok(SiteOptions.criteria().advanced.includes('xcross'));
   const v = SiteOptions.view();
-  assert.strictEqual(v.planning, true); assert.strictEqual(v.freePseudo, false); assert.deepStrictEqual(v.llSets, []);
+  assert.strictEqual(v.freePseudo, false); assert.deepStrictEqual(v.llSets, []);
   assert.deepStrictEqual(Object.keys(v.lsSets).filter(k => v.lsSets[k]), ['wv', 'sv']);
   assert.strictEqual(kept.size, 0);
 });

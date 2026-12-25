@@ -141,7 +141,7 @@
   // a profile that has come in: what is in it, and what to do with the one that is here
   async function renderArrival(bundle) {
     const list = cubeProfiles.list(), here = list.find(p => (p.uid || p.id) === bundle.profile.uid) || cubeProfiles.active() || list[0], own = !!here && (here.uid || here.id) === bundle.profile.uid, name = String(bundle.profile.name || 'cuber');
-    const from = el('p', { class: 'sub', text: caption(bundle.saved ? 'copy.in' : 'copy.in.old', { name, what: contents(bundle), when: new Date(bundle.saved || 0).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }) });
+    const from = el('p', { class: 'sub', text: caption(bundle.saved ? 'copy.in' : 'copy.in.old', { name, what: contents(bundle), when: new Date(bundle.saved || 0).toLocaleString(Lang.locale(), { dateStyle: 'medium', timeStyle: 'short' }) }) });
     const open = () => { applyProfileLook(cubeProfiles.active()); if (cubeProfiles.active().onboarded) location.href = 'solver.html'; else startDraft(cubeProfiles.active()); };
     if (!here) { screen(caption('copy.title'), from, el('div', { class: 'speed-row' }, button(caption('copy.use'), async () => { if (await Records.here.restore(bundle)) open(); else from.textContent = caption('copy.full'); }, 'btn primary'))); return; }
     const before = await Records.here.bundle(here.id);
@@ -298,6 +298,7 @@
       el('ul', { class: 'welcome-list' }, row('index.html?start', 'Reconstruct', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Trainer', 'train')),
       el('p', { class: 'sub', text: caption('welcome.times') }),
       el('div', { class: 'speed-row welcome-go' }, el('button', { type: 'button', class: 'btn primary', id: 'welcome-start', onclick: () => startDraft(null) }, caption('welcome.start')), el('a', { class: 'btn', href: 'algs.html', text: caption('welcome.look') })),
+      el('p', { class: 'sub languages' }, ...Lang.CHOICES.filter(c => c[0] !== Lang.now()).map(([id, name]) => el('button', { type: 'button', class: 'btn quiet', lang: id, onclick: () => Lang.choose(id) }, name))),
     );
     $('#onboard-nav').hidden = true;
   }

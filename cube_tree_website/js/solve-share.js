@@ -1,6 +1,6 @@
 /**
  * Solves in a link. They are packed into the part of the address after the #, which a browser never sends to a server; who opens the link
- * reads them from there. A shared solve holds what the history holds: scramble, solution, hand, method, date, title, result.
+ * reads them from there. A shared solve holds what the history holds: scramble, solution, hand, method, date, title, result, a second way.
  */
 'use strict';
 
@@ -21,9 +21,9 @@ const SolveShare = (() => {
   }
   const text = (x, most) => String(x === undefined || x === null ? '' : x).slice(0, most);
   // what may come out of a link is only this, whatever is in it
-  function solve([scramble, solution, hand, method, t, title, result]) {
+  function solve([scramble, solution, hand, method, t, title, result, other]) {
     const x = { t: Number.isFinite(t) && t > 0 && t < 1e14 ? t : 0, scramble: text(scramble, 1000), text: text(solution, 20000), hand: hand === 'oh' ? 'oh' : '2h' };
-    if (method) x.method = text(method, 40); if (title) x.title = text(title, 100); if (Number(result) > 0 && Number(result) < 36000) x.result = Number(result);
+    if (method) x.method = text(method, 40); if (title) x.title = text(title, 100); if (Number(result) > 0 && Number(result) < 36000) x.result = Number(result); if (other) x.other = text(other, 20000);
     return x;
   }
   const COLOURS = ['white', 'yellow', 'green', 'blue', 'red', 'orange'];
@@ -38,7 +38,7 @@ const SolveShare = (() => {
   }
   /** the part after the #, for solves as the history has them; colours: the cross colours the solver uses */
   async function pack(solves, colours = []) {
-    const rows = solves.slice(0, MOST).map((x) => { const r = [x.scramble, x.text, x.hand === 'oh' ? 'oh' : 0, x.method || 0, x.t || 0, x.title || 0, x.result || 0]; while (r.length > 2 && !r[r.length - 1]) r.pop(); return r; });
+    const rows = solves.slice(0, MOST).map((x) => { const r = [x.scramble, x.text, x.hand === 'oh' ? 'oh' : 0, x.method || 0, x.t || 0, x.title || 0, x.result || 0, x.other || 0]; while (r.length > 2 && !r[r.length - 1]) r.pop(); return r; });
     return MARK + await squeeze([COLOURS.map((c, i) => (colours.includes(c) ? i : '')).join(''), rows]);
   }
   /** { solves, colours } of an address' #, or null when there are none to read */

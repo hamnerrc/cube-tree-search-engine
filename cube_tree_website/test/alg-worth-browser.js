@@ -2,7 +2,7 @@
 //   node test/alg-worth-browser.js [screenshot dir]
 const assert = require('assert');
 require('./browser-page')(async ({ ev, until, shot, go, sleep, send, setProfile }) => {
-  const sign = (method, sets, look = 'full') => ev(`(()=>{localStorage.clear();const p=cubeProfiles.create({name:'test',onboarded:true,prefs:{look:'${look}'},answers:{speed:12,hands:'both',colours:['white'],method:{'2h':'${method}',oh:'${method}'},knownSets:${JSON.stringify(sets)}}});cubeProfiles.signIn(p.id);return 1})()`);
+  const sign = (method, sets, look = 'full', speed = 5) => ev(`(()=>{localStorage.clear();const p=cubeProfiles.create({name:'test',onboarded:true,prefs:{look:'${look}'},answers:{speed:${speed},hands:'both',colours:['white'],method:{'2h':'${method}',oh:'${method}'},knownSets:${JSON.stringify(sets)}}});cubeProfiles.signIn(p.id);return 1})()`);
   const names = () => ev("[...document.querySelectorAll('.worth-name')].map(e=>e.firstChild.textContent)"), click = s => ev(`(document.querySelector(${JSON.stringify(s)}).click(),1)`), note = () => ev("document.getElementById('subset-note').textContent"), ready = "document.querySelectorAll('.worth-row').length > 0";
   await go('algs.html'); await sign('CFOP', ['oll', 'pll']); await go('algs.html'); await until("document.querySelectorAll('.case-tile').length > 5");
   assert.strictEqual(await ev("document.querySelector('#set-tabs button').textContent"), 'Worth learning'); await click('.worth-item'); await until(ready); await until("location.hash === '#worth'", 3000);
@@ -21,8 +21,10 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send, setProfile 
   await ev("(()=>{const e=document.getElementById('alg-search');e.value='sune';e.dispatchEvent(new Event('input'));return 1})()"); await until("document.querySelectorAll('.case-tile').length > 0"); await ev("(()=>{const e=document.getElementById('alg-search');e.value='';e.dispatchEvent(new Event('input'));return 1})()"); await until(ready);
   // a set known by now is gone from the list; the other hand has its own order
   await click('.hand-switch [data-hand=oh]'); await until(`${ready} && document.querySelector('.worth-name').firstChild.textContent !== ${JSON.stringify(full[0])}`); console.log('OH:', (await names()).slice(0, 8).join(', '));
+  // a slower solver with all of OLL and PLL: nothing more pays off with two hands, and that is said
+  await click('.hand-switch [data-hand="2h"]'); await sign('CFOP', ['oll', 'pll'], 'full', 12); await go('algs.html?slow#worth'); await until("/^No more sets pay off at this speed/.test((document.querySelector('.grid-empty')||{}).textContent)"); await shot('worth-slow');
   // with two looks known the PLLs come first; Mehta has no order, and no entry
-  await click('.hand-switch [data-hand="2h"]'); await until(ready); await sign('CFOP-4LLL', []); await go('algs.html?two#worth'); await until(ready); const two = await names(); console.log('two looks:', two.slice(0, 8).join(', '), '|', await note()); assert.strictEqual(two[0], 'PLL J, T');
+  await sign('CFOP-4LLL', []); await go('algs.html?two#worth'); await until(ready); const two = await names(); console.log('two looks:', two.slice(0, 8).join(', '), '|', await note()); assert.strictEqual(two[0], 'PLL J, T');
   await sign('Roux', []); await go('algs.html?r#worth'); await until(ready); console.log('Roux:', (await names()).join(', '));
   await sign('Mehta-TDR', []); await go('algs.html?m#worth'); await until("document.querySelectorAll('.case-tile').length > 3"); assert.ok(!await ev("!!document.querySelector('.worth-item')"));
   // the simple page and a phone

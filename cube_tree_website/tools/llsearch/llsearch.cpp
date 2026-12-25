@@ -438,7 +438,7 @@ static void saveBytes(const string &f, const vector<uint8_t> &v) {
 
 static void computeFloors() {
   // least MCC increment of each token in any context: from the simulation's
-  // own constants (spelling-search.js mccMinimum, extended to slices); the
+  // own constants (the least of each move, slices too); the
   // fuzz test checks the search's floors against exact scores
   for (int t = 0; t < NTOK; t++) {
     const string &n = TOKNAME[t];

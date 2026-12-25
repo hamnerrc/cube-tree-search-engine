@@ -5,7 +5,7 @@
 'use strict';
 
 const ProfileCopy = (() => {
-  const T = typeof SolveShare !== 'undefined' ? { SolveShare, Records } : { ...require('./solve-share.js'), ...require('./records.js') };
+  const T = typeof SolveShare !== 'undefined' ? { SolveShare, Records, OwnSteps } : { ...require('./solve-share.js'), ...require('./records.js'), ...require('./own-steps.js') };
   const MARK = '#profile=', SIZE = 200e6;
   const read = (b, k, none) => { try { return JSON.parse((b.data || {})[k]) || none; } catch (e) { return none; } };
 
@@ -63,7 +63,7 @@ const ProfileCopy = (() => {
       const key = s => [s.t, s.step, s.hand].join('|'), had = new Map((tA.steps || []).map(s => [key(s), s])), both = new Map(had);
       for (const s of tB.steps || []) if (!both.has(key(s)) || newer) both.set(key(s), s);
       const steps = [...both.values()].sort((p, q) => (p.t || 0) - (q.t || 0)); changes.steps = steps.filter(s => !same(s, had.get(key(s)))).length;
-      data['cubetree.train'] = JSON.stringify({ ...tA, steps, prefs: { ...tB.prefs, ...tA.prefs } });
+      data['cubetree.train'] = JSON.stringify({ ...tA, steps, prefs: { ...tB.prefs, ...tA.prefs, ...([tA, tB].some(t => (t.prefs || {}).own) ? { own: T.OwnSteps.merge((tA.prefs || {}).own, (tB.prefs || {}).own) } : {}) } });
     }
     else if (tB) { data['cubetree.train'] = there.data['cubetree.train']; changes.steps = (tB.steps || []).length; }
     for (const [k, v] of Object.entries(there.data || {})) if (data[k] === undefined) data[k] = v;

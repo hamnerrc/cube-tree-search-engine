@@ -63,8 +63,10 @@ class StepSearch {
     } else this.send('HABIT off');
     this.habit = key;
   }
+  // (pair2-pseudo: the pseudo pairs of the same number, the rest as in the step itself)
   step(id) {
-    const s = this.data.steps.find(x => x.id === id) || (this.data.later || []).find(x => x.id === id);
+    const like = id.replace(/-pseudo$/, ''), s = this.data.steps.find(x => x.id === like) || (this.data.later || []).find(x => x.id === like);
+    if (s && like !== id) return { ...s, id, goals: this.data.pseudo[StepSearch.pairs(like)] };
     if (!s) throw new Error(`no step ${id}`);
     return s;
   }
@@ -91,6 +93,32 @@ class StepSearch {
     const back = inverseTurns(turn);
     return `#${this.send(`CANONAT ${`${scramble} ${hold} ${turn}`.trim()} | `)[0].split(' ')[3]} ${back}`.trim();
   }
+  // Pairs that are done and stay so: of the ways to look at the cube, those in which the goal has `keep` of the pairs in it: corner and edge of the same slots if that many slots
+  // are full, else any so many corners and edges (a pseudo pair). typed: so many moves at the end of the scramble came after them.
+  // within: how many slots a pseudo goal's pieces may belong to
+  kept({ spec }, starts, scramble, { keep = 0, typed = 0, within = 4 } = {}) {
+    if (!keep && within > 3) return starts;
+    const solve = spec.match(/solve=(\S*)/)[1].split(','), n = StepSearch.count, C = StepSearch.SLOTS.map(s => solve.includes(`D${s}`)), E = StepSearch.SLOTS.map(s => solve.includes(s));
+    if (within < 4 && n(C.map((c, i) => c || E[i])) > within) return [];
+    return starts.filter(([, turn]) => {
+      const { corners, edges } = this.home(scramble, turn, typed), full = corners.map((c, i) => c && edges[i]);
+      return n(full) >= keep ? n(full.map((x, i) => x && C[i] && E[i])) >= keep : n(corners.map((x, i) => x && C[i])) >= keep && n(edges.map((x, i) => x && E[i])) >= keep;
+    });
+  }
+  // which slots have their corner and which their edge, as seen after a turn of the cube
+  home(scramble, turn, typed = 0) {
+    const line = this.start(scramble, '', turn);
+    let s = line.slice(1, 41);
+    if (typed) {
+      // (the pieces keep their names while the typed moves are taken back)
+      const back = inverseTurns(scramble.trim().split(/\s+/).slice(-typed).join(' ')), held = this.rotation(`${inverseTurns(turn)} ${back}`.trim());
+      s = this.send(`CANONAT ${line} ${back} | ${inverseTurns(held)}`)[0].split(' ')[2];
+    }
+    return { corners: [4, 5, 6, 7].map(i => +s[i] === i && s[8 + i] === '0'), edges: [8, 9, 10, 11].map(i => parseInt(s[16 + i], 16) === i && s[28 + i] === '0') };
+  }
+  static count(l) { return l.filter(Boolean).length; }
+  // how many pairs a step has at its end, by its id
+  static pairs(id) { const m = id.match(/^(x+)cross$|^pair(\d)$/); return !m ? 0 : m[2] ? +m[2] : m[1].length; }
   // which of the 24 ways to hold the cube some turns lead to
   frame(turns) { return this.send(`CANONAT  | ${turns}`)[0].split(' ')[1]; }
   rotation(turns) {
@@ -101,6 +129,11 @@ class StepSearch {
   // (free: the centres may end up anywhere, so the cube may be held in any way too: the hold only says which colours the pieces have)
   startsOf(turns, holds, views, free = false) { return views ? this.viewsOf(views.map(v => v[0]), turns).map(t => ['', t]) : free ? this.anyHold(holds, turns) : holds.flatMap(h => turns.map(t => [h, t])); }
   anyHold(colours, turns) { this.rotation(''); return [...this.names.values()].flatMap(h => colours.flatMap(c => turns.map(t => [h, this.rotation(`${inverseTurns(h)} ${c} ${t}`.trim())]))); }
+  // a first step from every other way to pick up the cube, with the same colors at the bottom of its goal: wide moves turn the cross down
+  sidesOf(holds, turns) {
+    const had = new Set(), one = holds.filter((h) => { const is = had.has(this.rotation(h)); for (const y of ['', 'y', 'y2', "y'"]) had.add(this.rotation(`${h} ${y}`.trim())); return !is; });
+    return this.anyHold(one, turns).filter(([h]) => !holds.includes(h));
+  }
   // the ways to hold the cube with the solved blocks at the bottom, wherever the middle slice has the centres: the view, then the slice's turn back
   heldOf(views) { return [...new Set(views.map(([v, slice]) => this.rotation(`${v} ${slice || ''}`.trim())))]; }
   viewsOf(views, turns) { return [...new Set(views.flatMap(v => turns.map(t => this.rotation(`${v} ${t}`.trim()))))]; }
@@ -114,14 +147,15 @@ class StepSearch {
    * views: a later step: the ways to look at the cube in which the step before is where the goal has it: [turns, slice], slice:
    * what the blocks are turned by against the centres ('' or an x).
    * never: letters of the moves to leave out ('M', 'fb'). extra: only if it comes easily (no longer look when the first finds nothing).
+   * keep, typed, within: see kept(). sides: a first step, begun in the other holds instead (sidesOf).
    * onUpdate(list) after each part that improves it; isCancelled() is asked between the parts.
    */
-  async solve({ step: stepId, hand = '2h', scramble, holds, views, topN = 10, margin = null, nodeCap = 3e7, never = '', extra = false, begun = false }, { onUpdate, isCancelled, pause } = {}) {
+  async solve({ step: stepId, hand = '2h', scramble, holds, views, topN = 10, margin = null, nodeCap = 3e7, never = '', extra = false, begun = false, keep, typed, within, sides = false }, { onUpdate, isCancelled, pause } = {}) {
     const step = this.step(stepId), use = holds || step.holds, H = this.data.hands[hand], above = margin === null ? H.margin : margin, seen = new Set();
     let list = [], least = Infinity, nodes = 0, best = Infinity, sure = null;
     const exact = !!H.exact, unit = H.unit, habit = StepSearch.habitOf(step.habit, H, begun);
     const parts = [], stages = exact ? [0, 1, 2, 3].filter(x => x <= above) : above > 0 ? [0, above / 2, above] : [0], short = new Set();
-    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? this.heldOf(views).flatMap(h => turns.map(t => [h, t])) : this.startsOf(turns, use, views, step.free), n = step.free && !views ? 48 : 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
+    const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? this.heldOf(views).flatMap(h => turns.map(t => [h, t])) : this.kept(step.goals[g], sides ? this.sidesOf(use, turns) : this.startsOf(turns, use, views, step.free), scramble, { keep, typed, within }), n = step.free && !views ? 48 : 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
     // a first look that counts on more than the tables prove: good solutions of a long step within half a second. For a later step it did not get
     // through: only the few moves its method does it with, the cube turned to where the solved blocks belong; else, or if that finds little, three
     // neighbouring faces, the way last pairs are done. Few moves to try, so far deeper
@@ -229,7 +263,7 @@ class StepSearch {
    * a look at what is likely to get there in time: a tenth of the work, and it hardly ever misses the best. wide: with quick, also a faster look at what scores
    * up to this: worse than the best by itself, but perhaps with a better ending. onUpdate([solution]) for each better one. The rest as in solve().
    */
-  async prove({ step: stepId, hand = '2h', scramble, holds, views, never = '', best, wide = 0, quick = false, limit = quick ? 5000 : PROOF, begun = false }, { onUpdate, isCancelled, pause } = {}) {
+  async prove({ step: stepId, hand = '2h', scramble, holds, views, never = '', best, wide = 0, quick = false, limit = quick ? 5000 : PROOF, begun = false, keep, typed, within, sides = false }, { onUpdate, isCancelled, pause } = {}) {
     const step = this.step(stepId), H = this.data.hands[hand], unit = H.unit, habit = StepSearch.habitOf(step.habit, H, begun), list = [], seen = new Set(), t0 = Date.now();
     this.setHand(hand); this.setHabit(habit);
     if (!await this.exact(hand)) return { list, sure: null, nodes: 0 };
@@ -237,9 +271,11 @@ class StepSearch {
     const looks = quick ? [...(wide > best ? [[LIKELIER, wide, WIDER]] : []), [LIKELY, 0, limit]] : [['GUIDE 0 0', 0, limit]];
     for (const [guide, upTo, most] of looks) look: for (let g = 0; g < step.goals.length; g++) {
       if (!g) this.send(guide);
+      const starts = this.kept(step.goals[g], sides ? this.sidesOf(holds || step.holds, step.goals[g].turns) : this.startsOf(step.goals[g].turns, holds || step.holds, views, step.free), scramble, { keep, typed, within });
+      if (!starts.length) continue;
       const id = this.ready(step, g);
       this.goal(step, g, never);
-      const starts = this.startsOf(step.goals[g].turns, holds || step.holds, views, step.free), from = starts.map(([h, t]) => this.start(scramble, h, t)).join(' | ');
+      const from = starts.map(([h, t]) => this.start(scramble, h, t)).join(' | ');
       for (let part = 0, parts = 1; part < parts;) {
         if (pause) await pause();
         if (isCancelled && isCancelled()) return null;
@@ -290,6 +326,7 @@ class StepSearch {
   }
 }
 
+StepSearch.SLOTS = ['FR', 'FL', 'BL', 'BR'];
 // fewer solutions than this: a longer look. SOON: positions of the first looks, a part; TRUST: how many times they count the tables' bound
 // ENOUGH: so many known to be the best: no wider look. WIDE: positions of all the looks beyond the best score together
 const FEW = 3, ENOUGH = 40, WIDE = 2e7, SOON = { up: 1e6, soon: 3e6, own: 2e6, far: 5e6, farther: 5e6, three: 1e6, longer: 2e7 }, TRUST = { soon: 1.5, own: 2, far: 4, farther: 6, three: 2, longer: 2 };
@@ -309,7 +346,7 @@ StepSearch.own = (list) => {
 StepSearch.join = (list, more) => { const has = new Set(list.map(x => `${x.hold}|${x.moves}`)); return [...list, ...more.filter(x => !has.has(`${x.hold}|${x.moves}`))].sort((a, b) => a.score - b.score); };
 
 class StepClient {
-  constructor(url = 'js/step-worker.js?v=29970162') {
+  constructor(url = 'js/step-worker.js?v=29970276') {
     this.worker = new Worker(url);
     this.jobs = new Map();
     this.next = 1;
@@ -337,6 +374,6 @@ class StepClient {
   close() { this.worker.terminate(); this.jobs.clear(); }
 }
 // a worker that only proves: the searches do not wait for it
-StepClient.PROOFS = 'js/step-worker.js?v=29970162&proof';
+StepClient.PROOFS = 'js/step-worker.js?v=29970276&proof';
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StepSearch, StepClient };

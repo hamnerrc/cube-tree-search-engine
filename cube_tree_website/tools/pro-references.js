@@ -147,8 +147,7 @@ function segmentProSolve(solve) {
  * Moves of a segment (in its canonical face-turn form, i.e. what the engine
  * searches) that leave every goal piece -- cross edges plus the target
  * slots' corners/edges -- exactly where it was. The engine prunes any
- * solution containing such a move as redundant (crossSolver/solver.cpp's
- * "index unchanged" check), even though humans use them deliberately.
+ * solution containing such a move as redundant, even though humans use them deliberately.
  * Returns the indices (into the canonical move list) of those moves.
  */
 function goalNoopMoves(solve, segIndex) {

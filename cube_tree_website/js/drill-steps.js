@@ -86,9 +86,12 @@ const StepsDrill = (() => {
   function drop() { era++; chain = Promise.resolve(); ahead = null; }
   // XCross next to the cross: scrambles where it takes hardly more time, the closest ones first, further ones after every five that were found
   let near = null;
-  const nearOn = () => step === 'xcross' && log.pref('near') === true;
+  // steps out of one's own solves (own-steps.js), those that are due
+  let mineOn = false;
+  const nextOwn = () => OwnSteps.due(log, Hand.get())[0] || null;
+  const nearOn = () => !mineOn && step === 'xcross' && log.pref('near') === true;
   async function makeNear() {
-    if (!near) { const r = await fetch('data/train/near.json?v=29970162', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
+    if (!near) { const r = await fetch('data/train/near.json?v=29970276', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
     const found = log.data.steps.filter(r => r.near && r.own !== null).length, third = Math.ceil(near.length / 3), l = near.slice(Math.min(2, Math.floor(found / 5)) * third).slice(0, third), of = colors();
     const [scramble, more] = l[Math.floor(Math.random() * l.length)];
     return { scramble: M(Train.scrambleFor(scramble, of[Math.floor(Math.random() * of.length)] || 'white')), more };
@@ -120,6 +123,7 @@ const StepsDrill = (() => {
     keep(now);
     note = '';
     let p;
+    if (mineOn) { const x = nextOwn(); now = null; TrainFrame.time(); if (!x) { TrainFrame.stop(); return; } TrainFrame.paint(); await question(x); if (mine !== turn) return; if (!asked) { OwnSteps.answered(log, x, null); next(); return; } p = { scramble: x.scramble, hold: x.hold, asked: asked.own, mine: x }; asked = null; } else
     if (asked) { p = { scramble: asked.scramble, hold: asked.hold, asked: asked.own }; asked = null; }
     else if (on) p = first(id) ? { scramble: await Train.dailyLater(id, on), day: on } : { ...await position(id, Train.seeded(`cubetree ${id} ${on}`)), day: on };
     else {
@@ -133,7 +137,7 @@ const StepsDrill = (() => {
     }
     if (mine !== turn || !p) return;
     day = '';
-    now = { ...p, step: id, hand: Hand.get(), shown: false, list: null };
+    now = { ...p, step: mineOn ? step : id, hand: Hand.get(), shown: false, list: null };
     form = null; hints = 0;
     TrainFrame.paint();
     TrainFrame.show(faceOf(p), { back: true });
@@ -142,9 +146,9 @@ const StepsDrill = (() => {
     it.t0 = performance.now();
     TrainFrame.time(clockOn() ? () => { const left = Math.ceil(INSPECT - (performance.now() - it.t0) / 1000); return [left > 0 ? String(left) : caption('train.over'), left <= 3 ? 'late' : left <= 7 ? 'soon' : '']; } : null, 200);
     // the answer is searched while the solver plans, then the next problem is made
-    it.job = answer(id, p, { topN: 16 }, (l) => { it.list = l; if (it.shown) repaint(it); });
+    it.job = answer(it.step, p, { topN: 16 }, (l) => { it.list = l; if (it.shown) repaint(it); });
     it.job.then((l) => { it.list = l; it.done = true; repaint(it); listed(it); }, () => { it.failed = true; if (now === it) { note = caption('train.failed'); repaint(it); } });
-    it.job.then(() => { if (now === it && !ahead) prepare(); }, () => null);
+    it.job.then(() => { if (now === it && !ahead && !mineOn) prepare(); }, () => null);
   }
   const repaint = (it) => { if (now === it && it.shown) TrainFrame.paint(); };
   function planned() { if (!now.took) now.took = (performance.now() - now.t0) / 1000; }
@@ -198,6 +202,7 @@ const StepsDrill = (() => {
   // one record for each problem that was turned or answered
   function keep(it) {
     if (!it || !it.list || !it.list.length || !(it.turned || it.own)) return;
+    if (it.mine) OwnSteps.answered(log, it.mine, it.own ? Math.max(0, it.own.seconds - it.list[0].seconds) * pace(it.hand) : null);
     const r = { own: it.own ? it.own.seconds : null, moves: it.own ? full(it.own) : '', best: it.list[0].seconds, ...(it.more !== undefined ? { near: 1 } : {}) };
     if (it.record) { Object.assign(it.record, r); log.addStep(it.record); return; }
     it.record = { t: Date.now(), step: it.step, hand: it.hand, scramble: it.hold ? `${it.scramble} (${it.hold})` : it.scramble, ...r, plan: Math.round(it.took * 10) / 10, turn: it.turned ? Math.round(it.turned * 100) / 100 : undefined, day: it.day || undefined };
@@ -238,7 +243,7 @@ const StepsDrill = (() => {
   // a question out of a link: { scramble, hold, own: how it was solved }
   let asked = null, broken = false;
   async function question(code) {
-    const x = await Ask.read(code);
+    const x = typeof code === 'string' ? await Ask.read(code) : code;
     asked = null; broken = !x;
     if (!x) return;
     if (Hand.get() !== x.hand) Hand.set(x.hand);
@@ -258,7 +263,7 @@ const StepsDrill = (() => {
       box.append(el('h3', '', caption(at === 0 ? 'train.own.best' : lost < 0.005 ? 'train.own.awkward' : 'train.own.lost', { t: lost.toFixed(2) })));
       if (!l.slice(0, 10).some(x => same(x, it.own))) box.appendChild(el('ol', 'train-list')).append(row(it, it.own, at < 0 ? '–' : String(at + 1)));
     } else if (it.turned && l.length) box.append(el('h3', '', caption('train.which')));
-    if (it.asked) { box.append(el('h3', '', caption('ask.way'))); box.appendChild(el('ol', 'train-list asked')).append(row(it, it.asked, '')); }
+    if (it.asked) { box.append(el('h3', '', caption(it.mine ? 'own.way' : 'ask.way'))); box.appendChild(el('ol', 'train-list asked')).append(row(it, it.asked, '')); }
     const top = l[0], own = it.own || top;
     if (it.turned && top) { const p = box.appendChild(el('p', 'train-took')); p.append(...Pace.words(it.own ? 'train.turned.own' : 'train.turned', { p: it.took.toFixed(1), t: it.turned.toFixed(2), b: (own.seconds * f).toFixed(2) }, it.hand)); }
     if (!l.length) { box.append(el('p', 'train-wait', caption(it.done ? 'train.none' : 'train.searching'))); return [box]; }
@@ -273,7 +278,7 @@ const StepsDrill = (() => {
   function paint() {
     const it = now;
     if (!it) return { phase: 'wait', cube: false, question: caption(level() === 'any' || nearOn() ? 'drill.loading' : 'train.making'), hint: '', answer: '' };
-    const kind = [it.asked ? caption('ask.is', { step: stepName(it.step) }) : it.day ? caption('train.daily.of', { day: it.day }) : caption('train.scramble'), it.hold ? caption('train.thenHold', { hold: it.hold }) : ''].filter(Boolean).join('. ');
+    const kind = [it.mine ? caption('own.is', { step: stepName(it.step) }) : it.asked ? caption('ask.is', { step: stepName(it.step) }) : it.day ? caption('train.daily.of', { day: it.day }) : caption('train.scramble'), it.hold ? caption('train.thenHold', { hold: it.hold }) : ''].filter(Boolean).join('. ');
     return { phase: it.shown ? 'done' : it.t1 ? 'do' : 'see', long: true, question: el('span', 'frame-moves', it.scramble), hint: it.shown ? (it.more === undefined ? '' : it.more * pace(it.hand) < 0.005 ? caption('steps.near.none') : caption('steps.near.more', { t: (it.more * pace(it.hand)).toFixed(2) })) : [kind, ...hintsOf(it).slice(0, hints)].join('\u2002·\u2002'), answer: it.shown ? [...best(it), ownForm(it)] : '' };
   }
   function foot() {
@@ -289,12 +294,15 @@ const StepsDrill = (() => {
   const own = () => { const m = method(), f = DATA.flows.find(x => x.id === m.id); return [...STEPS.filter(s => s.methods.includes(m.id)).map(s => s.id), ...(f ? afterFirst(f) : [])]; };
   function settings() {
     const mine = own(), rest = [...new Set([...STEPS.map(s => s.id), step])].filter(id => !mine.includes(id)), open = others || !mine.includes(step);
-    const set = f => () => { f(); drop(); TrainFrame.paint(); }, to = id => ({ v: id, text: stepName(id), on: step === id, press: () => { if (location.hash !== `#step/${id}`) location.hash = `step/${id}`; } });
+    const set = f => () => { f(); drop(); TrainFrame.paint(); }, to = id => ({ v: id, text: stepName(id), on: !mineOn && step === id, press: () => { if (location.hash !== `#step/${id}`) location.hash = `step/${id}`; } });
     const full = !simpleLook(profile()), rows = [{ id: 'step', name: caption('steps.step'), options: [...mine.map(to), ...(rest.length && !open ? [{ v: 'others', text: caption('steps.others'), press: () => { others = true; TrainFrame.paint(); } }] : [])] }];
     if (open && rest.length) rows.push({ id: 'others', name: caption('train.menu.otherSteps'), options: rest.map(to) });
     // (what the simple page leaves out stays where it is in use)
-    if (full || day || log.data.steps.some(r => r.day)) rows.push({ id: 'scrambles', name: caption('steps.scrambles'), options: [['random', ''], ['daily', Train.dayOf()]].map(([v, d]) => ({ v, text: caption(`steps.scrambles.${v}`), title: caption(`steps.scrambles.${v}.title`), on: !!day === !!d && !(nearOn() && !d), press: () => { day = d; log.pref('near', false); drop(); TrainFrame.paint(); } })).concat(/^x*cross$/.test(step) && has('xcross') ? [{ v: 'near', text: caption('steps.scrambles.near'), title: caption('steps.scrambles.near.title'), on: nearOn() && !day, press: () => { day = ''; log.pref('near', true); drop(); if (step !== 'xcross') location.hash = 'step/xcross'; else TrainFrame.paint(); } }] : []) });
-    if (!nearOn() && (full || level() !== 'any')) rows.push({ id: 'level', name: caption('steps.level'), options: LEVELS.map(v => ({ v, text: caption(`steps.level.${v}`), title: caption('steps.level.title'), on: level() === v, press: set(() => log.pref('level', v)) })) });
+    // (another kind of scramble: the address says the step again)
+    const away = () => { if (mineOn) { mineOn = false; history.replaceState(null, '', `#step/${step}`); } };
+    const kept = OwnSteps.of(log, Hand.get()).length;
+    if (full || day || mineOn || kept || log.data.steps.some(r => r.day)) rows.push({ id: 'scrambles', name: caption('steps.scrambles'), options: [['random', ''], ['daily', Train.dayOf()]].map(([v, d]) => ({ v, text: caption(`steps.scrambles.${v}`), title: caption(`steps.scrambles.${v}.title`), on: !mineOn && !!day === !!d && !(nearOn() && !d), press: () => { away(); day = d; log.pref('near', false); drop(); TrainFrame.paint(); } })).concat(/^x*cross$/.test(step) && has('xcross') ? [{ v: 'near', text: caption('steps.scrambles.near'), title: caption('steps.scrambles.near.title'), on: nearOn() && !day, press: () => { away(); day = ''; log.pref('near', true); drop(); if (step !== 'xcross') location.hash = 'step/xcross'; else TrainFrame.paint(); } }] : []).concat(mineOn || kept ? [{ v: 'own', text: caption('steps.scrambles.own'), title: caption('steps.scrambles.own.title'), on: mineOn, press: () => { location.hash = 'own'; } }] : []) });
+    if (!mineOn && !nearOn() && (full || level() !== 'any')) rows.push({ id: 'level', name: caption('steps.level'), options: LEVELS.map(v => ({ v, text: caption(`steps.level.${v}`), title: caption('steps.level.title'), on: level() === v, press: set(() => log.pref('level', v)) })) });
     rows.push({ id: 'clock', name: caption('steps.clock'), options: [true, false].map(v => ({ v: v ? 'on' : 'off', text: caption(v ? 'steps.clock.on' : 'steps.clock.off'), on: clockOn() === v, press: () => { log.pref('clock', v); TrainFrame.paint(); } })) });
     return rows;
   }
@@ -323,18 +331,18 @@ const StepsDrill = (() => {
 
   TrainFrame.add({
     id: 'steps', session, settings, lists, paint, foot, tap, keep: () => keep(now), recolor: true,
-    at: kind => kind === 'step' || kind === 'ask',
+    at: kind => kind === 'step' || kind === 'ask' || kind === 'own',
     name: () => caption('train.menu.steps'),
-    intro: () => (broken ? caption('ask.broken') : asked ? caption('ask.intro', { step: stepName(step) }) : ''),
+    intro: () => (broken ? caption('ask.broken') : asked ? caption('ask.intro', { step: stepName(step) }) : mineOn ? caption('own.intro') : ''),
     offered: () => true,
-    of: () => [stepName(step), day ? caption('steps.scrambles.daily').toLowerCase() : nearOn() ? caption('steps.near.of') : level() !== 'any' ? caption(`steps.level.${level()}`).toLowerCase() : ''].filter(Boolean).join(' · '),
-    cant: () => '',
+    of: () => mineOn ? caption('own.of') : [stepName(step), day ? caption('steps.scrambles.daily').toLowerCase() : nearOn() ? caption('steps.near.of') : level() !== 'any' ? caption(`steps.level.${level()}`).toLowerCase() : ''].filter(Boolean).join(' · '),
+    cant: () => { if (!mineOn || nextOwn()) return ''; const l = OwnSteps.of(log, Hand.get()).map(x => x.due); return l.length ? caption('own.later', { day: new Date(Math.min(...l)).toLocaleDateString(Lang.locale(), { month: 'short', day: 'numeric' }) }) : caption('own.none'); },
     init: async () => {
       log = Train.store(localStorage, profileKey('cubetree.train'));
       log.open();
       // (another tab: answers given or taken out there)
       addEventListener('storage', (e) => { if (e.key === profileKey('cubetree.train') && log.fresh() && TrainFrame.drill && TrainFrame.drill.steps) after(); });
-      const r = await fetch('data/train/steps.json?v=29970162', { cache: 'no-cache' });
+      const r = await fetch('data/train/steps.json?v=29970276', { cache: 'no-cache' });
       if (!r.ok) throw new Error(r.status);
       DATA = await r.json();
       STEPS = DATA.steps;
@@ -345,7 +353,9 @@ const StepsDrill = (() => {
       step = kind === 'step' && has(id) ? id : last && has(last) ? last : own()[0] || STEPS[0].id;
       if (kind === 'step' && has(id)) log.pref('step', id);
       now = null; day = ''; others = false; asked = null; broken = false;
+      mineOn = kind === 'own';
       drop();
+      if (mineOn) return true;
       if (kind === 'ask') return question(id).then(() => true);
       if (level() === 'any') prepare();
       return true;
@@ -357,5 +367,5 @@ const StepsDrill = (() => {
     key: (e) => { if ((e.key === 'h' || e.key === 'H') && now && !now.shown) { hint(); return true; } const x = /^[1-9]$/.test(e.key) && now && now.shown && now.list && now.list[+e.key - 1]; if (!x) return false; took(now, x); return true; },
     steps: true,
   });
-  return { stepName, stepsOf: own, get asked() { return asked; }, get log() { return log; }, pairs: () => own().some(id => /^pair/.test(id)), get state() { return { now, step }; } };
+  return { stepName, stepsOf: own, get asked() { return asked; }, get log() { return log; }, pairs: () => own().some(id => /^pair/.test(id)), get state() { return { now, step }; }, own: () => OwnSteps.due(log, Hand.get()) };
 })();

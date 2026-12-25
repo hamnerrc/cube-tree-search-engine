@@ -20,7 +20,8 @@ const OptionsDrawer = (() => {
   const box = (value, name) => `<label class="check"><input type="checkbox" value="${value}"> ${name}</label>`;
   const opt = (input, name, desc) => `<label class="check opt"><input type="checkbox" ${input}><span class="name">${name}</span><span class="desc">${desc}</span></label>`;
   const PAGES = {
-    display: () => field('Theme', choice('theme-select', 'theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the computer']]))
+    display: () => field('Language', choice('lang-select', 'language', Lang.CHOICES))
+      + field('Theme', choice('theme-select', 'theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the computer']]))
       + field('Detail', choice('look-select', 'detail', [['auto', 'By your average'], ['simple', 'Simple'], ['full', 'Full']]), t('detail'))
       + field('Speed', choice('pace-select', 'whose times are shown', Pace.CHOICES, false), t('speed'))
       + field('Move count', choice('metric-select', 'move count', [['stm', 'STM'], ['htm', 'HTM'], ['etm', 'ETM']]))
@@ -30,12 +31,12 @@ const OptionsDrawer = (() => {
       + opt('id="next-arrow"', 'Arrow for the next turn', t('arrow'))
       + opt('id="ghost-text"', 'Suggestion in the solution box', t('ghost'))
       + `<details class="fold" id="step-names"><summary><span class="name">Step names</span></summary><p class="hint">${t('names.hint')}</p><div class="row"></div></details>`,
-    steps: () => `<div class="field"><span class="name">Cross colors</span><div class="row" id="colors-group" role="group" aria-label="cross colors">${['White', 'Yellow', 'Green', 'Blue', 'Red', 'Orange'].map(c => box(c.toLowerCase(), c)).join('')}</div></div>`
+    steps: () => `<div class="field"><span class="name">Cross colors</span><div class="row" id="colors-group" role="group" aria-label="cross colors">${['White', 'Yellow', 'Green', 'Blue', 'Red', 'Orange'].map(c => box(c.toLowerCase(), c)).join('')}</div><span class="desc" id="colors-worth" hidden></span></div>`
       + `<div class="field"><span class="name">First step can also be</span><div class="row" data-group="advanced" role="group" aria-label="first steps">${['XCross', 'XXCross', 'XXXCross'].map(c => box(c.toLowerCase(), c)).join('')}</div></div>`
       + opt('id="familiar"', 'A familiar suggestion', t('familiar'))
       + opt('id="multislot"', 'Multislot', t('multislot'))
       + `<div data-group="advanced">${opt('value="full_pseudo"', 'Pseudo F2L', t('pseudo'))}</div>`
-      + `<div class="under" id="simple-pseudo-wrap">${opt('id="simple-pseudo"', 'Simple pseudo only', t('pseudo.simple'))}${opt('id="pair-planning"', 'Plan ahead for EO and back slots', t('planning'))}</div>`
+      + `<div class="under" id="simple-pseudo-wrap">${opt('id="simple-pseudo"', 'Simple pseudo only', t('pseudo.simple'))}</div>`
       + `<details class="fold" id="last-slot"><summary><span class="name">Last slot</span> <span class="fold-now" id="last-slot-now"></span></summary><p class="hint">${t('ls.intro')} ${t('ls.rule')}</p>${LAST_SLOT.map(([id, name, long, moves]) => opt(`id="ls-${id}"`, name + (long ? ` <span class="acr">${long}</span>` : ''), t(`ls.${id}`, { moves: `<span class="moves">${moves}</span>` }))).join('')}</details>`,
     hands: () => `<label class="check opt" id="left-handed-row"><input type="checkbox" id="left-handed"><span class="name">Left-handed</span><span class="desc">${t('left')}</span></label>`
       + `<label class="field" id="oh-hand-row"><span class="name">One-handed with the</span>${choice('oh-hand', 'one-handed with the', [['left', 'Left hand'], ['right', 'Right hand']])}</label>`
@@ -81,6 +82,7 @@ const OptionsDrawer = (() => {
   const pseudoOn = () => SiteOptions.criteria().advanced.includes('full_pseudo');
   function sync() {
     const p = SiteOptions.prefs(), a = SiteOptions.answers(), c = SiteOptions.criteria(), v = SiteOptions.view(), never = Moves.never();
+    $('lang-select').value = Lang.now();
     $('theme-select').value = document.documentElement.dataset.themeChoice;
     $('look-select').value = ['simple', 'full'].includes(p.look) ? p.look : 'auto';
     $('pace-select').value = Pace.chosen();
@@ -98,9 +100,9 @@ const OptionsDrawer = (() => {
     dialog.querySelectorAll('#colors-group input').forEach((i) => { i.checked = c.colors.includes(i.value); });
     dialog.querySelectorAll('[data-group="advanced"] input').forEach((i) => { i.checked = c.advanced.includes(i.value); });
     $('multislot').checked = v.multislot;
+    colorsWorth(c.colors.length);
     $('simple-pseudo-wrap').hidden = !pseudoOn();
     $('simple-pseudo').checked = !v.freePseudo;
-    $('pair-planning').checked = v.planning;
     for (const k of SiteOptions.LAST_SLOT) $(`ls-${k}`).checked = v.lsSets[k];
     $('last-slot-now').textContent = LAST_SLOT.filter(([id]) => v.lsSets[id]).map(x => x[1]).join(', ') || t('ls.none');
     for (const k of SiteOptions.LAST_LAYER) $(`ll-${k}`).checked = v.llSets.includes(k);
@@ -115,10 +117,18 @@ const OptionsDrawer = (() => {
     if ($('measure-hands')) { const l = Object.values(p.measured || {}); $('measure-hands').hidden = !l.length && document.documentElement.dataset.look === 'simple'; $('measured-on').checked = l.some(x => !x.off); $('measured-on').closest('label').hidden = !l.length; }
   }
 
+  // what more cross colors would save, while there is one
+  async function colorsWorth(n) {
+    const hand = Hand.get(), method = ((SiteOptions.answers().method || {})[hand]) || 'CFOP', w = n === 1 ? await Pace.skills(hand, method) : {}, box = $('colors-worth'), at = s => (s * Pace.factor(hand, { method })).toFixed(1);
+    box.hidden = !(w.two && Number(at(w.two)));
+    if (!box.hidden) box.textContent = t(w.six ? 'colors.six' : 'colors.two', { two: at(w.two), ...(w.six ? { six: at(w.six) } : {}), who: Pace.who(hand) });
+  }
+
   // ---- what is chosen, kept
   function bind() {
     const { setPref, setAnswer, setCriteria, setView } = SiteOptions, on = (id, f, ev = 'change') => $(id).addEventListener(ev, e => f(e.target));
     const ticked = sel => [...dialog.querySelectorAll(`${sel} input:checked`)].map(i => i.value);
+    on('lang-select', e => Lang.choose(e.value));
     on('theme-select', e => setPref({ theme: e.value }));
     on('look-select', e => setPref({ look: e.value }));
     on('pace-select', e => setPref({ pace: e.value }));
@@ -142,7 +152,6 @@ const OptionsDrawer = (() => {
     dialog.querySelectorAll('[data-group="advanced"]').forEach(g => g.addEventListener('change', () => setCriteria({ advanced: ticked('[data-group="advanced"]') })));
     on('multislot', e => setView({ multislot: e.checked }));
     on('simple-pseudo', e => setView({ freePseudo: !e.checked }));
-    on('pair-planning', e => setView({ planning: e.checked }));
     for (const k of SiteOptions.LAST_SLOT) on(`ls-${k}`, e => setView({ lsSets: { ...SiteOptions.view().lsSets, [k]: e.checked } }));
     for (const k of SiteOptions.LAST_LAYER) on(`ll-${k}`, e => setView({ llSets: SiteOptions.LAST_LAYER.filter(x => (x === k ? e.checked : SiteOptions.view().llSets.includes(x))) }));
     on('left-handed', e => setAnswer({ leftHanded: e.checked }));

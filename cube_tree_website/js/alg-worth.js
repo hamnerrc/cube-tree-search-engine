@@ -16,12 +16,14 @@ const AlgWorth = (() => {
     return /^Roux/.test(method.id) ? 'roux' : '';
   }
   /** the order to go by: from two looks, from all of OLL and PLL, or with COLL as well. known(set): every case of it */
-  function order(data, hand, plan, known) {
-    const of = (data.hands[hand] || {}), has = from => of[`${plan}-${from}`];
+  function order(data, hand, plan, known, slower = 1) {
+    // (looking slows down more than turning, so there is an order for solvers of several speeds: the nearest)
+    const pace = (data.paces || [1]).reduce((a, b) => (Math.abs(Math.log(b / slower)) < Math.abs(Math.log(a / slower)) ? b : a)), as = pace === 1 ? '' : `@${pace}`;
+    const of = (data.hands[hand] || {}), has = from => of[`${plan}-${from}${as}`] && { ...of[`${plan}-${from}${as}`], pace };
     return (plan !== 'roux' && known('pll') && (plan === 'placed' || known('oll')) && ((known('coll') && has('coll')) || has('full'))) || has('two') || null;
   }
   const casesOf = runs => { const out = []; for (let i = 0; i < runs.length; i += 2) for (let n = 0; n < runs[i + 1]; n++) out.push(runs[i] + n); return out; };
-  /** what is left to learn: [{ set, kind, name, cases, left: cases not known, mirrors, saves: seconds a solve of the fastest }] in order. isKnown(set, case number) */
+  /** what is left to learn: [{ set, kind, name, cases, left: cases not known, mirrors, saves: seconds a solve, of a solver as fast as the order is for (o.pace) }] in order. isKnown(set, case number) */
   function rows(data, o, isKnown) {
     const out = [];
     for (let i = 0; i < o.order.length; i += 4) {
@@ -37,11 +39,11 @@ const AlgWorth = (() => {
   const small = s => (s >= 0.0995 ? s.toFixed(2) : s >= 0.00095 ? s.toFixed(3) : '<0.001');
   function draw(of) {
     const at = (set, n) => { let k = 0; const l = of.names(set); while (n >= l[k].length) n -= l[k++].length; return [k, n, l[k][n][0]]; }, idOf = (set, n) => at(set, n)[2];
-    const knows = set => of.names(set).every(sub => sub.every(c => of.mark(set, c[0]) === 'known')), plan = planOf(of.method, knows), o = plan && order(of.data, of.hand.slice(0, 2), plan, knows);
+    const knows = set => of.names(set).every(sub => sub.every(c => of.mark(set, c[0]) === 'known')), plan = planOf(of.method, knows), slower = Pace.factor(of.hand, plan === 'roux' ? { set: 'cmll' } : undefined), o = plan && order(of.data, of.hand.slice(0, 2), plan, knows, slower);
     of.box.innerHTML = '';
     if (!o) { of.note.textContent = ''; of.box.append(el('p', 'grid-empty', caption('worth.none'))); return 0; }
-    const l = rows(of.data, o, (set, n) => of.mark(set, idOf(set, n)) === 'known'), secs = (r) => r.saves * Pace.factor(of.hand, { set: r.set });
-    if (!l.length) { of.note.textContent = ''; of.box.append(el('p', 'grid-empty', caption('worth.done'))); return 0; }
+    const l = rows(of.data, o, (set, n) => of.mark(set, idOf(set, n)) === 'known'), secs = r => r.saves * slower / o.pace;
+    if (!l.length) { of.note.textContent = ''; of.box.append(el('p', 'grid-empty', caption(o.order.length ? 'worth.done' : 'worth.slow'))); return 0; }
     of.note.replaceChildren(...Pace.words('worth.sum', { t: small(l.reduce((a, r) => a + secs(r), 0)) }, of.hand));
     const wrap = of.box.appendChild(el('div', 'worth')), head = wrap.appendChild(el('div', 'worth-head')), list = wrap.appendChild(el('ol', 'worth-list'));
     head.append(el('span', '', ''), el('span', '', caption('worth.group')), el('span', 'num', caption('worth.algs')), el('span', 'num', caption('worth.off')), el('span'));
