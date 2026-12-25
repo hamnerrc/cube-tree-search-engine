@@ -36,7 +36,9 @@ const rep = (id, ok = true, hand = '2h') => ({ now: Date.now(), id, hand, how: '
   A.s.restore(before, a.id); assert.deepStrictEqual(plain(A.s.bundle(a.id)), plain(before), 'undone');
   // profiles from before changes were timed: what only one has is kept, own algs of both
   const old = (algs, answers) => ({ v: 1, profile: { name: 'x', answers, prefs: {}, algs }, data: {} });
-  m = P.merge(old({ main: { a: ['1'] }, known: { a: true }, own: { a: [{ alg: 'p' }] } }, { speed: 8 }), old({ main: { b: ['2'] }, own: { a: [{ alg: 'q' }] } }, { speed: 7, hands: '2h' })); assert.deepStrictEqual(m.bundle.profile.algs, { main: { a: ['1'], b: ['2'] }, known: { a: true }, learning: {}, perAlg: {}, own: { a: [{ alg: 'p' }, { alg: 'q' }] } }); assert.deepStrictEqual(m.bundle.profile.answers, { speed: 8, hands: '2h' });
+  m = P.merge(old({ main: { a: ['1'] }, known: { a: true }, own: { a: [{ alg: 'p' }] } }, { speed: 8 }), old({ main: { b: ['2'] }, own: { a: [{ alg: 'q' }] } }, { speed: 7, hands: '2h' })); assert.deepStrictEqual(m.bundle.profile.algs, { main: { a: ['1'], b: ['2'] }, oneHand: {}, known: { a: true }, learning: {}, perAlg: {}, own: { a: [{ alg: 'p' }, { alg: 'q' }] } }); assert.deepStrictEqual(m.bundle.profile.answers, { speed: 8, hands: '2h' });
+  // a main alg for one hand comes along, whichever copy has it
+  m = P.merge(old({ main: { a: ['1'] }, oneHand: { a: ['3'] } }, {}), old({ main: { a: ['1'] }, oneHand: { b: ['4'] } }, {})); assert.deepStrictEqual(m.bundle.profile.algs.oneHand, { a: ['3'], b: ['4'] });
   // a code from before; not ours, damaged
   const code = Buffer.from(JSON.stringify(old({ known: { z: true } }, { speed: 6 }))).toString('base64'); assert.strictEqual((await P.unpack(code)).profile.answers.speed, 6); assert.ok(createProfileStore(memoryStorage()).importCode(code));
   for (const t of ['', 'hello', link.slice(0, -30), '#profile=', '#profile=1', null, Buffer.from('{"a":1}').toString('base64'), '[]']) assert.strictEqual(await P.unpack(t), null, String(t).slice(0, 30));

@@ -84,7 +84,16 @@ const StepsDrill = (() => {
   }
   // another drill: what the last one still had to search is dropped (the running search stops at its next part)
   function drop() { era++; chain = Promise.resolve(); ahead = null; }
-  const keyOf = () => [step, Hand.key(), level(), colors().join()].join('|');
+  // XCross next to the cross: scrambles where it takes hardly more time, the closest ones first, further ones after every five that were found
+  let near = null;
+  const nearOn = () => step === 'xcross' && log.pref('near') === true;
+  async function makeNear() {
+    if (!near) { const r = await fetch('data/train/near.json?v=29970162', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
+    const found = log.data.steps.filter(r => r.near && r.own !== null).length, third = Math.ceil(near.length / 3), l = near.slice(Math.min(2, Math.floor(found / 5)) * third).slice(0, third), of = colors();
+    const [scramble, more] = l[Math.floor(Math.random() * l.length)];
+    return { scramble: M(Train.scrambleFor(scramble, of[Math.floor(Math.random() * of.length)] || 'white')), more };
+  }
+  const keyOf = () => [step, Hand.key(), nearOn() ? 'near' : level(), colors().join()].join('|');
   const level = () => log.pref('level') || 'any';
   async function makeStep(step, lv) {
     const n = Train.DRAWS[lv] || 1, list = [];
@@ -93,11 +102,19 @@ const StepsDrill = (() => {
     return Train.pick(lv, list);
   }
 
+  // ---- hints, one after the other: the pair, the first two turns, all of it
+  let hints = 0;
+  function hintsOf(it) {
+    const x = it.list && it.list[0]; if (!x) return [];
+    const f = faceOf(it), pairs = Train.pairsIn(f, applyAlgorithm(f, full(x))).map(p => caption('ahead.pair', { a: caption(`ahead.colour.${p[0]}`), b: caption(`ahead.colour.${p[1]}`) })), l = x.moves.split(' '), n = l.findIndex((_, i) => count(l.slice(0, i + 1).join(' ')) === 2);
+    return [...(pairs.length ? [caption('steps.hint.pair', { pair: pairs.join(', ') })] : []), caption('steps.hint.moves', { moves: [x.hold, ...l.slice(0, n + 1)].filter(Boolean).join(' ') })];
+  }
+  function hint() { const it = now; if (!it || it.shown || it.t1 || !it.list || !it.list.length) return; const l = hintsOf(it); if (hints >= l.length) { reveal(); return; } hints++; TrainFrame.paint(); }
   // ---- a problem ---------------------------------------------------------------------------------------------------------------------------
   const clockOn = () => log.pref('clock') !== false;
   const first = id => STEPS.some(s => s.id === id);
   // the next one, made while there is time
-  function prepare() { if (!ahead || ahead.key !== keyOf()) { ahead = { key: keyOf(), job: makeStep(step, level()) }; ahead.job.catch(() => null); } }
+  function prepare() { if (!ahead || ahead.key !== keyOf()) { ahead = { key: keyOf(), job: nearOn() ? makeNear() : makeStep(step, level()) }; ahead.job.catch(() => null); } }
   async function next() {
     const mine = ++turn, on = asked ? '' : day, id = step;
     keep(now);
@@ -117,7 +134,7 @@ const StepsDrill = (() => {
     if (mine !== turn || !p) return;
     day = '';
     now = { ...p, step: id, hand: Hand.get(), shown: false, list: null };
-    form = null;
+    form = null; hints = 0;
     TrainFrame.paint();
     TrainFrame.show(faceOf(p), { back: true });
     // inspection
@@ -181,7 +198,7 @@ const StepsDrill = (() => {
   // one record for each problem that was turned or answered
   function keep(it) {
     if (!it || !it.list || !it.list.length || !(it.turned || it.own)) return;
-    const r = { own: it.own ? it.own.seconds : null, moves: it.own ? full(it.own) : '', best: it.list[0].seconds };
+    const r = { own: it.own ? it.own.seconds : null, moves: it.own ? full(it.own) : '', best: it.list[0].seconds, ...(it.more !== undefined ? { near: 1 } : {}) };
     if (it.record) { Object.assign(it.record, r); log.addStep(it.record); return; }
     it.record = { t: Date.now(), step: it.step, hand: it.hand, scramble: it.hold ? `${it.scramble} (${it.hold})` : it.scramble, ...r, plan: Math.round(it.took * 10) / 10, turn: it.turned ? Math.round(it.turned * 100) / 100 : undefined, day: it.day || undefined };
     log.addStep(it.record, log.trying('steps'));
@@ -255,14 +272,14 @@ const StepsDrill = (() => {
   // ---- on screen
   function paint() {
     const it = now;
-    if (!it) return { phase: 'wait', cube: false, question: caption(level() === 'any' ? 'drill.loading' : 'train.making'), hint: '', answer: '' };
+    if (!it) return { phase: 'wait', cube: false, question: caption(level() === 'any' || nearOn() ? 'drill.loading' : 'train.making'), hint: '', answer: '' };
     const kind = [it.asked ? caption('ask.is', { step: stepName(it.step) }) : it.day ? caption('train.daily.of', { day: it.day }) : caption('train.scramble'), it.hold ? caption('train.thenHold', { hold: it.hold }) : ''].filter(Boolean).join('. ');
-    return { phase: it.shown ? 'done' : it.t1 ? 'do' : 'see', long: true, question: el('span', 'frame-moves', it.scramble), hint: it.shown ? '' : kind, answer: it.shown ? [...best(it), ownForm(it)] : '' };
+    return { phase: it.shown ? 'done' : it.t1 ? 'do' : 'see', long: true, question: el('span', 'frame-moves', it.scramble), hint: it.shown ? (it.more === undefined ? '' : it.more * pace(it.hand) < 0.005 ? caption('steps.near.none') : caption('steps.near.more', { t: (it.more * pace(it.hand)).toFixed(2) })) : [kind, ...hintsOf(it).slice(0, hints)].join('\u2002·\u2002'), answer: it.shown ? [...best(it), ownForm(it)] : '' };
   }
   function foot() {
     if (!now) return { go: '' };
     if (now.shown) return { go: caption('train.next') };
-    return { go: caption(now.t1 ? 'train.done' : 'train.start'), more: now.t1 ? [] : [{ id: 'train-show', text: caption('train.show'), press: reveal }] };
+    return { go: caption(now.t1 ? 'train.done' : 'train.start'), more: now.t1 ? [] : [{ id: 'train-hint', text: caption('steps.hint'), press: hint }, { id: 'train-show', text: caption('train.show'), press: reveal }] };
   }
 
   // ---- stopped
@@ -276,8 +293,8 @@ const StepsDrill = (() => {
     const full = !simpleLook(profile()), rows = [{ id: 'step', name: caption('steps.step'), options: [...mine.map(to), ...(rest.length && !open ? [{ v: 'others', text: caption('steps.others'), press: () => { others = true; TrainFrame.paint(); } }] : [])] }];
     if (open && rest.length) rows.push({ id: 'others', name: caption('train.menu.otherSteps'), options: rest.map(to) });
     // (what the simple page leaves out stays where it is in use)
-    if (full || day || log.data.steps.some(r => r.day)) rows.push({ id: 'scrambles', name: caption('steps.scrambles'), options: [['random', ''], ['daily', Train.dayOf()]].map(([v, d]) => ({ v, text: caption(`steps.scrambles.${v}`), title: caption(`steps.scrambles.${v}.title`), on: !!day === !!d, press: () => { day = d; TrainFrame.paint(); } })) });
-    if (full || level() !== 'any') rows.push({ id: 'level', name: caption('steps.level'), options: LEVELS.map(v => ({ v, text: caption(`steps.level.${v}`), title: caption('steps.level.title'), on: level() === v, press: set(() => log.pref('level', v)) })) });
+    if (full || day || log.data.steps.some(r => r.day)) rows.push({ id: 'scrambles', name: caption('steps.scrambles'), options: [['random', ''], ['daily', Train.dayOf()]].map(([v, d]) => ({ v, text: caption(`steps.scrambles.${v}`), title: caption(`steps.scrambles.${v}.title`), on: !!day === !!d && !(nearOn() && !d), press: () => { day = d; log.pref('near', false); drop(); TrainFrame.paint(); } })).concat(/^x*cross$/.test(step) && has('xcross') ? [{ v: 'near', text: caption('steps.scrambles.near'), title: caption('steps.scrambles.near.title'), on: nearOn() && !day, press: () => { day = ''; log.pref('near', true); drop(); if (step !== 'xcross') location.hash = 'step/xcross'; else TrainFrame.paint(); } }] : []) });
+    if (!nearOn() && (full || level() !== 'any')) rows.push({ id: 'level', name: caption('steps.level'), options: LEVELS.map(v => ({ v, text: caption(`steps.level.${v}`), title: caption('steps.level.title'), on: level() === v, press: set(() => log.pref('level', v)) })) });
     rows.push({ id: 'clock', name: caption('steps.clock'), options: [true, false].map(v => ({ v: v ? 'on' : 'off', text: caption(v ? 'steps.clock.on' : 'steps.clock.off'), on: clockOn() === v, press: () => { log.pref('clock', v); TrainFrame.paint(); } })) });
     return rows;
   }
@@ -310,14 +327,14 @@ const StepsDrill = (() => {
     name: () => caption('train.menu.steps'),
     intro: () => (broken ? caption('ask.broken') : asked ? caption('ask.intro', { step: stepName(step) }) : ''),
     offered: () => true,
-    of: () => [stepName(step), day ? caption('steps.scrambles.daily').toLowerCase() : level() !== 'any' ? caption(`steps.level.${level()}`).toLowerCase() : ''].filter(Boolean).join(' · '),
+    of: () => [stepName(step), day ? caption('steps.scrambles.daily').toLowerCase() : nearOn() ? caption('steps.near.of') : level() !== 'any' ? caption(`steps.level.${level()}`).toLowerCase() : ''].filter(Boolean).join(' · '),
     cant: () => '',
     init: async () => {
       log = Train.store(localStorage, profileKey('cubetree.train'));
       log.open();
       // (another tab: answers given or taken out there)
       addEventListener('storage', (e) => { if (e.key === profileKey('cubetree.train') && log.fresh() && TrainFrame.drill && TrainFrame.drill.steps) after(); });
-      const r = await fetch('data/train/steps.json?v=29970043', { cache: 'no-cache' });
+      const r = await fetch('data/train/steps.json?v=29970162', { cache: 'no-cache' });
       if (!r.ok) throw new Error(r.status);
       DATA = await r.json();
       STEPS = DATA.steps;
@@ -337,7 +354,7 @@ const StepsDrill = (() => {
     close: () => { keep(now); turn++; now = null; },
     refresh: () => {},
     // (1 to 9: that one was mine)
-    key: (e) => { const x = /^[1-9]$/.test(e.key) && now && now.shown && now.list && now.list[+e.key - 1]; if (!x) return false; took(now, x); return true; },
+    key: (e) => { if ((e.key === 'h' || e.key === 'H') && now && !now.shown) { hint(); return true; } const x = /^[1-9]$/.test(e.key) && now && now.shown && now.list && now.list[+e.key - 1]; if (!x) return false; took(now, x); return true; },
     steps: true,
   });
   return { stepName, stepsOf: own, get asked() { return asked; }, get log() { return log; }, pairs: () => own().some(id => /^pair/.test(id)), get state() { return { now, step }; } };

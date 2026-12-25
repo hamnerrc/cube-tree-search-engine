@@ -7,7 +7,7 @@
 'use strict';
 
 const AlgData = (() => {
-  const root = typeof document === 'undefined' ? '../' : '', base = `${root}data/algs/`, MANIFEST = 'data/algs/manifest.json?v=29970043';
+  const root = typeof document === 'undefined' ? '../' : '', base = `${root}data/algs/`, MANIFEST = 'data/algs/manifest.json?v=29970162';
   const AUF = ['', 'U', 'U2', "U'"];
   const memo = new Map();
   function getJSON(url) {
@@ -47,9 +47,13 @@ const AlgData = (() => {
   const openSlots = a => OPEN.filter((_, i) => a.open >> i & 1);
   // a case's algs are unpacked when first read: a grid of cases needs only the top one's time
   class Case {
-    constructor([sub, state, algs, proven = 0]) { this.sub = sub; this.state = state; this.raw = algs; this.proven = !!proven; }
-    get algs() { if (!this.full) this.full = this.raw.map(expandAlg); return this.full; }
-    get top() { return this.full ? this.full[0] : this.raw.length ? { alg: this.raw[0][0], cs: this.raw[0][3] } : null; }
+    constructor([sub, state, algs, proven = 0], hand = '') { this.hand = hand; this.sub = sub; this.state = state; this.raw = algs; this.proven = !!proven; }
+    get algs() {
+      const at = this.hand && typeof Hands !== 'undefined' ? Hands.version(this.hand) : 0;
+      if (!this.full || this.at !== at) { this.at = at; this.full = this.raw.map(expandAlg); if (at) this.full = Hands.order(this.full, this.hand); }
+      return this.full;
+    }
+    get top() { return this.full || (this.hand && typeof Hands !== 'undefined' && Hands.version(this.hand)) ? this.algs[0] || null : this.raw.length ? { alg: this.raw[0][0], cs: this.raw[0][3] } : null; }
   }
   // the same case for the other hand, from its mirror image: u quarter turns of U before, b after (export-mirror.js)
   const turnBy = (post, b) => { const f = post[0], n = ((post.endsWith('2') ? 2 : post.endsWith("'") ? 3 : 1) + b) % 4; return n ? f + ['', '', '2', "'"][n] : 0; };
@@ -93,10 +97,10 @@ const AlgData = (() => {
     await manifest();
     const key = chunkKey(set, k, hand);
     if (chunks.has(key)) return chunks.get(key);
-    if (other(hand)) { const cs = await mirrored(set, k, hand); if (!chunks.has(key)) chunks.set(key, cs); return chunks.get(key); }
+    if (other(hand)) { const cs = await mirrored(set, k, hand); for (const c of cs) c.hand = hand; if (!chunks.has(key)) chunks.set(key, cs); return chunks.get(key); }
     const S = byId[set], d = await listed(set, () => `${S.whole ? `${set}/all.${hand}` : key}.json?v=${S.v[hand]}`);
     const from = S.whole ? S.subs.slice(0, k).reduce((n, s) => n + s[2], 0) : 0;
-    if (!chunks.has(key)) chunks.set(key, d.c.slice(from, from + S.subs[k][2]).map(c => new Case(c)));
+    if (!chunks.has(key)) chunks.set(key, d.c.slice(from, from + S.subs[k][2]).map(c => new Case(c, hand)));
     return chunks.get(key);
   }
   // all of a set, as it is in the files: [{ id, name, sub, raw }]

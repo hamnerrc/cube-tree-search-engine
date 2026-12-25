@@ -240,9 +240,11 @@ const LastLayer = (() => {
     }
     return null;
   }
+  // (in the order of the solver's own hands, where they are measured)
+  const inHand = l => (typeof Hands === 'undefined' || !Hands.version(hand) ? l : Hands.order(l.map(a => ({ ...a, cost: a.score })), hand).map(a => ({ ...a, score: a.cost })));
   const toCase = c => ({
     id: c.id, name: c.name, tags: c.tags, state: stateOf(c.raw),
-    rec: c.rec, algs: c.raw.map(([alg, pre, post, cs, cost, flags, ...from]) => ({ alg, pre, post, cs, score: cost, src: from.length ? 'db' : 'gen', from, ...(flags & 1 ? { awk: 1 } : {}), ...(flags & 2 ? { fav: 1 } : {}) })),
+    rec: c.rec, algs: inHand(c.raw.map(([alg, pre, post, cs, cost, flags, ...from]) => ({ alg, pre, post, cs, score: cost, src: from.length ? 'db' : 'gen', from, ...(flags & 1 ? { awk: 1 } : {}), ...(flags & 2 ? { fav: 1 } : {}) }))),
   });
   // lists: { name of the list: its cases } -> { data, index }; in slices, so that the page stays free
   async function adopt(setId, lists, pause = null) {
@@ -265,7 +267,7 @@ const LastLayer = (() => {
     return { data: { name: AlgSets.SET_BY_ID[setId].name, cases }, index };
   }
   const pause = () => new Promise(r => setTimeout(r));
-  let hand = '2h';
+  let hand = '2h', version = 0;
   // (the last-slot sets stay a right-hander's: lastSlotAlgs offers both sides, and each is timed for the hand in use)
   const SLOT_SETS = ['zbls', 'ols', 'vls', 'hls', 'wv', 'sv'];
   const listsOf = async (ids, h) => Object.fromEntries(await Promise.all(ids.map(async (id) => { const cases = await AlgData.whole(id, SLOT_SETS.includes(id) ? h.slice(0, 2) : h), rec = AlgData.rec(id, h); return [id, cases.map(c => ({ ...c, rec }))]; })));
@@ -294,10 +296,11 @@ const LastLayer = (() => {
     });
     return MORE;
   }
-  // the lists of the other hand: what was loaded has to be loaded again
+  // the lists of the other hand, or in another order: what was loaded has to be loaded again
   function setHand(h) {
-    if (h === hand) return false;
-    hand = h;
+    const v = typeof Hands === 'undefined' ? 0 : Hands.version(h);
+    if (h === hand && v === version) return false;
+    hand = h; version = v;
     for (const o of [LOADED, PENDING]) for (const k of Object.keys(o)) delete o[k];
     MORE = null;
     return true;

@@ -18,7 +18,7 @@ const AlgCompare = (() => {
   const counts = x => ['turns', 'regrips', 'rotations', 'halves', 'slices'].filter(k => x[k] > 0 || (k === 'regrips' && !x[k])).map(k => caption(`algs.compare.${k}${x[k] === 1 ? '.one' : ''}`, { n: x[k] })).join(', ');
   // the chance that the first is the faster one; null where it is not known
   function sure(a, b, hand) { const p = Confidence.chances([a.cs / 100, b.cs / 100], hand.slice(0, 2)); return p && p[0]; }
-  /** two: the algs as the list has them; o: { hand, seconds(a), secs(a), mains, choose(alg), back(), other(k): choose another in place of the k-th } */
+  /** two: the algs as the list has them; o: { hand, seconds(a), secs(a), mains, choose(alg), back(), other(k): choose another in place of the k-th, race: where both are timed on a cube } */
   function view(two, o) {
     const box = el('div', 'alg-compare'), S = two.map(o.seconds), X = two.map((a, k) => of(a.alg, S[k], o.hand)), most = Math.max(...X.flatMap(x => (x ? x.bars.map(b => b.s) : [0]))), long = Math.max(...two.map(a => split(a.alg).length));
     const back = el('button', 'btn', caption('algs.compare.back')); back.type = 'button'; back.addEventListener('click', o.back);
@@ -39,6 +39,7 @@ const AlgCompare = (() => {
       star.type = swap.type = 'button'; star.disabled = main; star.addEventListener('click', () => o.choose(a.alg)); swap.addEventListener('click', () => o.other(k));
     });
     box.append(el('p', 'compare-says', d < 0.005 ? caption('algs.compare.same') : p === null ? caption('algs.compare.faster', { n: quick + 1, d: d.toFixed(2) }) : caption('algs.compare.sure', { n: quick + 1, d: d.toFixed(2), p: Math.round(100 * (quick ? 1 - p : p)) })));
+    if (o.race) { const a = box.appendChild(el('a', 'btn compare-race', caption('algs.compare.race'))); a.href = o.race; a.title = caption('algs.compare.race.title'); }
     if (X.some(x => x && x.bars.some(b => b.grip))) box.append(el('p', 'dim compare-key', caption('algs.compare.key')));
     return box;
   }

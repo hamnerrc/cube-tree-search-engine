@@ -305,7 +305,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970043').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970162').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; null: none needed; { waiting } until its data is here
   function guideOf(session) {
@@ -361,20 +361,21 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return ['ols', 'zbls'].flatMap((id) => { const l = rows.filter(x => x.setId === id).sort((x, y) => x.score - y.score), own = l.filter(x => x.main); return own.length ? own : l.slice(0, 1); });
   }
   // (ahead: for the scramble that comes next, not for the one shown)
-  function stepSearch({ scramble, holds, views, ...args }, onUpdate, ahead = false) {
-    const other = Hand.mirrored(), M = a => (other ? AlgTools.mirrorAlg(a) : a), back = l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) }));
+  function stepSearch(question, onUpdate, ahead = false) {
+    const { args, back } = Hand.asked(question);
     if (!stepClient) stepClient = new StepClient();
     if (!ahead) { searching++; early.stop(); }
-    return stepClient.solve({ ...args, hand: hand(), scramble: M(scramble), holds: holds.map(M), ...(views ? { views: views.map(v => v.map(M)) } : {}) }, l => onUpdate(back(l)))
+    return stepClient.solve(args, l => onUpdate(back(l)))
       .then(x => x && { ...x, list: back(x.list) })
       .finally(() => { if (!ahead && !--searching) early.soon(); });
   }
   // proofs have an engine of their own: the searches do not wait for them
   let proofClient = null;
-  function proveStep(args, onUpdate) {
-    if (!args) { if (proofClient) proofClient.stop(); return null; }
+  function proveStep(question, onUpdate) {
+    if (!question) { if (proofClient) proofClient.stop(); return null; }
     if (!proofClient) proofClient = new StepClient(StepClient.PROOFS);
-    return proofClient.prove({ ...args, hand: hand() }, onUpdate);
+    const { args, back } = Hand.asked(question);
+    return proofClient.prove(args, l => onUpdate(back(l))).then(x => x && { ...x, list: back(x.list) });
   }
   // The scramble New will give: once nothing is searched, its first step is, so that New shows it at once. A search for the solver ends it; what it found is kept.
   let searching = 0;
@@ -1468,13 +1469,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const lastSlotMemo = new Map();
   if (typeof Hand !== 'undefined' && llAvailable()) {
     LastLayer.setHand(Hand.key());
-    Hand.onChange(() => {
+    const relist = () => {
       if (!LastLayer.setHand(Hand.key())) return;
       const had = !!llLoading;
       llLoading = null;
       lastSlotMemo.clear();
       if (had) ensureLastLayerData();
-    });
+    };
+    Hand.onChange(relist);
+    if (typeof Moves !== 'undefined') Moves.onChange(relist);
   }
   const LS_PER_SET = 4; // algs per set and case
   function lastSlotRows() {
@@ -2281,7 +2284,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29970043', 'js/paint-photo.js?v=29970043', 'js/paint-photo-ui.js?v=29970043', 'js/paint-cube-ui.js?v=29970043'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29970162', 'js/paint-photo.js?v=29970162', 'js/paint-photo-ui.js?v=29970162', 'js/paint-cube-ui.js?v=29970162'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();

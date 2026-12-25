@@ -41,7 +41,8 @@ const OptionsDrawer = (() => {
       + `<label class="field" id="oh-hand-row"><span class="name">One-handed with the</span>${choice('oh-hand', 'one-handed with the', [['left', 'Left hand'], ['right', 'Right hand']])}</label>`
       + `<div class="field"><span class="name">Moves to avoid</span><div class="row" id="never-moves" role="group" aria-label="moves to avoid">${Moves.TYPES.map(([id, , name]) => box(id, name)).join('')}</div></div>`
       + field('M moves', choice('avoid-m', 'M moves', [['rank', 'Allow'], ['avoid', 'Avoid']]))
-      + opt('id="move-pad"', 'Keys for moves', t('pad')) + (typeof MovePad === 'undefined' ? '' : '<details class="fold" id="pad-keys"><summary><span class="name">Which key is which</span></summary></details>'),
+      + opt('id="move-pad"', 'Keys for moves', t('pad')) + (typeof MovePad === 'undefined' ? '' : '<details class="fold" id="pad-keys"><summary><span class="name">Which key is which</span></summary></details>')
+      + (typeof Hands === 'undefined' ? '' : `<div class="field" id="measure-hands"><span class="name">Measured hands</span><div class="row"><label class="check"><input type="checkbox" id="measured-on"> Times of these hands</label><a class="btn" href="train.html#hands">Measure</a></div><span class="desc">${t('measured')}</span></div>`),
     ll: () => `<p class="hint">${t('ll.intro')}</p>${[['coll', 'COLL'], ['zbll', 'ZBLL'], ['1lll', '1LLL']].map(([id, name]) => opt(`id="ll-${id}"`, name, t(`ll.${id}`))).join('')}`,
   };
 
@@ -110,6 +111,8 @@ const OptionsDrawer = (() => {
     dialog.querySelectorAll('#never-moves input').forEach((i) => { i.checked = never.includes(i.value); });
     $('avoid-m').value = Moves.avoidM() ? 'avoid' : 'rank';
     $('avoid-m').disabled = never.includes('M');
+    // (for who looks after the numbers: not on the simple page, unless in use)
+    if ($('measure-hands')) { const l = Object.values(p.measured || {}); $('measure-hands').hidden = !l.length && document.documentElement.dataset.look === 'simple'; $('measured-on').checked = l.some(x => !x.off); $('measured-on').closest('label').hidden = !l.length; }
   }
 
   // ---- what is chosen, kept
@@ -127,6 +130,7 @@ const OptionsDrawer = (() => {
     on('next-arrow', e => setPref({ arrow: e.checked }));
     on('familiar', e => setPref({ familiar: e.checked }));
     on('move-pad', e => setPref({ movePad: e.checked }));
+    if ($('measured-on')) on('measured-on', e => setPref({ measured: Object.fromEntries(Object.entries(SiteOptions.prefs().measured || {}).map(([k, x]) => [k, { ...x, off: e.checked ? undefined : 1 }])) }));
     dialog.querySelector('#step-names .row').addEventListener('change', (e) => { setPref({ stepNames: StepNames.set({ ...SiteOptions.prefs().stepNames, [e.target.dataset.step]: e.target.value }) }); });
     // (one color at least: the last one comes back, unless another is ticked soon)
     let none = 0;

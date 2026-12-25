@@ -1,0 +1,23 @@
+// Pair choice in headless Chrome with made-up times: four pairs to pick from, the best one, one that costs, one as good, the table with all four, the session; a phone.
+//   node test/choice-browser.js [screenshot dir]
+const assert = require('assert'), fs = require('fs'), path = require('path');
+const start = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/train/ahead.json'), 'utf8')).solves.find(s => s[1].length === 4)[0];
+const CUBE = [start, [['RF', "U R U R'", 1.0, [['U L', 1], ['U R', 1], ['U2 F', 1]]], ['FL', "R U'", 0.6, [['U L', 1], ['U R', 1.2], ['U2 F', 1.9]]], ['LB', "L U L'", 1.2, [['U L', 1], ['U R', 1], ['U2 F', 0.83]]], ['RB', "L U2 L'", 1.4, [['U L', 1.1], ['U R', 1.2], ['U2 F', 1.3]]]]];
+require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
+  const text = q => ev(`(document.querySelector(${JSON.stringify(q)})||{}).innerText||''`), key = k => ev(`(()=>{document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true}));return 1})()`), phase = p => until(`document.getElementById('frame').dataset.phase===${JSON.stringify(p)}`), at = p => ev(`ChoiceDrill.state.now.pairs.findIndex(x=>x.pair===${JSON.stringify(p)})`);
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const real=fetch;window.fetch=(u,o)=>/choice\\.json/.test(u)?Promise.resolve(new Response(${JSON.stringify(JSON.stringify({ '2h': [CUBE], oh: [] }))})):real(u,o)})()` });
+  await go('index.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9.06,colours:['white'],method:{'2h':'CFOP',oh:'CFOP'}}});cubeProfiles.signIn(p.id);return 1})()");
+  await go('train.html'); await until("document.querySelector('[data-drill=choice]')"); await ev("document.querySelector('[data-drill=choice]').click()"); const ready = "TrainFrame.state === 'stopped' && document.getElementById('train-title').innerText === 'Pair choice' && document.getElementById('frame-intro').innerText"; await until(ready); await shot('choice-start');
+  await key(' '); await phase('pick'); assert.strictEqual(await ev("document.querySelectorAll('.places .btn canvas').length"), 4); await sleep(300); await shot('choice-ask');
+  await key(String(await at('RF') + 1)); await phase('done'); assert.strictEqual(await text('#frame-question'), 'Right, the best one'); assert.match(await text('#frame-hint'), /^The quickest by itself is the .* pair, but it leaves worse ones/); await shot('choice-done');
+  // (2 times the fastest solver's: 9.06 s)
+  assert.deepStrictEqual(await ev("[...document.querySelectorAll('.choice-list tr')].slice(1).map(r=>r.lastChild.innerText)"), ['8.00 s', '+0.06 s', '+1.40 s', '+2.00 s']);
+  await ev("document.querySelector('.choice-list button').click()"); await sleep(200); await key(' '); await phase('pick');
+  await ev(`document.querySelectorAll('.places .btn')[${await at('LB')}].click()`); assert.strictEqual(await text('#frame-question'), 'Right, as good as the best one'); await sleep(200); await key(' '); await phase('pick');
+  await key(String(await at('FL') + 1)); assert.strictEqual(await text('#frame-question'), 'That one costs 1.40 s'); await sleep(200); await key(' '); await phase('pick'); await key(String(await at('RB') + 1)); await sleep(200); await key(' '); await phase('pick'); await key(String(await at('RF') + 1));
+  assert.deepStrictEqual([await ev('TrainSession.rows.length'), await ev('TrainSession.rows.filter(r=>r.bad).length')], [5, 2]); await ev("document.querySelector('.session-out').click()"); assert.strictEqual(await ev("ChoiceDrill.state.answers.filter(a=>a.out).length"), 1); await key('z');
+  await key('Escape'); await until(ready); assert.match(await text('.frame-list'), /3 times the best pair; the choices cost 0\.69 s a solve/); await shot('choice-lately');
+  await ev("document.querySelector('[data-hand=oh]').click()"); await until("/no cubes for this hand/.test(document.getElementById('frame-more').innerText)"); await ev("document.querySelector('[data-hand=\"2h\"]').click()"); await until("!document.getElementById('frame-go').disabled");
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await key(' '); await phase('pick'); await sleep(400); await shot('choice-390'); assert.ok(await ev("[...document.querySelectorAll('.places .btn')].every(b=>b.getBoundingClientRect().bottom<=innerHeight)")); await key('1'); await sleep(300); await shot('choice-390-done'); assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'));
+  console.log('pair choice passes');
+});

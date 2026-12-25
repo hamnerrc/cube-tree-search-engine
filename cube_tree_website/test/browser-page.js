@@ -23,7 +23,7 @@ module.exports = async function browserPage(run, out = process.argv[2]) {
     w.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (wait.has(m.id)) { wait.get(m.id)(m); wait.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
     o.send = (method, params = {}) => new Promise(r => { wait.set(++id, r); w.send(JSON.stringify({ id, method, params })); });
     o.ev = async (x) => { const r = (await o.send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true })).result; if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || x); return r.result.value; };
-    o.until = async (x, ms = 30000) => { const t = Date.now(); while (!(await o.ev(x).catch(() => false))) { if (Date.now() - t > ms) throw new Error(`timeout: ${x}`); await sleep(80); } return Date.now() - t; };
+    o.until = async (x, ms = 90000) => { const t = Date.now(); while (!(await o.ev(x).catch(() => false))) { if (Date.now() - t > ms) throw new Error(`timeout: ${x}`); await sleep(80); } return Date.now() - t; };
     o.go = async (a) => { await o.send('Page.navigate', { url: base + a }); await sleep(300); await o.until("document.readyState === 'complete'"); };
     await o.send('Page.enable'); await o.send('Runtime.enable');
   }

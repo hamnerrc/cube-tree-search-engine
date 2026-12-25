@@ -131,7 +131,7 @@ test('a profile saved with one alg per case as text is read as a list', () => {
 test('marks: known, learning, neither; own algs; all of it in the profile code', () => {
   const store = createProfileStore(memoryStorage()), p = store.create({ name: 'a' });
   store.setKnown(p.id, ['oll/1', 'oll/2'], true); store.setMark(p.id, 'oll/2', 'learning'); store.setMark(p.id, ['oll/3'], 'learning'); store.setMark(p.id, ['oll/3'], '');
-  assert.deepStrictEqual(store.algs(p.id), { main: {}, known: { 'oll/1': true }, learning: { 'oll/2': true }, perAlg: {}, own: {} });
+  assert.deepStrictEqual(store.algs(p.id), { main: {}, oneHand: {}, known: { 'oll/1': true }, learning: { 'oll/2': true }, perAlg: {}, own: {} });
   store.setMainAlg(p.id, 'oll/2', 'R U R'); store.setMainAlg(p.id, 'oll/9', 'R U R'); store.setOwnAlgs(p.id, 'oll/2', [{ alg: 'R U R' }]);
   store.setMainAlg(p.id, 'oll/9', "R' U R"); store.setMainAlg(p.id, 'oll/8', 'x'); store.setMainAlg(p.id, 'oll/8', 'x', false);
   assert.deepStrictEqual(store.algs(p.id).main, { 'oll/2': ['R U R'], 'oll/9': ['R U R', "R' U R"] });

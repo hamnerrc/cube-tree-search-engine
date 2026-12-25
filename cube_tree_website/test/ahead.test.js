@@ -23,3 +23,19 @@ for (const s of solves) {
 let s = null; for (let i = 0; i < 4; i++) s = Ahead.next(s, true); assert.deepStrictEqual(s, { dark: 1, last: [] }); for (let i = 0; i < 3; i++) s = Ahead.next(s, false); assert.deepStrictEqual(s, { dark: 0, last: [] });
 s = { dark: 2, last: [] }; for (const ok of [1, 0, 1, 0, 1, 1]) s = Ahead.next(s, ok); assert.strictEqual(s.dark, 2); s = Ahead.next(s, 1); assert.strictEqual(s.dark, 3);
 console.log(`look-ahead passes: ${solves.length} solves, ${n} questions, the pair moves in ${moved}`);
+// through a cross: every level has enough of them; the piece that is asked for moves, and the place said to be right is where it goes
+{
+  const { crosses } = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/train/crosses.json'), 'utf8')), asked = [];
+  for (let level = 0; level <= Ahead.TOP; level++) {
+    const l = Ahead.crossesAt(crosses, level); let k = 0; assert.ok(l.length >= 75, `level ${level}: ${l.length}`);
+    for (const c of l) for (const r of [0, 0.3, 0.6, 0.99]) {
+      const q = Ahead.crossQuestion(c, level, () => r); if (!q) continue; k++;
+      assert.strictEqual(Ahead.pairs(q.start), null, 'not solved yet'); assert.deepStrictEqual(Ahead.pairs(applyAlgorithm(q.start, q.moves)), [], 'solved, no pair in'); assert.strictEqual(!!q.part, level === 0);
+      const from = Ahead.stickers(q.start, q.pair, 'D', q.part), to = [...applyAlgorithm(IDS, q.moves)].map(x => x.charCodeAt(0) - 256), at = from.map(i => to.indexOf(i)), four = Ahead.places(q.start, q.moves, q.pair, Math.random, q.part), right = four.filter(x => x.right);
+      assert.strictEqual(from.length, { edge: 2, corner: 3 }[q.part] || 5); assert.notStrictEqual(String(at), String(from)); assert.strictEqual(right.length, 1); assert.strictEqual(new Set(four.map(x => x.face)).size, 4); at.forEach((i, j) => assert.strictEqual(right[0].face[i], q.start[from[j]]));
+    }
+    asked.push(k);
+  }
+  let x = null; for (let i = 0; i < 40; i++) x = Ahead.next(x, true, Ahead.TOP); assert.strictEqual(x.dark, Ahead.TOP);
+  console.log(`through the cross: ${crosses.length} crosses, ${asked.join(', ')} questions by level`);
+}

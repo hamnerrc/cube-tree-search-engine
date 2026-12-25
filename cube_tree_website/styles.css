@@ -596,10 +596,21 @@ details summary { cursor: pointer; color: var(--link); }
 .worth-name small { display: block; font-size: 11px; font-weight: normal; color: var(--dim); }
 .worth-learn[aria-pressed="true"] { background: var(--on); border-color: var(--on-line); }
 .worth-more { margin: 12px 0; }
+.onehand .worth-open { grid-template-columns: 48px minmax(0, 1fr); }
+.onehand-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.onehand-alg { display: grid; grid-template-columns: 116px minmax(0, 1fr) 52px; gap: 0 10px; align-items: baseline; width: 100%; padding: 4px 8px; border: 1px solid transparent; background: none; color: inherit; font: inherit; text-align: left; }
+.onehand-alg .kind { font-size: 12px; color: var(--dim); }
+button.onehand-alg { cursor: pointer; }
+button.onehand-alg:hover { border-color: var(--line); }
+button.onehand-alg[aria-pressed="true"] { background: var(--on); border-color: var(--on-line); }
 @media (max-width: 560px) {
   .worth-head, .worth-row { grid-template-columns: minmax(0, 1fr) 40px 58px 76px; gap: 0 8px; }
   .worth-open { grid-template-columns: 16px 40px minmax(0, 1fr); gap: 0 6px; }
   .worth-open canvas { width: 40px; height: 40px; }
+  .onehand-row { grid-template-columns: minmax(0, 1fr); }
+  .onehand .worth-open { grid-template-columns: 40px minmax(0, 1fr); }
+  .onehand-alg { grid-template-columns: minmax(0, 1fr) 44px; }
+  .onehand-alg .kind { grid-column: 1 / -1; }
 }
 
 .algs-main { --top: 42px; --tools-h: 40px; }

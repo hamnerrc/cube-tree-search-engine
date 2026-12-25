@@ -35,7 +35,7 @@ const TrainCases = (() => {
   // the alg the solver uses: their first own pick, else the best listed
   function algOf(marks, id, c) {
     const h = Hand.key(), main = (marks.main[id] || [])[0], own = main && (marks.own[id] || []).find(o => o.alg === main && o.cs[h] !== undefined);
-    return (main && c.algs.find(a => a.alg === main)) || (own ? { ...own, cs: own.cs[h] } : c.algs[0]);
+    return (main && c.algs.find(a => a.alg === main)) || (own ? Hands.own({ ...own, cs: own.cs[h], cost: own.cost[h] }, h) : c.algs[0]);
   }
   async function gather(sets) {
     const h = Hand.key(), marks = marksOf(), known = ((profile() || {}).answers || {}).knownSets || [], out = [];

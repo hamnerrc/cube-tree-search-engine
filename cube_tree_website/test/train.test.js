@@ -56,4 +56,15 @@ assert.ok(tried.size > 25, tried.size); console.log(`${made} positions before ${
   }
   assert.strictEqual(slices.size, 4); }
 assert.deepStrictEqual(Train.distinct([{ hold: '', moves: 'R U' }, { hold: '', moves: "R U R'" }, { hold: 'y', moves: 'R' }, { hold: '', moves: 'F U' }]).map(x => x.moves), ['R U', 'R', 'F U']);
+// a scramble of a white cross for the other colors: the same turns solve it, held so that that color is at the bottom
+{
+  Object.assign(global, require(J('ahead.js')));
+  const undo = a => a.split(' ').reverse().map(t => (t.endsWith('2') ? t : t.endsWith("'") ? t[0] : `${t}'`)).join(' '), M = "R U F' D2 L", white = relabelAlgForRotation(undo(M), 'x2');
+  for (const [c, k] of [['white', 'W'], ['yellow', 'Y'], ['green', 'G'], ['blue', 'B'], ['red', 'R'], ['orange', 'O']]) {
+    const f = applyAlgorithm(SOLVED_FACELETS, Train.scrambleFor(white, c)), done = cross.filter((h) => { const g = applyAlgorithm(f, `${h} ${M}`); return [0, 1, 2, 3, 4, 5].every(i => [...g.slice(9 * i, 9 * i + 9)].every(x => x === g[9 * i + 4])); });
+    assert.strictEqual(done.length, 1, c); assert.strictEqual(Train.bottomOf(done[0]), k);
+  }
+  const f = applyAlgorithm(SOLVED_FACELETS, "R U R'"), g = applyAlgorithm(SOLVED_FACELETS, "R U R' x");
+  assert.deepStrictEqual(Train.pairsIn(f, applyAlgorithm(f, "R U' R'")).map(p => p.join('')), ['GR']); assert.strictEqual(Train.pairsIn(applyAlgorithm(g, "U"), g).length, 3);
+}
 console.log('train passes');

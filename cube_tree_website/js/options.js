@@ -35,7 +35,7 @@ function loadSearchCriteria() {
 const SiteOptions = (() => {
   const LAST_SLOT = ['zbls', 'wv', 'sv', 'vls', 'hls', 'ols'], LAST_LAYER = ['coll', 'zbll', '1lll'];
   // what the pages are told about
-  const PREFS = ['theme', 'look', 'stickers', 'plastic', 'animSpeed', 'pace', 'metric', 'stepNames', 'ghost', 'arrow', 'familiar', 'movePad', 'never', 'avoidM'];
+  const PREFS = ['theme', 'look', 'stickers', 'plastic', 'animSpeed', 'pace', 'metric', 'stepNames', 'ghost', 'arrow', 'familiar', 'movePad', 'never', 'avoidM', 'measured'];
   const ANSWERS = ['speed', 'speedOh', 'hands', 'method', 'leftHanded', 'ohHand'];
   const VIEW = ['multislot', 'freePseudo', 'planning', 'llSets', 'lsSets'];
 
@@ -109,8 +109,9 @@ const SiteOptions = (() => {
     if (root.theme !== theme || what.has('stickers') || what.has('plastic')) window.dispatchEvent(new Event('themechange'));
     const any = (...l) => l.some(k => what.has(k));
     if (typeof Hand !== 'undefined') { if (what.has('hand')) Hand.reread(); if (any('leftHanded', 'ohHand', 'hands', 'method')) Hand.refresh(); }
-    if (typeof Moves !== 'undefined' && any('never', 'avoidM')) Moves.refresh();
-    if (typeof Pace !== 'undefined' && any('pace', 'speed', 'speedOh')) Pace.refresh();
+    if (typeof Hands !== 'undefined' && what.has('measured')) Hands.refresh();
+    if (typeof Moves !== 'undefined' && any('never', 'avoidM', 'measured')) Moves.refresh();
+    if (typeof Pace !== 'undefined' && any('pace', 'speed', 'speedOh', 'measured')) Pace.refresh();
   }
   if (typeof document !== 'undefined') {
     last = snapshot();

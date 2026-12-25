@@ -25,6 +25,11 @@ const Hand = (() => {
     const p = typeof cubeProfiles !== 'undefined' && cubeProfiles && cubeProfiles.active(), a = (p && p.answers) || {};
     return h === 'oh' ? a.ohHand === 'right' : !!a.leftHanded;
   }
+  /** a question to the step engine as this hand has it (mirrored for the other one), and what turns its solutions back */
+  function asked({ scramble, holds, views, ...args }) {
+    const other = mirrored(), M = a => (other ? AlgTools.mirrorAlg(a) : a);
+    return { args: { ...args, hand: get(), scramble: M(scramble), ...(holds ? { holds: holds.map(M) } : {}), ...(views ? { views: views.map(v => v.map(M)) } : {}) }, back: l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) })) };
+  }
   // the lists' name for the hand: '2h', 'oh', and '2hm', 'ohm' mirrored
   const key = () => get() + (mirrored() ? 'm' : '');
   // the switch was used on this profile, or an average for one hand is known: the simple page has it only then
@@ -70,5 +75,5 @@ const Hand = (() => {
   window.addEventListener('storage', (e) => { if (store() === localStorage && e.key === storeKey() && e.newValue) reread(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
-  return { get, set, mirrored, key, refresh, reread, onChange: f => listeners.push(f) };
+  return { get, set, mirrored, asked, key, refresh, reread, onChange: f => listeners.push(f) };
 })();

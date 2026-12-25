@@ -152,6 +152,18 @@ button.drill-alg:hover { background: var(--hover); }
 .answers.places .btn { position: relative; padding: 4px; }
 .answers.places .n { position: absolute; top: 6px; left: 9px; }
 .answers.places canvas { display: block; width: min(220px, 40vw); height: min(190px, 25vh); }
+.choice-list { border-collapse: collapse; margin: 0 auto; }
+.choice-list th { font-weight: 400; color: var(--dim); text-align: right; padding: 4px 12px; }
+.choice-list td { text-align: right; padding: 5px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
+.choice-list :is(th, td):first-child { text-align: left; }
+.choice-list .own { font-weight: 600; }
+.hands-list, .race-list { list-style: none; margin: 0; padding: 0; }
+.hands-list li, .race-list li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.race-list .alg { font-family: var(--notation); }
+.race-says { font-weight: 600; }
+.through { text-align: center; }
+.through .answers.places { grid-template-columns: repeat(4, auto); margin-top: 6px; }
+.through .answers.places canvas { width: min(150px, 20vw); height: min(130px, 16vh); }
 .pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
 .pair canvas { width: min(220px, 40vw); height: min(200px, 27vh); }
 .pair figcaption { display: grid; justify-items: center; gap: 2px; max-width: min(260px, 42vw); text-align: center; }
@@ -229,6 +241,11 @@ button.session-name:hover { color: var(--link); }
     .frame-field { padding: 2px 10px 6px; --answers: 172px; grid-template-rows: 58px minmax(120px, 1fr) 22px var(--answers); }
     .frame[data-drill="steps"] .frame-field { --answers: 50%; }
     .frame-moves { font-size: 16px; }
+    .choice-list { font-size: 14px; }
+    .choice-list :is(th, td) { padding: 4px 5px; }
+    .through .answers.places { grid-template-columns: auto auto; gap: 4px; margin-top: 2px; }
+    .through .answers.places .btn { padding: 0; }
+    .through .answers.places canvas { --h: min(76px, 9.5vh); width: calc(1.16 * var(--h)); height: var(--h); margin: 0 26px; }
     .drill-alg { font-size: 16px; }
     .session { grid-column: 1; grid-row: 4; border-left: 0; border-top: 1px solid var(--line-2); padding: 2px 10px; position: relative; min-height: 46px; justify-content: center; }
     .session-toggle { display: block; position: absolute; right: 6px; top: 6px; min-height: 34px; font-size: 13px; z-index: 1; }

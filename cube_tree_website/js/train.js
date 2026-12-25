@@ -102,7 +102,9 @@ const Train = (() => {
     const steps = () => { const l = [...d.steps.slice(-500), ...d.out].sort(byTime); return sitting(l, l.length ? l[l.length - 1].t : 0); };
     const tidy = (now) => { const l = steps(); if (d.out.length && (!l.length || now - l[l.length - 1].t > SITTING)) { d.out = []; return true; } const left = d.out.filter(r => l.includes(r)), less = left.length < d.out.length; d.out = left; return less; };
     const level = hand => (d.prefs.ahead || {})[hand] || { dark: 0, last: [] }, setLevel = (hand, x) => { d.prefs.ahead = { ...d.prefs.ahead, [hand]: x }; }, answers = hand => (d.ahead[hand] || { acts: [] }).acts;
-    const again = (hand) => { const { from, acts } = d.ahead[hand]; setLevel(hand, acts.reduce((x, a) => (a.out ? x : Ahead.next(x, a.ok)), from)); };
+    // (hand: '2h', 'oh', and '2h cross', 'oh cross' for the pair followed through a cross)
+    const nextOf = (hand, x, ok) => (/cross$/.test(hand) ? Ahead.next(x, ok, Ahead.TOP) : Ahead.next(x, ok));
+    const again = (hand) => { const { from, acts } = d.ahead[hand]; setLevel(hand, acts.reduce((x, a) => (a.out ? x : nextOf(hand, x, a.ok)), from)); };
     const change = (hand, ids, x) => { fresh(); const l = answers(hand).filter(a => ids.includes(String(a.t))); if (!l.length) return false; for (const a of l) { delete a.out; delete a.try; Object.assign(a, x); } again(hand); save(); return true; };
     return {
       data: d,
@@ -130,10 +132,10 @@ const Train = (() => {
         add(hand, a, n = 0) {
           fresh();
           let l = answers(hand); if (!l.length || a.t - l[l.length - 1].t > SITTING) d.ahead[hand] = { from: level(hand), acts: l = [] };
-          if (l.length >= 500) { const from = l.splice(0, 100).reduce((x, y) => (y.out ? x : Ahead.next(x, y.ok)), d.ahead[hand].from); d.ahead[hand].from = from; }
+          if (l.length >= 500) { const from = l.splice(0, 100).reduce((x, y) => (y.out ? x : nextOf(hand, x, y.ok)), d.ahead[hand].from); d.ahead[hand].from = from; }
           while (l.length && l[l.length - 1].t >= a.t) a.t++;      // (found by its time)
           l.push(n ? { ...a, out: 1, try: 1 } : a); tried('ahead', n);
-          setLevel(hand, n ? level(hand) : Ahead.next(level(hand), a.ok));
+          setLevel(hand, n ? level(hand) : nextOf(hand, level(hand), a.ok));
           save();
           return String(a.t);
         },
@@ -148,6 +150,14 @@ const Train = (() => {
     const l = steps.filter(r => r.step === step && r.hand === hand && r.own !== null).slice(-n);
     return l.length ? { n: l.length, lost: l.reduce((s, r) => s + Math.max(0, r.own - r.best), 0) / l.length } : null;
   }
-  return { bottomOf, holdsFor, seeded, dayOf, scramble, daily, position, positionLater, dailyLater, distinct, DRAWS, pick, parse, store, lately };
+  // a scramble for a white cross as one for a cross of another color: the same turns, seen from there
+  const SEEN = { white: '', yellow: 'x2', green: "x'", blue: 'x', red: 'z', orange: "z'" };
+  const scrambleFor = (scramble, colour) => (SEEN[colour] ? relabelAlgForRotation(scramble, SEEN[colour]) : scramble);
+  // which pairs a solution puts in, by their colors: [['G', 'R'], ...]; before, after: the cube
+  function pairsIn(before, after) {
+    const of = (f) => { for (const r of ['', 'x', 'x2', "x'", 'z', "z'"]) { const p = Ahead.pairs(r ? applyAlgorithm(f, r) : f); if (p) return p.map(x => [...x].sort().join('')); } return []; }, had = of(before);
+    return of(after).filter(p => !had.includes(p)).map(p => [...p]);
+  }
+  return { scrambleFor, pairsIn, bottomOf, holdsFor, seeded, dayOf, scramble, daily, position, positionLater, dailyLater, distinct, DRAWS, pick, parse, store, lately };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Train };

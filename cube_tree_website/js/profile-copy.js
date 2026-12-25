@@ -39,7 +39,7 @@ const ProfileCopy = (() => {
     }
     if (theirs('name', a.name, b.name) && atB.name) out.name = b.name;
     out.onboarded = !!(a.onboarded || b.onboarded);
-    const FIELDS = ['main', 'known', 'learning', 'perAlg', 'own'], x = a.algs || {}, y = b.algs || {}, of = (s, c) => { const o = {}; for (const f of FIELDS) if (s[f] && s[f][c] !== undefined) o[f] = s[f][c]; return Object.keys(o).length ? o : undefined; };
+    const FIELDS = ['main', 'oneHand', 'known', 'learning', 'perAlg', 'own'], x = a.algs || {}, y = b.algs || {}, of = (s, c) => { const o = {}; for (const f of FIELDS) if (s[f] && s[f][c] !== undefined) o[f] = s[f][c]; return Object.keys(o).length ? o : undefined; };
     out.algs = Object.fromEntries(FIELDS.map(f => [f, {}]));
     for (const c of new Set(FIELDS.flatMap(f => [...Object.keys(x[f] || {}), ...Object.keys(y[f] || {})]))) {
       const p = of(x, c), q = of(y, c), key = `alg:${c}`, v = { ...(theirs(key, p, q) ? q : p) };
@@ -72,7 +72,7 @@ const ProfileCopy = (() => {
   /** what is in a copy: { algs: cases with a mark, a star or an own alg, solves, reps, steps } */
   function holds(b) {
     const a = b.profile.algs || {};
-    return { algs: new Set(['main', 'known', 'learning', 'own'].flatMap(f => Object.keys(a[f] || {}))).size, solves: read(b, 'cubetree.history', []).length, reps: (read(b, 'cubetree.drill', {}).reps || []).length, steps: (read(b, 'cubetree.train', {}).steps || []).length };
+    return { algs: new Set(['main', 'oneHand', 'known', 'learning', 'own'].flatMap(f => Object.keys(a[f] || {}))).size, solves: read(b, 'cubetree.history', []).length, reps: (read(b, 'cubetree.drill', {}).reps || []).length, steps: (read(b, 'cubetree.train', {}).steps || []).length };
   }
   return { pack, unpack, is, merge, holds, lastOf, MARK };
 })();
