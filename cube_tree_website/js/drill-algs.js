@@ -38,11 +38,19 @@ const AlgsDrill = (() => {
     return Math.max(1, Math.round((own && own < 60 ? own * n : l.reduce((s, x) => s + x.should + (where() === 'cube' ? 9 : 3), 0)) / 60));
   }
 
+  // ---- new ones: some a day, the others wait
+  const daily = () => (DrillLearn.DAILY.includes(log().pref('daily')) ? log().pref('daily') : DrillLearn.USUAL);
+  const plan = () => DrillLearn.plan({ cases: T.cases, isNew, stats: log().stats(hand()), daily: daily(), now: Date.now() });
+  // the chosen ones that are neither known nor being learned
+  const unlearned = () => CasePicker.picked(T.all, T.choice(), 'every').filter(x => !x.mark);
+
   // ---- a question
   // one of these: by the order
   function choose(of) {
     const o = inOnce() && left();
     if (o) { const id = [...o.left, ...o.back].find(q => of.some(x => x.id === q)); if (id) return of.find(x => x.id === id); }
+    const wait = plan().waiting, come = of.filter(x => !wait.has(x.id));
+    if (come.length) of = come;
     const id = Drill.next(of, log().stats(hand()), { now: Date.now(), count: log().count, recent: recent.filter(q => of.some(x => x.id === q)) });
     return of.find(x => x.id === id);
   }
@@ -229,17 +237,30 @@ const AlgsDrill = (() => {
       ...l.map(id => ({ v: id, text: AlgData.set(id).name, title: AlgData.set(id).title, on: inIt.includes(id), press: () => change(() => T.choose(CasePicker.toggleSet(c, id))) })),
       { v: 'choose', text: caption('cases.choose'), key: '/', title: caption('cases.choose.title'), press: () => TrainFrame.pick() }] };
   }
+  // marks from here, and back again
+  let taken = null;
+  async function learn(ids, mark) { cubeProfiles.setMark(T.profile().id, ids, mark); taken = mark ? ids : null; if (await T.load()) TrainFrame.paint(); }
   const whichRow = () => ({ id: 'which', name: caption('cases.which'), options: Object.keys(WHICH).map(w => ({ v: w, text: caption(WHICH[w]), on: T.which() === w, press: () => { T.setWhich(w); T.pick(); TrainFrame.paint(); } })) });
   function settings() {
     const rows = [casesRow(), whichRow()], o = canOnce() && left(), w = where();
     if (chains().length) rows.push({ id: 'where', name: caption('drill.where'), options: ['screen', 'cube'].map(v => ({ v, text: caption(`drill.where.${v}`), title: caption(`drill.where.${v}.title`), on: w === v, press: () => { log().pref('where', v); log().pref('how', v); recent = []; TrainFrame.paint(); } })) });
+    if (T.which() === 'learning' && T.profile() && (taken || unlearned().length)) {
+      const n = unlearned().length;
+      rows.push({ id: 'learn', name: caption(n ? 'learn.not' : 'learn.now'), options: [...(n ? [{ v: 'all', text: caption(n === 1 ? 'learn.one' : 'learn.all', { n }), title: caption('learn.all.title'), press: () => learn(unlearned().map(x => x.id), 'learning') }] : []),
+        ...(taken ? [{ v: 'back', text: caption('learn.back'), title: caption('learn.back.title', { n: taken.length }), press: () => learn(taken, '') }] : [])] });
+    }
+    const p = inOnce() ? { new: 0, met: 0 } : plan();
+    if (p.new || (p.met && T.which() === 'learning')) {
+      const note = !p.new ? '' : [caption(p.new === 1 ? 'learn.wait.one' : 'learn.wait', { n: p.new }), !p.days ? '' : caption(p.days === 1 ? 'learn.days.one' : 'learn.days', { n: p.days })].filter(Boolean).join(', ');
+      rows.push({ id: 'daily', name: caption('learn.daily'), note, options: DrillLearn.DAILY.map(n => ({ v: String(n), text: n ? String(n) : caption('learn.daily.all'), title: n ? caption('learn.daily.title', { n }) : caption('learn.daily.all.title'), on: daily() === n, press: () => { log().pref('daily', n); TrainFrame.paint(); } })) });
+    }
     if (canOnce()) {
       const all = o || { left: T.cases.map(x => x.id), back: [], done: 0 }, n = all.left.length + all.back.length, isOn = inOnce();
       rows.push({ id: 'order', name: caption('drill.order'), note: isOn && n ? caption(o && o.done ? 'once.goOn' : 'once.all', { n, m: minutes(all) }) : '', options: [['cost', false], ['once', true]].map(([v, x]) => ({ v, text: caption(`drill.order.${v}`), title: caption(`drill.order.${v}.title`), on: isOn === x, press: () => { log().pref('order', v); TrainFrame.paint(); } })) });
     }
     return rows;
   }
-  const row = (ol, x, text, title) => { const li = ol.appendChild(el('li')); li.append(link(x, T.nameOf(x)), el('span', '', text)); if (title) li.title = title; };
+  const row = (ol, x, text, title, name) => { const li = ol.appendChild(el('li')); li.append(link(x, name || T.nameOf(x)), el('span', '', text)); if (title) li.title = title; };
   const section = (box, name) => { const s = box.appendChild(el('section', 'frame-list')); s.append(el('h3', '', name)); return s; };
   /** what costs the most, for these times: also for Recognition */
   function costly(box, stats, shouldOf) {
@@ -295,7 +316,7 @@ const AlgsDrill = (() => {
     offered: () => true,
     of: () => of(caption(`drill.where.${where()}`).toLowerCase()),
     init: () => { if (!log()) T.init(() => { if (TrainFrame.drill && TrainFrame.drill.pick) after(); }); },
-    open: (kind, id) => { T.only(kind === 'set' ? id : ''); if (!kind || kind === 'algs' || kind === 'set') log().pref('how', log().pref('where') || (log().pref('how') === 'cube' ? 'cube' : 'screen')); now = null; recent = []; return T.load(); },
+    open: (kind, id) => { taken = null; T.only(kind === 'set' ? id : ''); if (!kind || kind === 'algs' || kind === 'set') log().pref('how', log().pref('where') || (log().pref('how') === 'cube' ? 'cube' : 'screen')); now = null; recent = []; return T.load(); },
     start: () => { on = true; now = null; deal(); },
     close: () => { on = false; dealing++; now = null; },
     refresh: async () => { if (!await T.load() || !now) return; const same = x => T.all.find(y => y.id === x.id) || x; if (now.parts) now.parts = now.parts.map(same); else now.x = same(now.x); },

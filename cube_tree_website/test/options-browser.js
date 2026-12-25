@@ -7,7 +7,7 @@ const SCR = "R U2 B2 D' B2 F2 D' F2 R2 F2 U2 L2 R' F2 U' B' R2 D U' B U' R' B'";
 const LIST = [{ hold: 'x2', moves: "U L' D2 L B L' F" }, { hold: 'x2', moves: "U F R2 B2 R B' L'" }].map((x, i) => ({ ...x, seconds: 1.5 + i / 20, score: 1.5 + i / 20, stm: 7 }));
 const STAND_IN = `(() => { const Real = Worker, L = ${JSON.stringify(LIST)}; window.Worker = class { constructor(url, o) { if (!/step-worker/.test(url)) return new Real(url, o); }
   postMessage({ id }) { setTimeout(() => this.onmessage({ data: { id, done: true, result: { capped: false, nodes: 0, list: L } } }), 20); } terminate() {} }; })()`;
-const PAGES = { 'solver.html': "document.querySelectorAll('.pick').length === 2", 'algs.html': "document.querySelectorAll('.case-tile').length > 1 && /s /.test(document.getElementById('subset-note').textContent)", 'train.html': "TrainFrame.state === 'stopped'", 'solves.html': "document.readyState === 'complete' && !!document.getElementById('settings-btn')", 'index.html?profiles': "!!document.querySelector('[aria-label=\"cross colors\"] .colour-chip, .colour-row')" };
+const PAGES = { 'solver.html': "document.querySelectorAll('.pick').length === 2", 'algs.html': "document.querySelectorAll('.case-tile').length > 1 && /s /.test(document.getElementById('subset-note').textContent)", 'train.html': "TrainFrame.state === 'stopped'", 'comp.html': "document.documentElement.dataset.ready === '1'", 'solves.html': "document.readyState === 'complete' && !!document.getElementById('settings-btn')", 'index.html?profiles': "!!document.querySelector('[aria-label=\"cross colors\"] .colour-chip, .colour-row')" };
 const COUNT = `(() => { const seen = e => { if (e.closest('dialog:not([open])')) return false; const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== 'hidden' && !(e.closest('details:not([open])') && !e.closest('summary')); };
   return [...document.querySelectorAll('a[href], button, input:not([type=hidden], [type=range]), select, textarea, summary')].filter(e => seen(e) && !e.matches('.logo')).map(e => e.id || e.textContent.trim().slice(0, 20)); })()`;
 require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
@@ -106,8 +106,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await open('solver.html'); assert.strictEqual(await ev('document.documentElement.dataset.look'), 'simple');
   const n = await ev(COUNT); console.log(`simple Reconstruct: ${n.length} controls: ${n.join(', ')}`); assert.ok(n.length <= 15); await shot('simple-solver');
   for (const page of ['algs.html', 'train.html']) { await open(page); const l = await ev(COUNT); console.log(`simple ${page}: ${l.length}`); assert.ok(!await seen('.hand-switch') && !await seen('#more-menu') && !await seen('[data-setting=scrambles]')); await shot(`simple-${page.split('.')[0]}`); }
-  // tabs to come say in one place that they are not for the simple page
-  await ev("document.querySelector('.tabs').insertAdjacentHTML('beforeend','<a class=\"tab\" href=\"comp.html\">Comp sim</a><a class=\"tab\" href=\"solves.html\">Solves</a>')"); assert.ok(!await seen('.tab[href^="comp"]') && !await seen('.tab[href^="solves"]'));
+  assert.ok(!await seen('.tab[href^="comp"]') && !await seen('.tab[href^="solves"]'));
   // Full: all of it, at once
   await open('solver.html'); await drawer(); await pick('#look-select', 'full'); await close();
   for (const s of ['.hand-switch', '#method-select', '#scramble-prev', '.tab[href="solves.html"]', '#scramble-edit-btn', '#stickers-shown', '#zoom-in', '#pb-start', '#solve-title', '#solve-result', '#copy-btn', '#tools', '#solve-btn', '#suggest-whose button']) assert.ok(await seen(s), s);

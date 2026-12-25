@@ -68,4 +68,9 @@ again.add({ ...rep, id: 'coll/a', hand: '2h', alg: 'A', ok: true }); assert.deep
 // on a cube: after a miss only that step is noted, the one before it was right
 { const m = { x: {}, getItem(k) { return this.x[k] ?? null; }, setItem(k, v) { this.x[k] = v; } }, d = Drill.store(m, 'd'), parts = [{ id: 'oll/1', alg: 'R', rec: 0.4, turn: 1 }, { id: 'pll/2', alg: 'U', rec: 0.5, turn: 1.5 }], done = bad => { const n = d.data.reps.length; d.solve({ now: 1.7e12 + n * 1e4, hand: '2h', time: 4, bad, parts }); return d.data.reps.slice(n).map(r => [r[1], r[6]]); };
   assert.deepStrictEqual([done(-1), done(1), done(0)], [[['oll/1', 1], ['pll/2', 1]], [['pll/2', 0]], [['oll/1', 0]]]); }
+// where the time goes: the middle of the right answers without the taps, beside the quickest quarter; two sets kept apart; under ten answers nothing is said
+{
+  const reps = []; for (let i = 0; i < 20; i++) { reps.push([i, `zbll/a${i}@1`, '2h', 'corners', 0.5 + i * 0.05, 0, 1, '', 0, 0], [i, `zbll/a${i}@0`, '2h', 'edges', 0.8, 0, i % 5 ? 1 : 0, '', 0, 0], [i, `pll/b${i}`, '2h', 'corners', 9, 0, 1, '', 0, 0]); if (i < 9) reps.push([i, `zbll/a${i}@0`, '2h', 'auf', 1, 0, 1, '', 0, 0]); }
+  const l = Drill.where(reps, '2h', id => id.startsWith('zbll/')); assert.deepStrictEqual(l.map(r => r.part), ['corners', 'edges']); assert.ok(Math.abs(l[0].time - 0.975) < 1e-9 && Math.abs(l[0].could - 0.75) < 1e-9); assert.ok(Math.abs(l[1].missed - 0.2) < 1e-9 && l[1].time === 0.8 && l[1].could === 0.8);
+}
 console.log(`drill passes: PLL and OLL odds right; in 300 repetitions the missed case came ${n('c5')} times, the slow one ${n('c9')}, others ${Math.min(...often)} to ${Math.max(...often)}`);

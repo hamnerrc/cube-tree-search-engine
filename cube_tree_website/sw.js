@@ -11,7 +11,7 @@
  *   A new release counts as whole once it also has the new version of every list that was there; until then it is used only while there is a connection.
  */
 'use strict';
-const LOOSE = 'cubetree-1', RELEASE = 'cubetree-r', WAIT = 800, ANSWER = 400, FRESH = 60e3, HALF = 10 * 60e3, DAY = 24 * 60 * 60e3, PAGES = ['index.html', 'solver.html', 'algs.html', 'train.html', 'solves.html'];
+const LOOSE = 'cubetree-1', RELEASE = 'cubetree-r', WAIT = 800, ANSWER = 400, FRESH = 60e3, HALF = 10 * 60e3, DAY = 24 * 60 * 60e3, PAGES = ['index.html', 'solver.html', 'algs.html', 'train.html', 'comp.html', 'solves.html'];
 const full = a => new URL(a, self.registration.scope).href, bare = a => a.split('?')[0], sleep = ms => new Promise(r => setTimeout(r, ms));
 // (checked: when the network last said what is live; sure: past the caches on the way; slow: when it last did not answer in time)
 let live = null, checked = 0, sure = 0, slow = 0;

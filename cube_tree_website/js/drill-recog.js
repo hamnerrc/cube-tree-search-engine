@@ -6,7 +6,7 @@
 'use strict';
 
 const RecogDrill = (() => {
-  const { el } = TrainFrame, T = TrainCases, A = AlgsDrill, P = RecogParts, { sec } = A;
+  const { el } = TrainFrame, T = TrainCases, A = AlgsDrill, P = RecogParts, G = RecogAngles, { sec } = A;
   const AUF_N = { '': 0, U: 1, U2: 2, "U'": 3 }, TURNS = ['', 'U', 'U2', "U'"];
   let now = null, recent = [], last = '', cues = null;     // now: { x, face, four, phase: 'see' | 'pick' | 'done' }, { x, part, id, at, face, only, picks, phase }, or { x, id, auf, face, ends, cued, phase: 'see' | 'done' }
   const log = () => T.log;
@@ -15,9 +15,11 @@ const RecogDrill = (() => {
   const mates = x => T.all.filter(y => y.set === x.set), canLook = () => T.cases.some(x => mates(x).length >= 4);
   // sets whose algs finish the cube but for a last turn (AUF)
   const ends = x => AlgData.set(x.set).last && !x.open, canAuf = () => T.cases.some(ends);
+  // sets whose algs leave a PLL
+  const before = x => ['oll', 'ocll'].includes(x.set);
   // (what was stored before there was a menu: how = screen, cube, look or auf)
-  const READS = ['look', 'corners', 'edges', 'both', 'auf'], PARTS = { corners: ['corners'], edges: ['edges'], both: ['corners', 'edges'] };
-  const inParts = w => (T.cases.filter(x => PARTS[w].every(p => P.has(x.set, p)))), can = w => (w === 'look' ? canLook() : w === 'auf' ? canAuf() : inParts(w).length > 0);
+  const READS = ['look', 'corners', 'edges', 'both', 'angles', 'pll', 'auf'], PARTS = { corners: ['corners'], edges: ['edges'], both: ['corners', 'edges'] };
+  const inParts = w => (T.cases.filter(x => PARTS[w].every(p => P.has(x.set, p)))), can = w => (w === 'look' ? canLook() : w === 'auf' ? canAuf() : w === 'pll' ? T.cases.some(before) : w === 'angles' ? T.cases.some(x => G.has(x.set)) : inParts(w).length > 0);
   const read = () => { const w = log().pref('read') || (log().pref('how') === 'auf' ? 'auf' : 'look'); return can(w) ? w : READS.find(can) || 'look'; };
   // ---- what the four are taken from
   const MIXES = ['near', 'corners', 'edges', 'shape'], canMix = () => T.cases.some(x => P.has(x.set, 'corners') && P.has(x.set, 'edges')), mix = () => (canMix() && MIXES.includes(log().pref('mix')) ? log().pref('mix') : 'near');
@@ -58,6 +60,12 @@ const RecogDrill = (() => {
     it.pick = c;
     it.ok = c.x === it.x;
     const off = log().lookReach();
+    if (it.angle) {
+      it.act = log().part({ now: Date.now(), id: it.id, hand: Hand.key(), how: 'angle', rec: Math.max(0, it.rec - off), ok: it.ok, said: it.ok ? '' : c.id, try: log().trying('angle') });
+      last = it.ok ? [openNext(it.shape), caption('drill.look.right', { name: T.nameOf(it.x), t: sec(Math.max(0, it.rec - off)) })].filter(Boolean).join(' · ') : '';
+      answered(it);
+      return;
+    }
     it.act = log().look({ now: Date.now(), id: it.x.id, hand: Hand.key(), rec: it.rec, should: it.x.rec, pick: it.ok ? '' : c.id, try: log().trying('look') });
     last = it.ok ? caption('drill.look.right', { name: T.nameOf(it.x), t: sec(Math.max(0, it.rec - off)) }) : '';
     answered(it);
@@ -68,7 +76,58 @@ const RecogDrill = (() => {
     it.phase = 'done';
     it.t2 = performance.now();
     TrainFrame.paint();
-    if (it.ends) TrainFrame.show(it.face, { marks: [it.ends.cues[0].at] });
+    if (it.ends) TrainFrame.show(it.face, { marks: [it.ends.cues[0].at] }); else if (it.pll) TrainFrame.show(it.face, { marks: it.cues.at });
+  }
+
+  // ---- from one angle to all four (recog-angles.js): a case from the open sides of its shape, then which of four of that shape it is, seen from there, with the turn before its alg
+  const kept = () => log().pref('angles') || {}, shapesNow = () => G.shapes(T.cases);
+  // called by its part of the set, or by what the names of its cases begin with
+  function shapeName(shape) {
+    const x = shape.cases[0], sub = AlgData.set(x.set).subs, own = sub.length > 1 && sub.find(s => s[0] === x.group);
+    if (own) return own[1];
+    const l = mates(x).filter(y => G.shapeOf(y) === shape.key).map(y => y.name);
+    let n = l[0].length;
+    while (l.some(m => m.slice(0, n) !== l[0].slice(0, n))) n--;
+    return l[0].slice(0, n) || x.name;
+  }
+  const algOf = (it, c) => (it.angle && G.turnFrom(c.x, c.q) ? `(${TURNS[G.turnFrom(c.x, c.q)]}) ${c.x.alg.alg}` : c.x.alg.alg);
+  const colored = (at, side) => { const ring = 'GOBR'; return [...CaseDiagram.toColours(at)].map(c => (ring.includes(c) ? ring[(ring.indexOf(c) + side) % 4] : c)).join(''); };
+  function dealAngle() {
+    const shapes = shapesNow(), st = log().stats('angle'), should = log().partPace('angle'), all = G.pool(shapes, st, kept()).map(i => ({ ...i, should }));
+    const id = Drill.next(all, st, { now: Date.now(), count: log().count, recent }), it = all.find(y => y.id === id), { x, q } = it, shape = shapes.find(s => s.key === G.shapeOf(x)), angle = G.view(it.at);
+    recent = [...recent, id].slice(-6);
+    const face = colored(it.at, Math.floor(Math.random() * 4)), near = [];
+    // the others of its shape as they look from here, the ones most alike
+    for (const y of mates(x)) if (y !== x && G.shapeOf(y) === shape.key) for (const s of G.sides(y)) if (s.view === angle) near.push({ x: y, id: `${y.id}@${s.q}`, q: s.q, ...Drill.nearest(face, [0, 1, 2, 3].map(n => colored(s.at, n))) });
+    const others = shuffle(near.filter(o => o.n)).sort((a, b) => a.n - b.n).filter((o, i, l) => l.findIndex(p => p.x === o.x) === i).slice(0, 3);
+    begin({ x, id, q, face, four: shuffle([...others, { x, id, q, n: 0, view: face }]), look: true, angle, shape });
+  }
+  /** opens the next angle of this shape when the open ones are quick: what is said of it, or '' */
+  function openNext(shape) {
+    const v = G.nextOf(shape, log().stats('angle'), kept());
+    if (!v) return '';
+    log().pref('angles', { ...kept(), [shape.key]: [...G.open(shape, kept()), v] });
+    return caption('recog.angles.opened', { shape: shapeName(shape) });
+  }
+  // a shape from one angle, only the last layer's color
+  const anglePicture = (shape, angle) => { const k = el('canvas'), at = G.items(shape, angle)[0].at; k.setAttribute('aria-hidden', 'true'); CaseDiagram.topView(k, [...at].map(c => (c === 'U' ? c : '.')).join('')); return k; };
+  function angleLists(box) {
+    const st = log().stats('angle'), l = shapesNow().map(shape => ({ shape, on: G.open(shape, kept()), at: shape.angles.map(v => G.state(shape, v, st)) }));
+    const met = r => r.at.some(s => s.n), slow = r => Math.max(...r.at.map(s => s.time)), s = A.section(box, caption('recog.angles.table')), table = el('div', 'angle-table');
+    s.classList.add('wide');
+    s.append(el('p', 'drill-count', caption('recog.angles.how')), table);
+    for (const { shape, on, at } of l.sort((a, b) => met(b) - met(a) || slow(b) - slow(a)).slice(0, 8)) {
+      const row = table.appendChild(el('div', 'angle-row'));
+      row.append(el('span', 'name', shapeName(shape)));
+      shape.angles.forEach((v, i) => {
+        const b = row.appendChild(el('button', 'btn')), y = at[i], is = on.includes(v);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(is));
+        b.title = caption('recog.angles.cell', { n: y.seen, total: y.of });
+        b.append(anglePicture(shape, v), el('span', '', y.time !== null ? `${y.time.toFixed(2)} s` : caption(is ? 'recog.angles.open' : 'recog.angles.shut')));
+        b.addEventListener('click', () => { const next = is ? on.filter(o => o !== v) : [...on, v]; if (next.length) log().pref('angles', { ...kept(), [shape.key]: next }); TrainFrame.lists(); });
+      });
+    }
   }
 
   // ---- the corners, or the edges, by themselves: as many stickers in color as it takes to tell them, and no more
@@ -144,6 +203,42 @@ const RecogDrill = (() => {
     return k;
   }
 
+  // ---- the PLL after an OLL alg, told before the alg by three stickers (see-pll.js). The first time a case comes its rule is shown, and that answer isn't counted
+  const ruled = new Set();
+  function dealPll() {
+    const all = T.cases.filter(before).map(x => ({ id: x.id, chance: x.chance, should: log().partPace('pll') })), id = Drill.next(all, log().stats('pll'), { now: Date.now(), count: log().count, recent }), x = T.cases.find(y => y.id === id), cues = SeePll.cues(x.alg.alg);
+    recent = [...recent, id].slice(-6);
+    const d = SeePll.deal(x.alg.alg), side = Math.floor(Math.random() * 4), ring = 'GOBR', st = log().stats('pll')[id], cued = !(st && st.n) && !ruled.has(id);
+    // (yellow on top, any side in front)
+    const paint = c => { const y = { W: 'Y', Y: 'W', R: 'O', O: 'R' }[c] || c; return ring.includes(y) ? ring[(ring.indexOf(y) + side) % 4] : y; }, face = [...d.face].map(paint).join('');
+    const rule = Object.fromEntries(['right', 'diagonal'].map(k => [k, SeePll.colors(d.face, cues, k).map(paint)]));
+    ruled.add(id);
+    begin({ pll: true, x, id, face, cues, rule, right: d.kind, cued }, cued ? cues.at : []);
+  }
+  function sayPll(n) {
+    const it = now, kind = SeePll.KINDS[n];
+    if (!it || !it.pll || it.phase !== 'see' || !it.t0 || !kind) return;
+    it.rec = (performance.now() - it.t0) / 1000;
+    it.said = kind;
+    it.ok = kind === it.right;
+    if (!it.cued) it.act = log().part({ now: Date.now(), id: it.id, hand: Hand.key(), how: 'pll', rec: it.rec, ok: it.ok, said: it.ok ? '' : kind, try: log().trying('pll') });
+    last = it.ok ? caption('drill.look.right', { name: caption(`recog.pll.${kind}`), t: sec(it.rec) }) : '';
+    answered(it);
+  }
+  function pllRule(it) {
+    const box = el('p', 'drill-rule pll-rule');
+    for (const k of ['right', 'diagonal']) { const part = box.appendChild(el('span', '', `${caption(`recog.pll.${k}`)} `)); for (const c of it.rule[k]) { const s = part.appendChild(el('i', 'swatch')); s.style.background = cubeLook().colours[c][1]; s.title = caption(`paint.color.${c}`); } }
+    box.append(el('span', '', caption('recog.pll.else')));
+    return box;
+  }
+  function paintPll(it) {
+    const done = it.phase === 'done', alg = done ? A.algButton([it.x.alg.alg], () => TrainFrame.show(it.face, { alg: it.x.alg.alg, play: true })) : el('span', 'drill-alg', it.x.alg.alg), q = [el('span', '', T.nameOf(it.x)), alg];
+    if (done) return { phase: 'done', question: q, hint: caption('recog.pll.was', { kind: caption(`recog.pll.${it.right}`).toLowerCase() }), answer: [pllRule(it), el('p', 'drill-note', caption('recog.pll.play'))] };
+    const row = el('div', 'answers turns');
+    SeePll.KINDS.forEach((k, i) => { const b = choice(i, [el('span', '', caption(`recog.pll.${k}`))], () => sayPll(i)); b.dataset.kind = k; row.append(b); });
+    return { phase: 'see', question: q, hint: [last, caption('recog.pll.ask')].filter(Boolean).join(' · '), answer: [row, it.cued ? pllRule(it) : ''] };
+  }
+
   // ---- the last turn. Each case from each side is learned by itself
   // the turns before the last one: the U turn of this position, then the alg
   const startOf = (x, auf) => [AlgData.AUF[(AUF_N[x.alg.pre || ''] + 4 - AUF_N[auf]) % 4], x.alg.alg].filter(Boolean).join(' ');
@@ -175,7 +270,7 @@ const RecogDrill = (() => {
   function deal() {
     if (!T.cases.length) { TrainFrame.stop(); return; }
     if (goOn(now)) { beginPart('edges', now.x, now.q, now.face); return; }
-    if (PARTS[read()]) dealPart(); else if (read() === 'auf') { if (canAuf()) dealAuf(); else TrainFrame.stop(); } else dealLook();
+    if (PARTS[read()]) dealPart(); else if (read() === 'angles') { if (can('angles')) dealAngle(); else TrainFrame.stop(); } else if (read() === 'pll') { if (T.cases.some(before)) dealPll(); else TrainFrame.stop(); } else if (read() === 'auf') { if (canAuf()) dealAuf(); else TrainFrame.stop(); } else dealLook();
   }
   function tap() {
     const it = now, t = performance.now();
@@ -200,7 +295,7 @@ const RecogDrill = (() => {
     if (it.phase === 'see') return { phase: 'see', question: caption('drill.ask.alg'), hint: last, answer: '' };
     if (it.phase === 'pick') {
       const box = el('div', 'answers four');
-      it.four.forEach((c, i) => box.append(choice(i, [el('span', 'alg', c.x.alg.alg), el('span', 'name', T.nameOf(c.x))], () => choose(i))));
+      it.four.forEach((c, i) => box.append(choice(i, [el('span', 'alg', algOf(it, c)), el('span', 'name', T.nameOf(c.x))], () => choose(i))));
       return { phase: 'pick', cube: false, question: caption('drill.hint.pick'), hint: '', answer: box };
     }
     return sideBySide(it, it.pick.view);
@@ -222,7 +317,7 @@ const RecogDrill = (() => {
     for (const [c, text] of [[it, 'drill.look.was'], [it.pick, 'drill.look.took']]) {
       const f = box.appendChild(el('figure')), k = f.appendChild(el('canvas')), cap = f.appendChild(el('figcaption'));
       k.setAttribute('aria-hidden', 'true');
-      if (it.part) { const p = c === it ? it.picks.find(y => y.key === it.right) : c, name = partName(p, it.part); cap.append(el('span', '', caption(text)), it.part === 'edges' ? A.link(p.x, name) : el('span', '', name)); } else cap.append(el('span', '', caption(text)), A.link(c.x, T.nameOf(c.x)), el('span', 'alg', c.x.alg.alg));
+      if (it.part) { const p = c === it ? it.picks.find(y => y.key === it.right) : c, name = partName(p, it.part); cap.append(el('span', '', caption(text)), it.part === 'edges' ? A.link(p.x, name) : el('span', '', name)); } else cap.append(el('span', '', caption(text)), A.link(c.x, T.nameOf(c.x)), el('span', 'alg', algOf(it, c)));
     }
     pictures();
     const b = el('button', 'btn', caption('drill.look.whole'));
@@ -230,14 +325,15 @@ const RecogDrill = (() => {
     b.addEventListener('click', () => { all = !all; b.textContent = caption(all ? (it.part ? 'recog.only' : 'drill.look.only') : 'drill.look.whole'); pictures(); });
     return { phase: 'done', cube: false, question: caption(it.part ? 'recog.told' : 'drill.look.differ'), hint: '', answer: [box, b] };
   }
-  const paint = () => (!now ? { phase: 'wait', cube: false, question: caption('drill.loading') } : now.look ? paintLook(now) : now.part ? paintPart(now) : paintAuf(now));
+  const paint = () => (!now ? { phase: 'wait', cube: false, question: caption('drill.loading') } : now.look ? paintLook(now) : now.part ? paintPart(now) : now.pll ? paintPll(now) : paintAuf(now));
   const foot = () => ({ go: !now ? '' : (now.look || now.part) && now.phase === 'see' ? caption('drill.go.known') : now.phase === 'done' ? caption('train.next') : '' });
 
   // ---- stopped
-  const kindOf = w => (w === 'both' ? 'corners' : w);
+  function readAs(v) { log().pref('read', v); log().pref('how', kindOf(v)); recent = []; TrainSession.open(session); TrainFrame.paint(); }
+  const kindOf = w => ({ both: 'corners', angles: 'angle' }[w] || w);
   function settings() {
     const w = read(), rows = [A.casesRow(), A.whichRow()];
-    rows.push({ id: 'read', name: caption('recog.read'), options: READS.filter(v => can(v) || v === w).map(v => ({ v, text: caption(`recog.read.${v}`), title: caption(`recog.read.${v}.title`), on: w === v, press: () => { log().pref('read', v); log().pref('how', kindOf(v)); recent = []; TrainSession.open(session); TrainFrame.paint(); } })) });
+    rows.push({ id: 'read', name: caption('recog.read'), options: READS.filter(v => can(v) || v === w).map(v => ({ v, text: caption(`recog.read.${v}`), title: caption(`recog.read.${v}.title`), on: w === v, press: () => readAs(v) })) });
     if (w === 'look' && canMix()) rows.push({ id: 'mix', name: caption('recog.mix'), options: MIXES.map(v => ({ v, text: caption(`recog.mix.${v}`), title: caption(`recog.mix.${v}.title`), on: mix() === v, press: () => { log().pref('mix', v); TrainFrame.paint(); } })) });
     return rows;
   }
@@ -262,15 +358,36 @@ const RecogDrill = (() => {
     for (const part of PARTS[read()]) {
       const st = log().stats(part), pace = log().partPace(part), all = positions(part), seen = all.filter(a => st[a.id] && st[a.id].n), title = PARTS[read()].length > 1 ? caption(`recog.read.${part}`) : '';
       if (seen.length) box.append(el('p', 'drill-count', `${title ? `${title}: ` : ''}${caption('recog.seen', { n: seen.length, total: all.length })}`));
-      const rows = seen.map((a) => { const s = st[a.id], bad = s.oks.filter(o => !o).length, over = s.times.length ? Math.max(0, Drill.middle(s.times) - pace) : 0; return { x: a.of[0][0], bad, over, s: Drill.loss(s, pace), text: bad ? caption('drill.costs.missed', { n: bad, of: s.oks.length }) : caption('drill.costs', { t: over.toFixed(2) }) }; }).filter(r => r.bad || r.over > 0.1);
+      const rows = seen.map((a) => { const s = st[a.id], bad = s.oks.filter(o => !o).length, over = s.times.length ? Math.max(0, Drill.middle(s.times) - pace) : 0; return { id: a.id, x: a.of[0][0], bad, over, s: Drill.loss(s, pace), text: bad ? caption('drill.costs.missed', { n: bad, of: s.oks.length }) : caption('drill.costs', { t: over.toFixed(2) }) }; }).filter(r => r.bad || r.over > 0.1);
       if (!rows.length) continue;
       const ol = A.section(box, title ? `${title}: ${caption('drill.auf.costly').toLowerCase()}` : caption('drill.auf.costly')).appendChild(el('ol', 'drill-list'));
-      for (const c of rows.sort((a, b) => b.s - a.s).slice(0, 8)) A.row(ol, c.x, c.text);
+      for (const c of rows.sort((a, b) => b.s - a.s).slice(0, 8)) A.row(ol, c.x, c.text, '', part === 'corners' ? cornerName(c.id) : '');
+    }
+  }
+  // ---- where the time goes: a row a part, the most to gain first. A press goes to its drill
+  const TO = { case: 'look', corners: 'corners', edges: 'edges', angle: 'angles', auf: 'auf', pll: 'pll' };
+  function whereList(box) {
+    const sets = new Set(T.cases.map(x => x.set)), l = Drill.where(log().data.reps, Hand.key(), id => sets.has(id.split('/')[0]));
+    if (l.length < 2) return;
+    const s = A.section(box, caption('where.title')), most = Math.max(...l.map(r => r.time)), ol = el('ol', 'where-list');
+    s.classList.add('wide');
+    s.append(el('p', 'drill-count', caption('where.how')), ol);
+    for (const r of l) {
+      const b = ol.appendChild(el('li')).appendChild(el('button', 'where-row')), bar = el('span', 'where-bar');
+      b.type = 'button';
+      b.dataset.part = r.part;
+      for (const [k, t] of [['could', r.could], ['over', r.time - r.could]]) bar.appendChild(el('i', k)).style.width = `${100 * t / most}%`;
+      b.append(el('span', 'name', caption(`where.${r.part}`)), bar, el('span', 'time', r.time - r.could < 0.015 ? `${r.time.toFixed(2)} s` : caption('where.time', { t: r.time.toFixed(2), could: r.could.toFixed(2) })));
+      b.addEventListener('click', () => { if (r.part === 'alg') { T.give({ choice: T.choice(), which: T.which() }); location.hash = 'algs'; return; } readAs(TO[r.part]); TrainFrame.lists(); });
+      if (r.part !== 'alg' && !can(TO[r.part])) b.disabled = true;
     }
   }
   function lists(box) {
+    whereList(box);
     if (PARTS[read()]) { partLists(box); return; }
     if (read() === 'auf') { aufLists(box); return; }
+    if (read() === 'angles') { angleLists(box); return; }
+    if (read() === 'pll') { A.costly(box, log().stats('pll'), () => log().partPace('pll')); return; }
     A.costly(box, log().stats('look'), x => x.rec);
     const pairs = [];
     for (const x of T.cases) for (const [b, n] of Object.entries(log().mixed(x.id))) { const y = T.all.find(z => z.id === b); if (y && (x.id < b || !log().mixed(b)[x.id])) pairs.push({ x, y, n }); }
@@ -279,8 +396,8 @@ const RecogDrill = (() => {
     for (const p of pairs.sort((a, b) => b.n - a.n).slice(0, 5)) ol.appendChild(el('li', '', `${T.nameOf(p.x)} · ${T.nameOf(p.y)}`));
   }
   function sessionList() {
-    const w = read(), off = w === 'look' ? log().lookReach() : 0, called = (s, a) => (a.how === 'corners' ? cornerName(s) : T.named(s.split('@')[0])), of = PARTS[w] ? PARTS[w].flatMap(p => log().session(p, Hand.key())).sort((a, b) => b.now - a.now) : log().session(w, Hand.key());
-    return of.map((a) => { const bad = w === 'look' ? !!a.pick : !a.ok, t = Math.max(0, a.rec - off); return { ...a, name: called(a.case, a), bad, t, text: a.pick || (PARTS[w] && a.said) ? caption('session.said', { name: called(a.pick || a.said, a) }) : bad ? caption('session.missed') : sec(t) }; });
+    const w = read(), off = w === 'look' ? log().lookReach() : 0, called = (s, a) => (a.how === 'corners' ? cornerName(s) : T.named(s.split('@')[0])), of = PARTS[w] ? PARTS[w].flatMap(p => log().session(p, Hand.key())).sort((a, b) => b.now - a.now) : log().session(kindOf(w), Hand.key());
+    return of.map((a) => { const bad = w === 'look' ? !!a.pick : !a.ok, t = Math.max(0, a.rec - off); return { ...a, name: called(a.case, a), bad, t, text: w === 'pll' && a.said ? caption('session.said', { name: caption(`recog.pll.${a.said}`).toLowerCase() }) : a.pick || ((PARTS[w] || w === 'angles') && a.said) ? caption('session.said', { name: called(a.pick || a.said, a) }) : bad ? caption('session.missed') : sec(t) }; });
   }
   const session = { list: sessionList, takeOut: (...ids) => { log().takeOut(...ids); A.after(); }, bringBack: (id) => { log().bringBack(id); A.after(); }, again: (id) => { const a = sessionList().find(x => x.id === id); if (a) A.shown(a.case.split('@')[0]); } };
 
@@ -290,12 +407,12 @@ const RecogDrill = (() => {
     name: () => caption('recog.title'),
     // (the simple page has it where it is in use)
     offered: () => !simpleLook(T.profile()) || Drill.SIGHTS.includes(log().pref('how')),
-    of: () => A.of(caption(`recog.read.${read()}`).toLowerCase()),
+    of: () => A.of(read() === 'pll' ? caption('recog.read.pll') : caption(`recog.read.${read()}`).toLowerCase()),
     intro: () => caption(`recog.intro.${read()}`),
     cant: () => A.cant() || (READS.some(can) ? '' : caption('recog.few')),
     init: () => {},
     open: async (kind, id) => { T.only(kind === 'set' ? id : ''); now = null; recent = []; last = '';
-      if (!cues) { const r = await fetch('data/train/cues.json?v=29969893', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); cues = await r.json(); }
+      if (!cues) { const r = await fetch('data/train/cues.json?v=29970043', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); cues = await r.json(); }
       if (!await T.load()) return false;
       log().pref('how', kindOf(read()));
       return true;
@@ -304,7 +421,7 @@ const RecogDrill = (() => {
     close: () => { now = null; },
     refresh: async () => { if (await T.load() && now) now.x = T.all.find(y => y.id === now.x.id) || now.x; },
     pick: box => A.pick(box),
-    key: (e) => { if (!/^[1-6]$/.test(e.key) || !now) return false; if (now.part) choosePart(e.key - 1); else if (e.key > 4) return false; else if (now.look) choose(e.key - 1); else sayTurn(e.key - 1); return true; },
+    key: (e) => { if (!/^[1-6]$/.test(e.key) || !now) return false; if (now.part) choosePart(e.key - 1); else if (e.key > 4) return false; else if (now.look) choose(e.key - 1); else if (now.pll) sayPll(e.key - 1); else sayTurn(e.key - 1); return true; },
   });
   return { get state() { return { now, cases: T.cases, log: log(), read: read() }; } };
 })();

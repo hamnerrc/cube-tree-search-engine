@@ -7,7 +7,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep, tab }) => {
   const phase = () => ev("TrainFrame.state==='running'?document.getElementById('frame').dataset.phase:TrainFrame.state"), ready = n => until(`TrainFrame.state === 'stopped' && AlgsDrill.state.cases.length === ${n}`), set = (row, v) => click(`[data-setting="${row}"] [data-v="${v}"]`), rows = (t = { ev }) => t.ev("TrainSession.rows.map(r=>[r.name,r.text,!!r.out,!!r.try])"), data = (t = { ev }) => t.ev("(()=>{const d=AlgsDrill.state.log.data;return [d.reps.length,d.prefs.count||0,Object.values(d.stats['2h']).filter(s=>s.n).length]})()");
   await send('Page.addScriptToEvaluateOnNewDocument', { source: "{const W=window.Worker;window.Worker=function(u,o){return /step-worker/.test(u)?{postMessage(){},terminate(){},addEventListener(){},removeEventListener(){}}:new W(u,o)}}" });
   await go('train.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white'],method:{'2h':'CFOP',oh:'CFOP'}}});cubeProfiles.signIn(p.id);return 1})()");
-  await go('train.html?1'); await ready(78); assert.deepStrictEqual(await rows(), []); assert.match(await text('#session'), /taken out again/); await shot('session-empty');
+  await go('train.html?1#algs'); await ready(78); assert.deepStrictEqual(await rows(), []); assert.match(await text('#session'), /taken out again/); await shot('session-empty');
   const one = async () => { if (await phase() !== 'see') await key(' '); await until("AlgsDrill.state.now && AlgsDrill.state.now.phase === 'see' && AlgsDrill.state.now.t0"); await key(' '); await sleep(170); await key(' '); assert.strictEqual(await phase(), 'done'); await sleep(170); };
   // three tries that do not count, then two that do
   for (let i = 0; i < 5; i++) await one(); let r = await rows(); assert.deepStrictEqual(r.map(x => x[3]), [false, false, true, true, true]); assert.deepStrictEqual((await data()).slice(0, 2), [2, 2]); assert.match(await text('#session'), /do not count/); await shot('session-tries');
@@ -19,10 +19,10 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep, tab }) => {
   // by the list, and all at once
   await click('.session-row .session-out'); assert.strictEqual((await data())[0], 2); await click('#session-all'); assert.deepStrictEqual(await data(), [0, 0, 0]); assert.strictEqual(await ev("document.getElementById('session-all').hidden"), true); await key('z'); assert.strictEqual((await data())[0], 2);
   // after a reload: still there, still works; a second tab sees it and can take out as well
-  await go('train.html?2'); await ready(78); assert.strictEqual((await rows()).length, 5); await key('Backspace'); assert.strictEqual((await data())[0], 1);
-  const u = await tab(); await u.go('train.html?3'); await u.until("TrainFrame.state === 'stopped' && AlgsDrill.state.cases.length === 78"); assert.deepStrictEqual(await rows(u), await rows()); await u.ev("(()=>{document.querySelector('.session-row:nth-child(1) .session-back').click();return 1})()"); await until('AlgsDrill.state.log.data.reps.length === 2'); await until("document.querySelectorAll('.session-row[data-out]').length === 3"); assert.deepStrictEqual(await rows(u), await rows());
+  await go('train.html?2#algs'); await ready(78); assert.strictEqual((await rows()).length, 5); await key('Backspace'); assert.strictEqual((await data())[0], 1);
+  const u = await tab(); await u.go('train.html?3#algs'); await u.until("TrainFrame.state === 'stopped' && AlgsDrill.state.cases.length === 78"); assert.deepStrictEqual(await rows(u), await rows()); await u.ev("(()=>{document.querySelector('.session-row:nth-child(1) .session-back').click();return 1})()"); await until('AlgsDrill.state.log.data.reps.length === 2'); await until("document.querySelectorAll('.session-row[data-out]').length === 3"); assert.deepStrictEqual(await rows(u), await rows());
   await send('Page.bringToFront'); await one(); await u.until('TrainSession.rows.length === 6'); assert.deepStrictEqual(await data(u), await data()); await u.ev("(()=>{document.querySelector('.session-out').click();return 1})()"); await until('AlgsDrill.state.log.data.reps.length === 2'); assert.deepStrictEqual(await data(u), await data()); await u.close();
-  await ev('Records.here.settled()'); await go('train.html?4'); await ready(78); assert.strictEqual((await data())[0], 2); assert.strictEqual((await rows()).length, 6);
+  await ev('Records.here.settled()'); await go('train.html?4#algs'); await ready(78); assert.strictEqual((await data())[0], 2); assert.strictEqual((await rows()).length, 6);
 
   // look-alikes, the last turn, on a cube: each has its list
   await key('Escape'); await click('[data-drill=recognition]'); await until("document.getElementById('train-title').innerText === 'Recognition' && TrainFrame.state === 'stopped'"); assert.deepStrictEqual(await rows(), []); await key(' ');
@@ -37,6 +37,6 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep, tab }) => {
   assert.strictEqual(await ev('AheadDrill.state.level.dark'), 1); assert.strictEqual((await rows()).length, 8); await key('Backspace'); await key('Backspace'); assert.strictEqual(await ev('AheadDrill.state.level.dark'), 0); await key('z'); await key('z'); assert.strictEqual(await ev('AheadDrill.state.level.dark'), 1);
 
   // a phone
-  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await go('train.html?5'); await ready(78); await sleep(200); await click('#session-toggle'); await shot('session-phone'); assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), 'wider than the phone');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await go('train.html?5#algs'); await ready(78); await sleep(200); await click('#session-toggle'); await shot('session-phone'); assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), 'wider than the phone');
   console.log('session page passes');
 });

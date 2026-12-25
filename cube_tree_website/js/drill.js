@@ -176,7 +176,7 @@ const Drill = (() => {
       return r.parts.filter((x, i) => r.bad < 0 || i === r.bad).map(x => done(s, { now: r.now, hand: r.hand, how: 'cube', id: x.id, alg: x.alg, ok: r.bad < 0, rec: k * x.rec, turn: k * x.turn, shouldRec: x.rec, shouldTurn: x.turn, time: Math.max(0, r.time - off) * (x.rec + x.turn) / all }));
     },
     // an alg met with it in view: back from memory after a few others. Nothing was asked, so nothing is right or missed
-    meet(s, r) { s.stats[r.hand][r.id] = { n: 0, level: 0, due: r.now, back: counted(s) + BACK, times: [], oks: [], alg: r.alg }; return []; },
+    meet(s, r) { s.stats[r.hand][r.id] = { n: 0, level: 0, due: r.now, back: counted(s) + BACK, times: [], oks: [], alg: r.alg, met: r.now }; return []; },
     // a case told by its picture; pick: the one it was taken for, when that was wrong. The two come back together
     look(s, { now, id, hand, rec, should, pick }) {
       const st = s.stats.look, off = lookTap(s.reps), count = counted(s);
@@ -202,7 +202,7 @@ const Drill = (() => {
     },
   };
   // what is only looked at has a memory of its own, not one for each hand
-  const SIGHTS = ['look', 'auf', 'corners', 'edges'];
+  const SIGHTS = ['look', 'auf', 'corners', 'edges', 'pll', 'angle'];
   const howOf = a => (a.k === 'add' || a.k === 'part' ? a.how : a.k === 'solve' ? 'cube' : a.k === 'meet' ? 'screen' : a.k);
   // the parts of the memory an answer may change
   const partsOf = a => [['prefs', 'count'], ...(a.k === 'solve' ? a.parts.map(x => [`stats:${a.hand}`, x.id]) : a.k === 'look' ? [a.id, ...(a.pick ? [a.pick] : [])].flatMap(id => [['stats:look', id], ['mixed', id]]) : [[a.k === 'auf' ? 'stats:auf' : a.k === 'part' ? `stats:${a.how}` : `stats:${a.hand}`, a.id]])];
@@ -315,6 +315,23 @@ const Drill = (() => {
     };
   }
   /**
+   * Where the time of a last layer goes: [{ part, n, time, could, missed }], the one with the most to gain first. The middle of the last right answers, the taps taken off, beside
+   * what it could take: turning at the solver's pace for the alg, and for what is only seen the quickest quarter of their own answers. of(id): whether a case counts
+   */
+  const PARTS = ['case', 'corners', 'edges', 'angle', 'alg', 'auf', 'pll'], ENOUGH = 10;
+  function where(reps, hand, of) {
+    const h = hand.slice(0, 2), l = reps.filter(r => of(r[1].split('@')[0])), off = taps(reps, h), look = lookTap(reps), at = (s, q) => s[Math.min(s.length - 1, Math.floor(s.length * q))], out = [];
+    for (const part of PARTS) {
+      // (a case is seen in the drill of the algs, or in the one of cases that look alike: the one with more answers)
+      const asked = l.filter(r => r[3] === 'look'), done = l.filter(r => r[3] === 'screen' && r[2] === h), seen = part === 'case' && asked.length >= done.length, all = (part === 'case' ? (seen ? asked : done) : part === 'alg' ? done : l.filter(r => r[3] === part)).slice(-60);
+      const right = all.filter(r => r[6]), times = right.map(r => Math.max(0, part === 'alg' ? r[5] - off.turn : r[4] - (part === 'case' ? (seen ? look : off.rec) : 0))).sort((a, b) => a - b);
+      if (right.length < ENOUGH) continue;
+      const time = middle(times), could = part === 'alg' ? middle(right.map(r => r[5] - r[9])) : at(times, 0.25);
+      out.push({ part, n: all.length, time, could: Math.min(time, could), missed: (all.length - right.length) / all.length });
+    }
+    return out.sort((a, b) => (b.time - b.could) - (a.time - a.could));
+  }
+  /**
    * Every alg once: { left: ids, the one not done for the longest first, back: missed or slow ones to do again, done, total }. Read off the
    * repetitions since the start, so one that is taken out is asked again. off: what the taps themselves take
    */
@@ -330,6 +347,6 @@ const Drill = (() => {
     const back = [...run].filter(([id, l]) => again(l, of.get(id))).sort((a, b) => a[1][a[1].length - 1][0] - b[1][b[1].length - 1][0]).map(([id]) => id);
     return { left, back, done: run.size, total: cases.length };
   }
-  return { once, LATE, chance, share, chains, solve, views, nearest, rivals, SEEN, lastTurn, loss, after, next, reach, store, middle, GAPS, BACK, NEAR, TRIES, SIGHTS };
+  return { once, LATE, chance, share, chains, solve, views, nearest, rivals, SEEN, lastTurn, loss, after, next, reach, store, middle, GAPS, BACK, NEAR, TRIES, SIGHTS, where };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Drill };

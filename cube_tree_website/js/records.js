@@ -25,7 +25,7 @@ const Records = (() => {
   /** every repetition once; the memory of a case is that of the copy it was done on last: { drill, more: repetitions that are new }. most: kept at most */
   function mergeDrills(dA, dB, most = Infinity) {
     const key = r => r.slice(0, 4).join('|'), have = new Set((dA.reps || []).map(key)), more = (dB.reps || []).filter(r => !have.has(key(r))), reps = [...(dA.reps || []), ...more].sort((p, q) => p[0] - q[0]);
-    const last = (d) => { const m = new Map(); for (const r of d.reps || []) m.set(`${['look', 'auf', 'corners', 'edges'].includes(r[3]) ? r[3] : r[2]}|${r[1]}`, r[0]); return m; }, lA = last(dA), lB = last(dB), stats = {}, nA = (dA.prefs || {}).count || 0, nB = (dB.prefs || {}).count || 0, n = Math.max(nA, nB);
+    const last = (d) => { const m = new Map(); for (const r of d.reps || []) m.set(`${['look', 'auf', 'corners', 'edges', 'pll', 'angle'].includes(r[3]) ? r[3] : r[2]}|${r[1]}`, r[0]); return m; }, lA = last(dA), lB = last(dB), stats = {}, nA = (dA.prefs || {}).count || 0, nB = (dB.prefs || {}).count || 0, n = Math.max(nA, nB);
     for (const h of new Set([...Object.keys(dA.stats || {}), ...Object.keys(dB.stats || {})])) {
       const p = (dA.stats || {})[h] || {}, q = (dB.stats || {})[h] || {}; stats[h] = {};
       for (const c of new Set([...Object.keys(p), ...Object.keys(q)])) {
@@ -315,7 +315,7 @@ const Records = (() => {
     };
     let idb = null; try { idb = shared ? null : window.indexedDB; } catch (e) { /* blocked */ }
     here = create({ small: siteStorage, idb, Range: window.IDBKeyRange, say: shared ? () => null : say, profiles: cubeProfiles });
-    if (!shared) { window.addEventListener('storage', (e) => { if (e.storageArea === localStorage) here.heard(e.key, e.newValue); }); here.need({ 'solver.html': 'solves', 'solves.html': 'solves', 'train.html': 'drill' }[window.location.pathname.split('/').pop()]); }
+    if (!shared) { window.addEventListener('storage', (e) => { if (e.storageArea === localStorage) here.heard(e.key, e.newValue); }); here.need({ 'solver.html': 'solves', 'solves.html': 'solves', 'comp.html': 'solves', 'train.html': 'drill' }[window.location.pathname.split('/').pop()]); }
   }
   return { create, mergeSolves, mergeDrills, actsText, actsOf, KEYS, REPS, get here() { return here; } };
 })();

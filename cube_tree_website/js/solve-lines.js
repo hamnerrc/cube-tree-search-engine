@@ -93,6 +93,16 @@ const SolveLines = (() => {
     copy.type = 'button';
     copy.addEventListener('click', () => host.copy(copy, 'Copy', to.scramble));
     pop.append(copy);
+    // (an alg is no question)
+    if (!SolveTime.setOf(s.label.toLowerCase(), AlgData.sets()) && s.toks.length) {
+      // (made before the press: some browsers copy only what is there at once; the first step with the turns of the cube before it)
+      const whole = to.scramble === scramble, link = `${location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '')}train.html${await Ask.pack({ ...to, ...(whole ? { hold: '' } : {}), hand: host.hand(), method: host.method(), label: s.label, moves: moves.slice(whole ? 0 : s.from, s.to).join(' ') })}`;
+      if (pop !== mine) return;
+      const ask = el('button', 'btn line-ask', caption('ask.copy'));
+      ask.type = 'button'; ask.title = caption('ask.copy.title');
+      ask.addEventListener('click', () => host.copy(ask, caption('ask.copy'), link));
+      pop.append(' ', ask);
+    }
     copy.focus({ preventScroll: true });
   }
 
@@ -103,7 +113,7 @@ const SolveLines = (() => {
   async function show(s) {
     const mine = ++asked, hand = host.hand();
     let x = null;
-    try { [x] = await Promise.all([caseOf(s.label, s.toks, hand), typeof CaseDiagram === 'undefined' ? script('js/case-diagram.js?v=29969893') : null]); } catch (e) { return; }
+    try { [x] = await Promise.all([caseOf(s.label, s.toks, hand), typeof CaseDiagram === 'undefined' ? script('js/case-diagram.js?v=29970043') : null]); } catch (e) { return; }
     if (mine !== asked || !x) return;
     hide();
     shownFor = key(s);

@@ -45,6 +45,8 @@ const TrainFrame = (() => {
   // a picture that stands still, on a canvas of its own
   function still(canvas, facelets, back = false) { requestAnimationFrame(() => { if (!canvas.isConnected) return; const c = canvas.cube || (canvas.cube = dress(new PixelCube(canvas, { resolution: 'smooth' }), back)); c.resize(); c.setFacelets(facelets); }); return canvas; }
 
+  /** other rings on the cube that is shown */
+  const ring = (marks) => { shown[1].marks = marks; cube.setMarks(marks); };
   /** the clock: tick() gives its text, or [text, class]; without tick: gone. ms 0: it stands */
   function time(tick = null, ms = 100) {
     clearInterval(clock);
@@ -136,6 +138,7 @@ const TrainFrame = (() => {
   // ---- start, stop ------------------------------------------------------------------------------------------------------------------------
   async function start() {
     if (!drill || !ready || drill.cant()) return;
+    if (drill.leads) { drill.leads(); return; }
     state = 'running';
     said = '';
     picking = false;
@@ -200,7 +203,12 @@ const TrainFrame = (() => {
     }));
     $('train-menu-open').textContent = `${drill.name()} ▾`;
   }
+  /** a drill by its address, started at once */
+  let going = false;
+  function go(to) { going = true; if (location.hash === `#${to}`) open(); else location.hash = to; }
   async function open() {
+    const now = going;
+    going = false;
     const [kind, id = ''] = location.hash.slice(1).split('/'), was = drill, mine = ++turn;
     if (was) { if (state !== 'stopped') { state = 'stopped'; Awake.off(); time(); was.close(); } if (player) player.pause(); }
     drill = drills.find(d => d.at && d.at(kind, id)) || drills.find(d => d.id === kind) || drills[0];
@@ -217,6 +225,7 @@ const TrainFrame = (() => {
     ready = true;
     TrainSession.open(drill.session);
     paint();
+    if (now) start();
   }
   /** another speed or other colors: the same question goes on */
   async function refresh() {
@@ -236,7 +245,11 @@ const TrainFrame = (() => {
     try { await Promise.all([AlgData.manifest(), Records.here.need('drill')]); for (const d of drills) await d.init(); } catch (e) { $('frame-more').replaceChildren(el('span', 'frame-dim', caption('train.loadFailed'))); return; }
     const field = $('frame-field'), go = $('frame-go');
     // (on the press, not on the release: that is when the solver is done)
-    const down = (e) => { if (e.button || (e.currentTarget === field && e.target.closest('a, button, input, summary'))) return; e.preventDefault(); if (state === 'running' || e.currentTarget === go) press(); };
+    const down = (e) => {
+      // (a drill in which the cube is touched goes on by its button)
+      if (state === 'running' && drill.touch && e.currentTarget === field) { if (!e.button && !e.target.closest('a, button')) { e.preventDefault(); drill.touch(cube.stickerAt(e.clientX, e.clientY)); } return; }
+      if (e.button || (e.currentTarget === field && e.target.closest('a, button, input, summary'))) return; e.preventDefault(); if (state === 'running' || e.currentTarget === go) press();
+    };
     field.addEventListener('pointerdown', down);
     go.addEventListener('pointerdown', down);
     go.addEventListener('click', (e) => { if (!e.detail) press(); });
@@ -268,5 +281,5 @@ const TrainFrame = (() => {
     await open();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  return { add: (d) => { drills.push(d); }, el, paint, lists, start, stop, pick, again, show, still, time, refresh, goTo: (k, ms) => player.goTo(k, { ms: ms * player.speed }), back: on => dress(theCube(), on), get drill() { return drill; }, get state() { return ready ? state : 'loading'; } };
+  return { add: (d) => { drills.push(d); }, el, paint, lists, go, ring, start, stop, pick, again, show, still, time, refresh, goTo: (k, ms) => player.goTo(k, { ms: ms * player.speed }), back: on => dress(theCube(), on), get drill() { return drill; }, get state() { return ready ? state : 'loading'; } };
 })();

@@ -1,0 +1,50 @@
+/* Comp sim (comp.html) */
+body:has(> .comp) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.comp { flex: 1 1 0; min-height: 0; width: 100%; max-width: 1240px; margin: 0 auto; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
+.comp [hidden] { display: none; }
+.comp-field, .comp-results { min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 14px; }
+.comp-field { display: flex; flex-direction: column; overflow-y: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.comp-choose { display: grid; justify-items: start; gap: 14px; }
+.comp-choose h1 { font-size: 17px; }
+.comp-choose .select { max-width: 100%; }
+.comp-choose .btn { min-width: 160px; min-height: 40px; }
+.comp-round { flex: 1; display: grid; grid-template-rows: auto auto minmax(20px, 1fr) auto 1fr auto auto; justify-items: center; align-items: center; gap: 10px; text-align: center; }
+.comp-head { width: 100%; display: flex; gap: 10px; align-items: baseline; text-align: left; }
+.comp-head span { flex: 1; min-width: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-round .scr { font-size: 20px; line-height: 1.5; min-height: 3em; }
+.comp-what { align-self: end; color: var(--dim); }
+.comp-time { font-size: clamp(56px, 11vw, 120px); font-variant-numeric: tabular-nums; line-height: 1; }
+.comp-time[data-warn="1"] { color: var(--warn); }
+.comp-time[data-warn="2"] { color: var(--bad); }
+.comp-time[data-go="1"] { color: var(--accent); }
+.comp-judge, .comp-over { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.comp-judge .btn { min-width: 56px; min-height: 40px; }
+.comp-judge [aria-pressed="true"] { background: var(--on); border-color: var(--on-line); font-weight: 600; }
+.comp-round .hint { min-height: 1.4em; }
+.comp-results { display: flex; flex-direction: column; gap: 8px; }
+.comp-bounds:empty { display: none; }
+.comp-scroll { flex: 1; min-height: 0; overflow: auto; }
+#comp-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#comp-table :is(th, td) { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+#comp-table th:not(.who, :first-child) { min-width: 4.4em; }
+#comp-table th { position: sticky; top: 0; background: var(--panel); color: var(--dim); font-weight: 400; }
+#comp-table .who { text-align: left; width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#comp-table small { color: var(--dim); }
+#comp-table .avg { font-weight: 600; }
+#comp-table .me { background: var(--on); }
+.comp-notice { color: var(--dim); font-size: 11px; }
+/* choosing: nothing beside it; solving: only the clock */
+.comp[data-phase="choose"] { grid-template-columns: minmax(0, 1fr); }
+.comp[data-phase="choose"] :is(.comp-round, .comp-results) { display: none; }
+.comp:not([data-phase="choose"]) .comp-choose { display: none; }
+.comp[data-phase="run"] :is(.scr, .comp-head) { visibility: hidden; }
+@media (max-width: 860px) {
+    .comp { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); padding: 8px; gap: 8px; }
+    .comp[data-phase="choose"] { grid-template-rows: minmax(0, 1fr); }
+    .comp-field, .comp-results { padding: 10px; }
+    .comp-round .scr { font-size: 17px; }
+    #comp-table { font-size: 11.5px; }
+    #comp-table :is(th, td) { padding: 4px 2px; }
+    #comp-table th:not(.who, :first-child) { min-width: 3.2em; }
+    #comp-table .who small { display: none; }
+}

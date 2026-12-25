@@ -11,7 +11,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   // (a step's engine that never answers: nothing is searched here)
   await send('Page.addScriptToEvaluateOnNewDocument', { source: "{const W=window.Worker;window.Worker=function(u,o){return /step-worker/.test(u)?{postMessage(){},terminate(){},addEventListener(){},removeEventListener(){}}:new W(u,o)}}" });
   await go('train.html'); await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white'],method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);return 1})()");
-  await go('train.html?1'); await stopped(78); assert.strictEqual(await text('#train-title'), 'Algs'); assert.match(await text('#frame-of'), /^OLL and PLL, known/); assert.deepStrictEqual(await ev("[...document.querySelectorAll('#train-menu-list button')].map(b=>b.dataset.drill)"), ['algs', 'recognition', 'steps', 'ahead']); assert.deepStrictEqual(await pressed('cases'), ['oll', 'pll']); await shot('drill-start');
+  await go('train.html?1#algs'); await stopped(78); assert.strictEqual(await text('#train-title'), 'Algs'); assert.match(await text('#frame-of'), /^OLL and PLL, known/); assert.deepStrictEqual(await ev("[...document.querySelectorAll('#train-menu-list button')].map(b=>b.dataset.drill)"), ['next', 'algs', 'recognition', 'steps', 'ahead']); assert.deepStrictEqual(await pressed('cases'), ['oll', 'pll']); await shot('drill-start');
   const sum = await ev("AlgsDrill.state.cases.reduce((n,x)=>n+x.chance,0)"); assert.ok(Math.abs(sum - 2) < 1e-9, 'an OLL and a PLL a solve');
 
   const place = () => ev("['frame-question','frame-cube','frame-answer','frame-go','session'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [r.left,r.top].map(Math.round).join()}).join(' ')"); let where = '';
@@ -78,7 +78,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await shot('drill-auf-lists');
 
   // the page opens where it was left; one set by its address, with the drill that was used; nothing chosen by hand is lost by it
-  await go('train.html?2'); await stopped(); assert.strictEqual(await text('#train-title'), 'Recognition'); await go('train.html?2#algs'); await stopped(78); assert.strictEqual((await S('log.data.reps')).length, 24 + 8 + 14 + plain);
+  await go('train.html?2#set/pll'); await stopped(); assert.strictEqual(await text('#train-title'), 'Recognition'); await go('train.html?2#algs'); await stopped(78); assert.strictEqual((await S('log.data.reps')).length, 24 + 8 + 14 + plain);
   await go('train.html?3#set/zbll'); await stopped(493); assert.deepStrictEqual(await pressed('cases'), ['zbll']); assert.strictEqual(await S('log.data.prefs.cases'), undefined);
   // the cases: a set's groups, one left out, a second set; esc closes; the choice stays
   await key('/'); await until("!document.getElementById('case-picker').hidden"); assert.ok(await hid('#frame-settings')); const n = () => S('cases.length'); await click('[data-k="g:zbll:t"]'); await until('AlgsDrill.state.cases.length === 421'); for (const g of ['as', 'h', 'l', 'pi', 'pll', 's']) await click(`[data-k="g:zbll:${g}"]`); await until('AlgsDrill.state.cases.length === 72'); assert.match(await text('.picker-count'), /^72 cases/);
@@ -87,7 +87,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   for (const s of ['coll', 'zbll', 'oll', 'pll']) await set('cases', s).then(() => sleep(250)); await stopped(78); assert.strictEqual(await ev("(AlgsDrill.state.log.data.prefs.cases||{})['2h']"), undefined, 'the sets of the method again: nothing to remember'); assert.strictEqual(await n(), 78);
   // what was chosen in the menu of before: learning; a subset with the address of its set
   await set('which', 'learning'); assert.match(await text('#frame-more'), /marked as learning/); await key(' '); assert.strictEqual(await phase(), 'stopped');
-  await ev("(()=>{AlgsDrill.state.log.pref('scope','sub:t');return AlgData.names('oll').then(n=>{cubeProfiles.setMark(cubeProfiles.active().id,n.flat().slice(0,3).map(c=>c[0]),'learning');return Records.here.settled&&Records.here.settled()}).then(()=>1)})()"); await go('train.html?5#set/zbll'); await stopped(72); await set('which', 'learning'); await go('train.html?6#set/oll'); await stopped(3); await set('which', 'mine'); await stopped(3); assert.match(await text('#frame-lists'), /Learn next/); await shot('drill-learn');
+  await ev("(()=>{AlgsDrill.state.log.pref('daily',0);AlgsDrill.state.log.pref('scope','sub:t');return AlgData.names('oll').then(n=>{cubeProfiles.setMark(cubeProfiles.active().id,n.flat().slice(0,3).map(c=>c[0]),'learning');return Records.here.settled&&Records.here.settled()}).then(()=>1)})()"); await go('train.html?5#set/zbll'); await stopped(72); await set('which', 'learning'); await go('train.html?6#set/oll'); await stopped(3); await set('which', 'mine'); await stopped(3); assert.match(await text('#frame-lists'), /Learn next/); await shot('drill-learn');
 
   // every alg once: 78 cases in this order, one missed, one taken out; both come again, then it is over
   await go('train.html?7#set/pll'); await stopped(21); await set('order', 'once'); assert.match(await text('[data-setting=order] .setting-note'), /^21 algs, about \d+ min$/); await shot('once-start'); await key(' '); const asked = []; let missAt = '';

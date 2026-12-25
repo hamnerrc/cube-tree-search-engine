@@ -999,7 +999,7 @@ details summary { cursor: pointer; color: var(--link); }
     .header { padding: 6px 10px 0; gap: 4px 10px; flex-wrap: wrap; }
     .header .userbar { margin-left: auto; min-width: 0; }
     .header .tabs { order: 3; flex: 1 0 100%; }
-    .header .tab { flex: 1; text-align: center; }
+    .header .tab { flex: 1 0 auto; padding-inline: 4px; text-align: center; white-space: nowrap; }
     #profile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 7em; }
     .logo { font-size: 17px; }
     .userbar { gap: 8px; }

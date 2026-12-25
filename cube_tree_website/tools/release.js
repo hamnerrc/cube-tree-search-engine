@@ -5,7 +5,7 @@
 // deploy.sh runs it once the versions are written. A page asks for something that is not there: it stops.
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
-const PAGES = ['index.html', 'solver.html', 'algs.html', 'train.html', 'solves.html'];
+const PAGES = ['index.html', 'solver.html', 'algs.html', 'train.html', 'comp.html', 'solves.html'];
 
 function release(site) {
   const at = f => path.join(site, f), text = f => fs.readFileSync(at(f), 'utf8'), has = f => fs.existsSync(at(f)) && fs.statSync(at(f)).isFile();

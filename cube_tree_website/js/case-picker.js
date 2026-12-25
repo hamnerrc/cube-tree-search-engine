@@ -104,6 +104,6 @@ const CasePicker = (() => {
     if (back) back.focus({ preventScroll: true });
     mouse = false;
   }
-  return { setsOf, inGroup, lit, picked, toggleSet, toggleGroup, toggleCase, same, say, paint };
+  return { keyOf, setsOf, inGroup, lit, picked, toggleSet, toggleGroup, toggleCase, same, say, paint };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { CasePicker };

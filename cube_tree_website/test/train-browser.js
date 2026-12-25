@@ -9,7 +9,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await go('train.html#step/cross'); await begin(); await until("/^[URFDLB]/.test((document.querySelector('.frame-moves')||{}).textContent)");   // (no profile)
   await ev("(()=>{const p=cubeProfiles.create({name:'t',onboarded:true,answers:{speed:9,colours:['white','yellow'],method:{'2h':'CFOP',oh:'Roux'}}});cubeProfiles.signIn(p.id);return 1})()");
   await go('train.html?1#step/cross'); await begin(); await until("/^[URFDLB]/.test((document.querySelector('.frame-moves')||{}).textContent)");
-  assert.strictEqual(await text('#frame-of'), 'Cross'); assert.match(await text('#train-menu-list'), /^Algs\s+Recognition\s+Steps\s+Look-ahead$/);
+  assert.strictEqual(await text('#frame-of'), 'Cross'); assert.match(await text('#train-menu-list'), /^Next\s+Algs\s+Recognition\s+Steps\s+Look-ahead/);
   assert.ok(+(await text('#frame-clock')) <= 15); await shot('train-problem');
   await click('#train-show'); await until("document.querySelectorAll('.train-row').length === 10 && /Best solutions/.test(document.querySelector('.train-answer').innerText)", 60000);
   const first = await text('.frame-moves'), best = await ev('StepsDrill.state.now.list.map(x=>({hold:x.hold,moves:x.moves,seconds:x.seconds,score:x.score}))');

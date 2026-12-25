@@ -184,6 +184,22 @@ class PixelCube {
   setFacelets(f) { this.facelets = f; this.draw(); }
   // stickers with a ring around them, by their place
   setMarks(places = []) { this.marks = new Set(places); this.draw(); }
+  /** the sticker at a point of the page, or -1; the hidden faces count where they are shown. reach: pixels beside it that still count */
+  stickerAt(x, y, reach = 6) {
+    const r = this.canvas.getBoundingClientRect(), px = (x - r.left) * this.W / r.width, py = (y - r.top) * this.H / r.height, view = this._viewDirWorld(), near = reach * this.W / r.width;
+    let best = -1, far = near;
+    PC_STICKERS.forEach((s, i) => {
+      const side = s.n[0] * view[0] + s.n[1] * view[1] + s.n[2] * view[2], hidden = side > 0;
+      if (hidden && !(this.backFaces && side > 0.2)) return;
+      const c = s.cubie.map((v, k) => (hidden ? v * 0.92 + s.n[k] * 2.35 : v + s.n[k] * 0.504)), half = hidden ? 0.4 : 0.49;
+      const q = PC_CORNERS.map(([a, b]) => this._project(this._view([0, 1, 2].map(d => c[d] + (a * s.col[d] + b * s.row[d]) * half))));
+      // how far outside of its four sides
+      const turn = Math.sign((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) || 1;
+      const out = Math.max(...q.map((p, k) => { const e = q[(k + 1) % 4], l = Math.hypot(e[0] - p[0], e[1] - p[1]) || 1; return -turn * ((e[0] - p[0]) * (py - p[1]) - (e[1] - p[1]) * (px - p[0])) / l; }));
+      if (out < far) { far = out; best = i; }
+    });
+    return best;
+  }
   setResolution(mode) { this.resolution = PC_RESOLUTIONS[mode] !== undefined ? mode : 'chunky'; this.resize(); }
   setBackFaces(on) { this.backFaces = !!on; this.draw(); }
   setTheme({ bg, line, floor, clear, floorShadow, shadow }) {
@@ -362,7 +378,9 @@ class PixelCube {
       const far = [];
       PC_STICKERS.forEach((s, i) => {
         if (s.n[0] * viewDir[0] + s.n[1] * viewDir[1] + s.n[2] * viewDir[2] <= 0.2) return;
-        const turn = turns(s.cubie[axis]), pts = quad(s.cubie.map((v, k) => v * 0.92 + s.n[k] * 2.35), s, 0.4, turn);
+        const at = s.cubie.map((v, k) => v * 0.92 + s.n[k] * 2.35), turn = turns(s.cubie[axis]), ring = !!this.marks && this.marks.has(i);
+        let pts = quad(at, s, 0.4, turn);
+        if (ring) { far.push([pts[0][2] + pts[2][2] + 1e-6, pts, Array(3).fill(pcCss(PC_RING)), 0]); pts = quad(at, s, 0.27, turn); }
         far.push([pts[0][2] + pts[2][2], pts, ghosts[this.facelets[i]] || ghosts.W, shadeOf(s, turn)]);
       });
       far.sort((p, q) => q[0] - p[0]).forEach(([, ...x]) => sticker(...x));

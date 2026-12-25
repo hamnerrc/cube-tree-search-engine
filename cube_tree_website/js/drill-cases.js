@@ -21,8 +21,12 @@ const TrainCases = (() => {
   const which = () => (once && once.which) || (WHICH.includes(log.pref('scope')) ? log.pref('scope') : 'mine');
   function choose(c) { once = null; log.pref('cases', { ...log.pref('cases'), [Hand.get()]: CasePicker.same(c, base()) ? undefined : c }); }
   function setWhich(w) { if (once) once.which = undefined; log.pref('scope', w); }
+  /** a choice for the drill that opens next, until it is changed there */
+  let given = null;
+  function give(x) { given = x; }
   /** one set by its address (#set/oll); a subset chosen for it in the old menu goes on with it */
   function only(id) {
+    if (given) { once = given; given = null; return; }
     const s = log.pref('scope') || '', S = AlgData.set(id), sub = s.startsWith('sub:') && S.subs.some(x => x[0] === s.slice(4)) && S.subs.length > 1 ? s.slice(4) : '';
     once = id && S ? { choice: { sets: { [id]: sub ? [sub] : 1 }, own: {} }, which: sub ? 'every' : undefined } : null;
   }
@@ -42,6 +46,11 @@ const TrainCases = (() => {
       names.forEach((sub, k) => sub.forEach(([id, name], i) => { const c = lists[k][i], alg = c.raw.length ? algOf(marks, id, c) : null; if (alg) l.push({ id, picked: !!(marks.main[id] || []).length, set, name, group: S.subs[k][0], c, alg, rec, turn: alg.cs / 100 * f, mark: marks.learning[id] ? 'learning' : marks.known[id] || known.includes(set) ? 'known' : '' }); }));
       const any = l.some(x => x.mark), sum = l.reduce((n, x) => n + (x.chance = Drill.chance(x.c.state)), 0), part = Drill.share(set, sets);
       for (const x of l) { x.chance *= part / sum; x.should = x.rec + x.turn; x.asked = any; }
+      // (what is being learned: a case and its mirror one after the other)
+      if (l.some(x => x.mark === 'learning')) {
+        const found = await AlgData.pairsOf(set).catch(() => null), pairs = Array.isArray(found) ? found : null;
+        names.forEach((sub, k) => sub.forEach(([id], i) => { const to = pairs && pairs[k] && pairs[k][i], x = to && names[to[0]] && l.find(y => y.id === id); if (x) x.pair = (names[to[0]][to[1]] || [])[0]; }));
+      }
       out.push(...l);
     }
     return out;
@@ -89,5 +98,5 @@ const TrainCases = (() => {
     Records.here.onDrill(changed);
     addEventListener('storage', (e) => { if (e.key === profileKey('cubetree.drill') && log.fresh()) changed(); });
   }
-  return { init, load, pick, choice, choose, which, setWhich, only, mine, sayChoice, nameOf, named, linkOf, seen, draw, turned, profile, get log() { return log; }, get all() { return all; }, get cases() { return cases; }, get loaded() { return loaded; } };
+  return { init, load, gather, give, pick, choice, choose, which, setWhich, only, mine, sayChoice, nameOf, named, linkOf, seen, draw, turned, profile, get log() { return log; }, get all() { return all; }, get cases() { return cases; }, get loaded() { return loaded; } };
 })();
