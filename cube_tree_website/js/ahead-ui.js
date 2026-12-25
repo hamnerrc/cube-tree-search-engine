@@ -27,6 +27,7 @@ const AheadPage = (() => {
   }
 
   function deal() {
+    Awake.on();
     const mine = ++run;
     if (!now || now.i + 1 >= now.of.length) {
       if (!order.length) order = solves.map((_, i) => i).sort(() => Math.random() - 0.5);
@@ -143,12 +144,12 @@ const AheadPage = (() => {
     $('ahead-field').dataset.phase = 'start';
     $('ahead-result').hidden = true;
     $('ahead-hint').textContent = caption('drill.loading');
-    try { solves = solves || (await fetch('data/train/ahead.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })).solves; } catch (e) { if (mine === run) $('ahead-hint').textContent = caption('train.loadFailed'); return; }
+    try { solves = solves || (await fetch('data/train/ahead.json?v=29969614', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })).solves; } catch (e) { if (mine === run) $('ahead-hint').textContent = caption('train.loadFailed'); return; }
     if (mine !== run) return;
     paint();
     lists();
   }
-  function stop() { on = false; run++; now = null; if (player) player.pause(); }
+  function stop() { Awake.off(); on = false; run++; now = null; if (player) player.pause(); }
   function init() {
     log = true;
     $('ahead-field').addEventListener('pointerdown', (e) => { if (e.button || e.target.closest('a, button')) return; e.preventDefault(); tap(); });

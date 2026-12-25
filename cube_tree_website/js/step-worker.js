@@ -1,10 +1,10 @@
 /** Worker of step-search.js: one engine; a new solve cancels the one before it. */
 'use strict';
-// (step-worker.js?proof: one that only proves)
+// (with &proof: one that only proves)
 const PROOFS = /proof/.test(self.location.search);
-importScripts('time-model.js', 'step-search.js', '../stepsearch/stepsearch.js');
+importScripts('time-model.js?v=29969614', 'step-search.js?v=29969614', '../stepsearch/stepsearch.js?v=29969614');
 
-const ready = fetch('../data/train/steps.json').then((r) => { if (!r.ok) throw new Error(`steps.json: ${r.status}`); return r.json(); })
+const ready = fetch('../data/train/steps.json?v=29969614').then((r) => { if (!r.ok) throw new Error(`steps.json: ${r.status}`); return r.json(); })
   .then(data => StepSearch.create(data, createStepsearch, {
     locateFile: f => `../stepsearch/${f}?v=${data.engine}`, space: PROOFS,
     least: file => fetch(`../data/train/${file}?v=${data.engine}`).then((r) => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer(); }),

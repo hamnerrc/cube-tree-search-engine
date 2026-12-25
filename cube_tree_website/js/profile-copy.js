@@ -5,8 +5,8 @@
 'use strict';
 
 const ProfileCopy = (() => {
-  const T = typeof SolveShare !== 'undefined' ? { SolveShare } : require('./solve-share.js');
-  const MARK = '#profile=', SIZE = 40e6;
+  const T = typeof SolveShare !== 'undefined' ? { SolveShare, Records } : { ...require('./solve-share.js'), ...require('./records.js') };
+  const MARK = '#profile=', SIZE = 200e6;
   const read = (b, k, none) => { try { return JSON.parse((b.data || {})[k]) || none; } catch (e) { return none; } };
 
   const pack = async bundle => MARK + await T.SolveShare.squeeze(bundle);
@@ -22,12 +22,12 @@ const ProfileCopy = (() => {
   const is = hash => String(hash || '').startsWith(MARK);
 
   // when a copy was last changed at all
-  const lastOf = b => Math.max(0, ...Object.values(b.profile.at || {}), ...read(b, 'cubetree.history', []).map(x => x.m || x.t || 0), ...(read(b, 'cubetree.drill', {}).reps || []).slice(-1).map(r => r[0]));
+  const lastOf = b => Math.max(0, ...Object.values(b.profile.at || {}), read(b, 'cubetree.history', []).reduce((n, x) => Math.max(n, x.m || x.t || 0), 0), ...(read(b, 'cubetree.drill', {}).reps || []).slice(-1).map(r => r[0]));
   const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
   /** two copies of a profile as one: { bundle, changes }. What was changed last counts, setting by setting and case by case; solves, drills and
-   *  trained steps of both are kept, except the solves deleted since. changes: what is new for `here`. */
-  function merge(here, there) {
+   *  trained steps of both are kept, except the solves deleted since. changes: what is new for `here`. most: drills there is room for */
+  function merge(here, there, most = T.Records.REPS) {
     const a = here.profile, b = there.profile, atA = a.at || {}, atB = b.at || {}, newer = lastOf(there) > lastOf(here), at = { ...atA }, changes = { settings: 0, algs: 0, solves: 0, gone: 0, reps: 0, steps: 0 };
     for (const k of Object.keys(atB)) at[k] = Math.max(at[k] || 0, atB[k]);
     // which copy a thing is taken from: the one that changed it last; if neither says when, the one that has it, then the one used last
@@ -50,29 +50,13 @@ const ProfileCopy = (() => {
     }
     const data = { ...here.data };
     // solves: one for each scramble
-    const gone = { ...read(here, 'cubetree.gone', {}) }; for (const [s, t] of Object.entries(read(there, 'cubetree.gone', {}))) gone[s] = Math.max(gone[s] || 0, t);
-    const when = s => s.m || s.t || 0, mine = new Map(read(here, 'cubetree.history', []).map(s => [s.scramble, s])), all = new Map(mine);
-    for (const s of read(there, 'cubetree.history', [])) if (s && s.scramble && (!all.has(s.scramble) || when(s) > when(all.get(s.scramble)))) all.set(s.scramble, s);
-    const list = [...all.values()].filter(s => !(gone[s.scramble] > when(s))).sort((p, q) => (q.t || 0) - (p.t || 0));
-    changes.solves = list.filter(s => !same(s, mine.get(s.scramble))).length; changes.gone = [...mine.keys()].filter(s => !list.some(z => z.scramble === s)).length;
-    if (list.length || mine.size) data['cubetree.history'] = JSON.stringify(list);
+    const mine = read(here, 'cubetree.history', []), had = new Map(mine.map(s => [s.scramble, s])), { list, gone } = T.Records.mergeSolves(mine, read(here, 'cubetree.gone', {}), read(there, 'cubetree.history', []), read(there, 'cubetree.gone', {})), left = new Set(list.map(s => s.scramble));
+    changes.solves = list.filter(s => !same(s, had.get(s.scramble))).length; changes.gone = [...had.keys()].filter(s => !left.has(s)).length;
+    if (list.length || had.size) data['cubetree.history'] = JSON.stringify(list);
     if (Object.keys(gone).length) data['cubetree.gone'] = JSON.stringify(gone);
-    // drills: every repetition once; the memory of a case is that of the copy it was done on last
+    // drills: every repetition once
     const dA = read(here, 'cubetree.drill', null), dB = read(there, 'cubetree.drill', null);
-    if (dA && dB) {
-      const key = r => r.slice(0, 4).join('|'), have = new Set((dA.reps || []).map(key)), more = (dB.reps || []).filter(r => !have.has(key(r))), reps = [...(dA.reps || []), ...more].sort((p, q) => p[0] - q[0]);
-      changes.reps = more.length;
-      const last = (d) => { const m = new Map(); for (const r of d.reps || []) m.set(`${['look', 'auf'].includes(r[3]) ? r[3] : r[2]}|${r[1]}`, r[0]); return m; }, lA = last(dA), lB = last(dB), stats = {}, nA = (dA.prefs || {}).count || 0, nB = (dB.prefs || {}).count || 0, n = Math.max(nA, nB);
-      for (const h of new Set([...Object.keys(dA.stats || {}), ...Object.keys(dB.stats || {})])) {
-        const p = (dA.stats || {})[h] || {}, q = (dB.stats || {})[h] || {}; stats[h] = {};
-        for (const c of new Set([...Object.keys(p), ...Object.keys(q)])) {
-          const take = !p[c] ? 1 : !q[c] ? 0 : (lB.get(`${h}|${c}`) || 0) > (lA.get(`${h}|${c}`) || 0) ? 1 : 0, s = take ? q[c] : p[c];
-          stats[h][c] = s.back ? { ...s, back: s.back - (take ? nB : nA) + n } : s;      // (counted in repetitions)
-        }
-      }
-      const mixed = JSON.parse(JSON.stringify(dA.mixed || {})); for (const [c, m] of Object.entries(dB.mixed || {})) for (const [d, k] of Object.entries(m)) (mixed[c] = mixed[c] || {})[d] = Math.max(mixed[c][d] || 0, k);
-      data['cubetree.drill'] = JSON.stringify({ ...dA, reps: reps.slice(-8000), stats, mixed, prefs: { ...dB.prefs, ...dA.prefs, count: n } });
-    } else if (dB) { data['cubetree.drill'] = there.data['cubetree.drill']; changes.reps = (dB.reps || []).length; }
+    if (dA && dB) { const { drill, more } = T.Records.mergeDrills(dA, dB, most); changes.reps = more; data['cubetree.drill'] = JSON.stringify(drill); } else if (dB) { data['cubetree.drill'] = there.data['cubetree.drill']; changes.reps = (dB.reps || []).length; }
     // steps trained
     const tA = read(here, 'cubetree.train', null), tB = read(there, 'cubetree.train', null);
     if (tA && tB) {

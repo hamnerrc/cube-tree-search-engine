@@ -11,7 +11,7 @@ function start(indexed) {
     read.set(f, text.length);
     return { ok, status: ok ? 200 : 404, json: async () => { const x = JSON.parse(text); if (f === 'manifest.json' && !indexed) delete x.index; return x; } };
   } };
-  ctx.importScripts = (...l) => l.forEach(f => vm.runInContext(fs.readFileSync(js(f), 'utf8'), ctx, f));
+  ctx.importScripts = (...l) => l.forEach(f => vm.runInContext(fs.readFileSync(js(f.split('?')[0]), 'utf8'), ctx, f));
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(js('alg-search-worker.js'), 'utf8'), ctx, 'alg-search-worker.js');
   let id = 0;

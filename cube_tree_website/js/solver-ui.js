@@ -121,7 +121,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   // the older search, which Pseudo F2L uses: its scripts are loaded when it first runs
   let oldScripts = null;
-  const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src + UI_SCRIPT_QUERY; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
+  const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src.includes('?') ? src : src + UI_SCRIPT_QUERY; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
   function loadOldSearch() {
     if (!oldScripts) oldScripts = ['js/pro-steps.js', 'js/cross-optimization.js', 'js/spelling-search.js', 'crossSolver/solver-helper.js', 'pseudoCrossSolver/solver-helper.js'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((e) => { oldScripts = null; throw e; });
     return oldScripts;
@@ -305,7 +305,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29969614').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; null: none needed; { waiting } until its data is here
   function guideOf(session) {
@@ -561,6 +561,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (count) { count.textContent = any ? solutionCounts(session) : ''; count.title = any ? caption('solve.counts.title', { all: countAll(session) }) : ''; }
     const tps = $('solve-tps'); if (tps) tps.textContent = any && session._result ? caption('solve.tps', { tps: (countMoves(wholeAlg(session), 'stm') / session._result).toFixed(2) }) : '';
     const time = $('solve-time'), t = any ? solutionTime(session) : null;
+    if (t !== lineTimes) { lineTimes = t; layoutGutter(); }
     if (video) video.sync();
     FixLine.sync(reading && editorSession === session && !session._asAlg && !writing ? { scramble: cleanScramble(session.scramble), text: editor.value, lines: reading.parsed } : null);
     if (time) { time.textContent = t ? caption(isSolved() ? 'solve.time' : 'solve.time.sofar', { t: Pace.text(t.seconds, hand()) }) : ''; time.classList.toggle('done', isSolved()); time.title = t ? caption('solve.time.title') : ''; }
@@ -642,6 +643,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       openSolve({ ...x, hand: hand(), scramble: x.scramble || here().scramble });
     });
     bindScrambleText();
+    SolveLines.bind({ box: $('editor'), input: editor, copy: copyToClipboard, hand: () => Hand.key(), full: () => document.documentElement.dataset.look !== 'simple', factor: set => Pace.factor(hand(), set ? { set, method: methodOf(sessions.get(activeIndex) || {}) } : undefined),
+      solve: () => ({ scramble: cleanScramble((sessions.get(activeIndex) || {}).scramble || ''), moves: player && !previewing ? player.tokens : reading.parsed.flatMap(l => l.tokens.filter(t => t.valid).map(t => normTok(t.tok))) }) });
   }
   // the scramble itself can be typed over
   function bindScrambleText() {
@@ -813,6 +816,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const any = (...l) => l.some(k => what.has(k));
       if (any('theme', 'look', 'animSpeed')) applyLook();
       if (any('stickers', 'plastic') && pixelCube) pixelCube.refreshLook();
+      if (what.has('familiar')) renderSearcher();
       if (what.has('arrow') && player) { learning = null; player.setArrows(prefs().arrow === true); }
       if (what.has('stepNames')) StepNames.set(prefs().stepNames);
       if (any('metric', 'ghost', 'stepNames', 'look')) again();
@@ -1236,13 +1240,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return '';
   }
 
+  let lineTimes = null;    // SolveTime.of's answer for what is written
   function layoutGutter() {
     const gutter = $('editor-gutter');
     const shadow = $('editor-shadow');
     if (!gutter || !shadow || !reading) return;
     const pos = player && !previewing ? player.pos : -1, groups = stepGroups();
     // (nothing to mark: nothing to measure)
-    if (!groups.length && !(pos > 0 && reading.tail.tokens.length)) { if (gutter.firstChild) gutter.textContent = ''; return; }
+    if (!groups.length && !(pos > 0 && reading.tail.tokens.length)) { if (gutter.firstChild) gutter.textContent = ''; SolveLines.layout([]); return; }
     const lines = shadow.querySelectorAll('.ln');
     const box = gutter.getBoundingClientRect();
     if (!box.height) return;
@@ -1265,6 +1270,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (r.length) html += `<i class="row-lit tail" style="top:${r[0].top - box.top}px;height:${r[r.length - 1].bottom - r[0].top}px"></i>`;
     }
     gutter.innerHTML = html;
+    SolveLines.layout(groups, rectsOf, box, lineTimes && lineTimes.turns.length === groups.length ? lineTimes : null, l => caseName(stepWord(l)));
   }
 
   const ghostOn = () => prefs().ghost !== false;
@@ -2043,13 +2049,16 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     // (the one that nothing beats by itself is always among those shown, also when others lead better into the next step)
     const best = every.slice(0, morePicks.n).map(p => p.r.m), sure = fits.find(m => m.proven);
     if (sure && !best.some(m => m.proven)) best.splice(Math.max(1, Math.min(best.length, morePicks.n - 1)), 1, sure);
-    const shown = eachKind(best, fits, morePicks.n);
+    let shown = eachKind(best, fits, morePicks.n), known = null;
+    // (searched steps only, not algs; the first of those moves is the pick, whatever the order says)
+    if (prefs().familiar === true && typeof Familiar !== 'undefined' && rows[0].searched && Familiar.load(() => renderSearcher())) ({ rows: shown, which: known } = Familiar.among(shown, fits, hand()));
     say.textContent = every.length ? '' : caption(from && from.busy ? 'suggest.following' : busy ? 'suggest.thinking' : 'suggest.keepGoing');
     for (const m of shown) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';
       b.innerHTML = pickHtml(m.toks.join(' '), m.label, Pace.text(m.seconds, hand(), { set: m.setId, method: methodOf(sessions.get(activeIndex) || {}) }), m.moves, m.proven);
+      if (m === known) { const f = document.createElement('small'); f.className = 'familiar'; f.textContent = caption('suggest.familiar'); f.title = caption('suggest.familiar.title'); b.querySelector('.alg').append(' ', f); }
       b.dataset.preview = `${stepKey}|${m.toks.join(' ')}`;
       b.addEventListener('click', () => commitLastLayer({ toks: m.toks, label: m.label }));
       b.addEventListener('mouseenter', () => previewCandidate(null, b, [...llRead.steps.flatMap(st => st.toks), ...m.toks]));
@@ -2240,7 +2249,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     mark(s._method && methodOf(s) !== methodOf({}), 'method-select');
     mark(view.shown && view.shown !== 'all', 'stickers-shown');
     mark(others.some(x => !saved.has(x)), 'scramble-prev', 'scramble-next', 'scramble-pos');
-    mark([...saved].some(x => x !== s.scramble), 'history-btn');
+    document.querySelector('.tab[href="solves.html"]').classList.toggle('in-use', [...saved].some(x => x !== s.scramble));
   }
 
   function bindScrambleList() {
@@ -2269,7 +2278,18 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         scrambleController.render();
       });
     });
+    let painting = null;
+    $('paint-btn').addEventListener('click', (e) => {
+      const by = e.currentTarget;
+      if (!painting) painting = ['js/paint-cube.js?v=29969614', 'js/paint-cube-ui.js?v=29969614'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
+    });
     bindHistory();
+  }
+  // the cube in hand as a scramble: the one that is there already keeps what is written with it
+  function useCube(scramble, title) {
+    const at = scrambleController.sequenceList.findIndex(s => cleanScramble(s) === scramble), was = sessions.get(at) || {}, here = sessions.get(activeIndex) || {};
+    openSolve({ scramble, text: at === activeIndex ? editor.value.trim() : was._text || '', hand: hand(), ...(at < 0 && { method: here._method }), ...(title && { title }) });
   }
   function addScramble(scr) {
     scrambleController.sequenceList.push(scr);
@@ -2286,40 +2306,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   // ---- history ----
-  const history_ = () => SolveHistory.open(siteStore(), scopedKey(SolveHistory.KEY)), SHOWN = 300;
-  function renderHistory() {
-    const box = $('history-body'), list = history_().list(), node = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-    const picked = new Set(), all = $('history-all'), share = $('history-share-btn');
-    // nothing picked: all of them
-    const sync = () => {
-      const n = picked.size, left = history_().list().length;
-      share.textContent = caption(n ? 'history.share.some' : 'history.share.all', { n: n || left });
-      all.checked = n > 0 && n === left; all.indeterminate = n > 0 && n < left; $('history-share').hidden = !left;
-    };
-    box.replaceChildren();
-    if (!list.length) box.append(node('p', 'hint', caption('history.none')));
-    for (const x of list.slice(0, SHOWN)) {
-      const row = node('article', 'history-solve'), head = node('div', 'history-head'), open = node('button', 'btn tiny', caption('history.open')), del = node('button', 'btn quiet', caption('history.delete')), pick = node('input');
-      open.type = del.type = 'button'; pick.type = 'checkbox'; pick.setAttribute('aria-label', caption('history.pick')); pick.title = caption('history.pick');
-      pick.addEventListener('change', () => { if (pick.checked) picked.add(x.scramble); else picked.delete(x.scramble); sync(); });
-      open.addEventListener('click', () => { $('history').close(); openSolve(x); });
-      del.addEventListener('click', () => { history_().remove(x.scramble); picked.delete(x.scramble); row.remove(); sync(); });
-      const count = countMoves(SolveHistory.moves(x.text), 'stm');
-      head.append(pick, ...(x.title ? [node('b', 'title', x.title)] : []), node('span', 'day', x.t ? new Date(x.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''),
-        node('span', 'count', [x.hand === 'oh' ? 'OH' : '', x.result ? `${x.result.toFixed(2)} s` : '', countText(SolveHistory.moves(x.text)), x.result ? caption('solve.tps', { tps: (count / x.result).toFixed(2) }) : ''].filter(Boolean).join(', ')), open, del);
-      row.append(head, node('p', 'scr', x.scramble), node('pre', '', x.text));
-      box.append(row);
-    }
-    all.onchange = () => { picked.clear(); if (all.checked) history_().list().forEach(x => picked.add(x.scramble)); box.querySelectorAll('input[type=checkbox]').forEach((c) => { c.checked = all.checked; }); sync(); };
-    share.onclick = () => shareSolves(share, share.textContent, history_().list().filter(x => !picked.size || picked.has(x.scramble)).map(x => ({ ...x, method: methodFor(x.method, x.hand) })));
-    sync();
-  }
+  const history_ = () => SolveHistory.open(siteStore(), scopedKey(SolveHistory.KEY));
   // the solves of a shared link: all of them in the list of scrambles and in the history
   function openShared() {
     const l = window.sharedSolves || [];
     const note = $('shared-note'); note.hidden = false;
     note.querySelector('span').textContent = l.length ? caption(l.length > 1 ? 'share.guest.many' : 'share.guest.one', { n: l.length }) : caption('share.broken');
-    note.querySelector('button').hidden = l.length < 2; note.querySelector('button').addEventListener('click', () => $('history-btn').click());
+    const all = note.querySelector('.all'); all.hidden = l.length < 2; all.href = `solves.html${location.hash}`;
     if (!l.length) return;
     l.forEach((x, i) => Object.assign(getOrCreateSession(i), { _text: x.text, _method: x.method, _title: x.title, _result: x.result, _hand: x.hand }));
     history_().fill(l);
@@ -2339,13 +2332,20 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     scrambleController.render();
     if (editor && editor.value.trim() !== x.text) { editor.value = x.text; syncEditor(); }
   }
+  // a solve asked for in the address (solves.html)
+  async function openAsked() {
+    const asked = new URLSearchParams(location.search).get('solve');
+    if (!asked) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    let x = history_().list().find(s => s.scramble === asked);
+    if (!x) { await Records.here.need('solves'); x = history_().list().find(s => s.scramble === asked); }
+    if (!x) { await Records.here.whole(); x = history_().list().find(s => s.scramble === asked); }
+    if (x) openSolve(x);
+  }
   function bindHistory() {
-    const d = $('history');
     // (another shared link in this tab: only the part after the # changes, which loads nothing by itself)
     window.addEventListener('hashchange', () => { if (SolveShare.is(location.hash)) location.reload(); });
-    $('history-btn').addEventListener('click', () => { renderHistory(); d.showModal(); });
-    $('history-close').addEventListener('click', () => d.close());
-    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+    Records.here.need('solves');
   }
 
   function persistSessionState() {
@@ -2441,6 +2441,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       scrambleController.activeIndex = clampIndex(saved.activeIndex, scrambleController.sequenceList.length);
     }
     scrambleController.render();
+    openAsked();
     applyCriteria();     // (changed while the page was loading)
   };
 

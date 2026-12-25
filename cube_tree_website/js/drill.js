@@ -147,15 +147,19 @@ const Drill = (() => {
     return l.length < 10 ? TAP : Math.min(TAP_MAX, Math.max(0, l[Math.floor(l.length / 10)]));
   }
 
+  // (kept by records.js where there is a larger store: each repetition then goes there by itself, `data` has the last ones)
   // one record a repetition: [time of day, case, hand, how, recognition, turning, right, alg, how far each was over what it should take]; per hand and case what the next choice needs
   function store(storage, key) {
+    const here = typeof Records !== 'undefined' ? Records.here : null, large = here && here.drill(storage, key);
     let d = null;
-    try { d = JSON.parse(storage.getItem(key) || 'null'); } catch (e) { d = null; }
-    d = { v: 1, reps: (d && d.reps) || [], stats: { '2h': {}, oh: {}, look: {}, auf: {}, ...(d && d.stats) }, mixed: (d && d.mixed) || {}, prefs: (d && d.prefs) || {} };
-    const save = () => { try { storage.setItem(key, JSON.stringify(d)); } catch (e) { /* full: kept until the page closes */ } };
+    try { d = large ? large.data : JSON.parse(storage.getItem(key) || 'null'); } catch (e) { d = null; }
+    if (!large) d = { v: 1, reps: (d && d.reps) || [], stats: { '2h': {}, oh: {}, look: {}, auf: {}, ...(d && d.stats) }, mixed: (d && d.mixed) || {}, prefs: (d && d.prefs) || {} };
+    // what changed: the new repetitions, and [part, id] of the memory
+    const save = (reps, ...parts) => { if (large) { large.write(reps, parts); return; } try { storage.setItem(key, JSON.stringify(d)); } catch (e) { if (here) here.lost('store.full'); /* kept until the page closes */ } };
+    const push = (r) => { d.reps.push(r); if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX); return [r]; }, COUNT = ['prefs', 'count'];
     return {
       data: d,
-      pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save(); return v; },
+      pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save([], ['prefs', k]); return v; },
       stats: hand => d.stats[hand === 'look' || hand === 'auf' ? hand : hand.slice(0, 2)],
       // the cases a case was taken for: { id: times }
       mixed: id => d.mixed[id] || {},
@@ -168,44 +172,42 @@ const Drill = (() => {
       // r: { now, id, hand, how, rec, turn, ok, alg, shouldRec, shouldTurn, time: with the taps taken off, if the page did that }
       add(r) {
         const hand = r.hand.slice(0, 2), off = this.reach(hand);
-        d.reps.push([r.now, r.id, hand, r.how, +r.rec.toFixed(2), +r.turn.toFixed(2), r.ok ? 1 : 0, r.alg, +(r.rec - r.shouldRec).toFixed(2), +(r.turn - r.shouldTurn).toFixed(2)]);
-        if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX);
+        const reps = push([r.now, r.id, hand, r.how, +r.rec.toFixed(2), +r.turn.toFixed(2), r.ok ? 1 : 0, r.alg, +(r.rec - r.shouldRec).toFixed(2), +(r.turn - r.shouldTurn).toFixed(2)]);
         d.prefs.count = (d.prefs.count || 0) + 1;
         d.stats[hand][r.id] = after(d.stats[hand][r.id], { ok: r.ok, time: r.time !== undefined ? r.time : Math.max(0, r.rec - off.rec) + Math.max(0, r.turn - off.turn), should: r.shouldRec + r.shouldTurn, now: r.now, count: d.prefs.count });
         d.stats[hand][r.id].alg = r.alg;
-        save();
+        save(reps, [`stats:${hand}`, r.id], COUNT);
       },
       // an alg met with it in view: back from memory after a few others. Nothing was asked, so nothing is right or missed
       meet({ now, id, hand, alg }) {
         const count = d.prefs.count = (d.prefs.count || 0) + 1;
         d.stats[hand.slice(0, 2)][id] = { n: 0, level: 0, due: now, back: count + BACK, times: [], oks: [], alg };
-        save();
+        save([], [`stats:${hand.slice(0, 2)}`, id], COUNT);
       },
       // whether this alg is new to the solver for the case (the case may have been done with another one)
       met(id, hand, alg) { const s = d.stats[hand.slice(0, 2)][id]; return !!s && (!s.alg || s.alg === alg); },
       // a case told by its picture; pick: the one it was taken for, when that was wrong. The two come back together
       look({ now, id, hand, rec, should, pick }) {
         const l = d.reps.filter(r => r[3] === 'look' && r[6]).map(r => r[8]).slice(-60), ok = !pick;
-        d.reps.push([now, id, hand.slice(0, 2), 'look', +rec.toFixed(2), 0, ok ? 1 : 0, pick || '', +(rec - should).toFixed(2), 0]);
-        if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX);
+        const reps = push([now, id, hand.slice(0, 2), 'look', +rec.toFixed(2), 0, ok ? 1 : 0, pick || '', +(rec - should).toFixed(2), 0]);
         const count = d.prefs.count = (d.prefs.count || 0) + 1, s = d.stats.look;
         s[id] = after(s[id], { ok, time: Math.max(0, rec - reach(l)), should, now, count });
         if (pick) {
           for (const [a, b] of [[id, pick], [pick, id]]) (d.mixed[a] = d.mixed[a] || {})[b] = (d.mixed[a][b] || 0) + 1;
           s[pick] = { ...(s[pick] || { n: 0, level: 0, due: now, times: [], oks: [] }), back: count + BACK + 1 };
         } else for (const b of Object.keys(d.mixed[id] || {})) if (--d.mixed[id][b] <= 0) delete d.mixed[id][b];
-        save();
+        save(reps, ['stats:look', id], ['mixed', id], ...(pick ? [['stats:look', pick], ['mixed', pick]] : []), COUNT);
       },
       // the last turn of a case from one angle: said with the sticker marked (cued: nothing measured), or without
       auf({ now, id, hand, alg, rec, should, ok, said, cued }) {
         const s = d.stats.auf, count = d.prefs.count = (d.prefs.count || 0) + 1;
+        let reps = [];
         if (cued) s[id] = { ...(s[id] || { n: 0, level: 0, times: [], oks: [] }), due: now, back: count + BACK, ring: ok ? 0 : 1, alg };
         else {
-          d.reps.push([now, id, hand.slice(0, 2), 'auf', +rec.toFixed(2), 0, ok ? 1 : 0, said, +(rec - should).toFixed(2), 0]);
-          if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX);
+          reps = push([now, id, hand.slice(0, 2), 'auf', +rec.toFixed(2), 0, ok ? 1 : 0, said, +(rec - should).toFixed(2), 0]);
           s[id] = { ...after(s[id], { ok, time: rec, should, now, count }), ring: ok ? 0 : 1, alg };
         }
-        save();
+        save(reps, ['stats:auf', id], COUNT);
       },
       // whether the sticker is to be marked: new, another alg than before, or missed the last time
       ring(id, alg) { const s = d.stats.auf[id]; return !s || s.alg !== alg || !!s.ring; },

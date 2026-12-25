@@ -34,23 +34,26 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send, base }) => 
   await type('solution-input', SHORT); await sleep(200); await click('.hand-switch [data-hand="oh"], .hand-switch button:last-child'); await sleep(300);
   // (each solve keeps its hand)
   await click('#scramble-prev'); await sleep(300); assert.strictEqual(await ev('Hand.get()'), '2h'); await click('#scramble-next'); await sleep(300); assert.strictEqual(await ev('Hand.get()'), 'oh');
-  // the history: one of them, all of them
-  await click('#history-btn'); assert.strictEqual(await ev("document.querySelectorAll('.history-solve').length"), 2); assert.strictEqual(await ev(`${q('#history-share-btn')}.textContent`), 'Share all 2'); await shot('share-history');
-  got = await unpack(await copied('#history-share-btn')); assert.deepStrictEqual(got.solves.map(x => x.scramble).sort(), [ONE, TWO].sort()); const all = await ev('window.copied');
-  await ev(`[...document.querySelectorAll('.history-solve')].find(r=>r.querySelector('.title')).querySelector('input').click()`); assert.strictEqual(await ev(`${q('#history-share-btn')}.textContent`), 'Share 1');
-  assert.deepStrictEqual((await unpack(await copied('#history-share-btn'))).solves.map(x => x.scramble), [ONE]);
-  await click('#history-all'); assert.strictEqual(await ev(`${q('#history-share-btn')}.textContent`), 'Share 2'); await click('#history-close');
+  // the Solves page: one of them, all of them
+  await go('solves.html'); await until("document.documentElement.dataset.ready === '1'", 15000); const rows = () => ev("document.querySelectorAll('.solve-row').length");
+  assert.strictEqual(await rows(), 2); assert.strictEqual(await ev(`${q('#solves-share')}.textContent`), 'Share all 2'); await shot('share-solves');
+  got = await unpack(await copied('#solves-share')); assert.deepStrictEqual(got.solves.map(x => x.scramble).sort(), [ONE, TWO].sort()); const all = await ev('window.copied'); await sleep(1700);
+  await ev("[...document.querySelectorAll('.solve-row')].find(r=>/Roux/.test(r.textContent)).querySelector('input').click()"); assert.strictEqual(await ev(`${q('#solves-share')}.textContent`), 'Share 1');
+  assert.deepStrictEqual((await unpack(await copied('#solves-share'))).solves.map(x => x.scramble), [ONE]); await sleep(1700);
+  await click('#solves-all'); assert.strictEqual(await ev(`${q('#solves-share')}.textContent`), 'Share 2');
   // the link opened by someone with a profile: the solves, and nothing of the profile is touched whatever is done there
   await sleep(300); const mine = await saved(); await open(all);
   assert.strictEqual(await ev(`${q('#shared-note')}.innerText.split('.')[0]`), '2 shared solves'); assert.ok(await ev(`${q('#profile-chip')}.hidden`)); assert.strictEqual(await ev(`${q('#scramble-pos')}.textContent`), '1/2'); await shot('shared-view');
   const seen = {}; for (let i = 0; i < 2; i++) { seen[await ev(`${q('#scramble-display')}.textContent`)] = [await text(), await ev('Hand.get()'), await ev(`${q('#solve-title')}.value`), await ev(`${q('#solve-result')}.value`)]; await click('#scramble-next'); await sleep(500); }
   assert.deepStrictEqual(seen[ONE], [ROUX, '2h', 'Roux 9.87', '9.87']); assert.deepStrictEqual([seen[TWO][0].trim(), ...seen[TWO].slice(1)], [SHORT, 'oh', '', '']);
   await click('#scramble-prev'); await sleep(400); assert.strictEqual(await ev('Hand.get()'), seen[await ev(`${q('#scramble-display')}.textContent`)][1]);
-  await click('#shared-note button'); assert.strictEqual(await ev("document.querySelectorAll('.history-solve').length"), 2); await click('#history-close');
+  const view = await ev('location.href'); assert.strictEqual(await ev(`${q('#shared-note .all')}.getAttribute('href')`), `solves.html${view.slice(view.indexOf('#'))}`);
+  await send('Page.navigate', { url: 'about:blank' }); await sleep(150); await send('Page.navigate', { url: view.replace('solver.html', 'solves.html') }); await sleep(300); await until("document.documentElement.dataset.ready === '1'", 15000);
+  assert.strictEqual(await rows(), 2); assert.ok(await ev(`${q('#open-delete')}.hidden`)); await open(view);
   await type('solution-input', 'R U R'); await click('#new-scramble-btn'); await sleep(400); await ev("(()=>{OptionsDrawer.open();document.getElementById('settings').close();const s=document.querySelector('#theme-select');s.value='dark';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()"); await sleep(400);
   assert.strictEqual(await saved(), mine);
   // back to one's own
-  await ev(`${q('#shared-note a')}.click()`); await sleep(1200); await until("document.readyState === 'complete'"); assert.strictEqual(await ev('location.hash'), ''); assert.ok(await ev(`${q('#shared-note')}.hidden`)); assert.strictEqual(await ev(`${q('#scramble-pos')}.textContent.split('/')[1]`), '2');
+  await ev(`${q('#shared-note a:not(.all)')}.click()`); await sleep(1200); await until("document.readyState === 'complete'"); assert.strictEqual(await ev('location.hash'), ''); assert.ok(await ev(`${q('#shared-note')}.hidden`)); assert.strictEqual(await ev(`${q('#scramble-pos')}.textContent.split('/')[1]`), '2');
   // someone without a profile; a damaged link; another link in the same tab
   await ev('localStorage.clear()'); await open(link); assert.strictEqual(await ev('location.pathname'), '/solver.html'); assert.strictEqual(await text(), ROUX); assert.strictEqual(await ev(`${q('#shared-note')}.innerText.split('.')[0]`), 'A shared solve');
   assert.ok(!(await ev('Object.keys(localStorage).join()')).includes('profile'), await ev('Object.keys(localStorage).join()'));

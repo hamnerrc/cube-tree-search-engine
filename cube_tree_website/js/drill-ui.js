@@ -323,6 +323,7 @@ const DrillPage = (() => {
     clearInterval(clock);
     dealing++;
     if (!cases.length) { now = null; paint(); return; }
+    Awake.on();
     if (onCube()) { dealCube(); return; }
     if (how() === 'look') { dealLook(); return; }
     if (how() === 'auf') { dealAuf(); return; }
@@ -508,7 +509,7 @@ const DrillPage = (() => {
   }
   // an answer that is on screen, counted before the drill starts again
   function settle() { if (now && now.phase === 'done' && !now.look && !now.way) keep(now); }
-  function stop() { on = false; turn++; clearInterval(clock); now = null; }
+  function stop() { Awake.off(); on = false; turn++; clearInterval(clock); now = null; }
   function init() {
     log = Drill.store(localStorage, profileKey('cubetree.drill'));
     const f = $('drill-field');

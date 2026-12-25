@@ -9,7 +9,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send, base }) => 
   const press = async (t) => { await ev(`(()=>{const b=[...document.querySelectorAll('#screen button')].find(b=>b.textContent.startsWith(${JSON.stringify(t)}));if(!b)throw new Error('no button '+${JSON.stringify(t)}+' in '+document.getElementById('screen').innerText);b.click();return 1})()`); await sleep(250); };
   const store = () => ev('JSON.stringify(Object.entries(localStorage))'), swap = s => ev(`(()=>{localStorage.clear();for(const [k,v] of ${s})localStorage.setItem(k,v);return 1})()`);
   const open = async (url) => { await send('Page.navigate', { url: 'about:blank' }); await sleep(150); await send('Page.navigate', { url }); await sleep(300); await until("document.readyState==='complete' && document.getElementById('screen') && document.getElementById('screen').children.length > 0"); };
-  const solves = () => ev("JSON.parse(localStorage.getItem(profileKey('cubetree.history'))||'[]').map(s=>s.scramble)"), marks = () => ev('cubeProfiles.algs(cubeProfiles.active().id)');
+  const solves = () => ev("Records.here.bundle(cubeProfiles.active().id).then(b=>JSON.parse(b.data['cubetree.history']||'[]').map(s=>s.scramble))"), marks = () => ev('cubeProfiles.algs(cubeProfiles.active().id)');
   const note = (s, t) => ev(`SolveHistory_(${JSON.stringify(s)},${JSON.stringify(t)})`), helper = () => ev("window.SolveHistory_=(s,t)=>{const k=profileKey('cubetree.history'),l=JSON.parse(localStorage.getItem(k)||'[]');l.unshift({t:Date.now(),scramble:s,text:t,hand:'2h'});localStorage.setItem(k,JSON.stringify(l));return 1}");
   // the first device
   await go('index.html'); await until('!!window.cubeProfiles || typeof cubeProfiles !== "undefined"');

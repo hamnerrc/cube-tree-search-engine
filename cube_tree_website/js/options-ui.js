@@ -32,6 +32,7 @@ const OptionsDrawer = (() => {
       + `<details class="fold" id="step-names"><summary><span class="name">Step names</span></summary><p class="hint">${t('names.hint')}</p><div class="row"></div></details>`,
     steps: () => `<div class="field"><span class="name">Cross colors</span><div class="row" id="colors-group" role="group" aria-label="cross colors">${['White', 'Yellow', 'Green', 'Blue', 'Red', 'Orange'].map(c => box(c.toLowerCase(), c)).join('')}</div></div>`
       + `<div class="field"><span class="name">First step can also be</span><div class="row" data-group="advanced" role="group" aria-label="first steps">${['XCross', 'XXCross', 'XXXCross'].map(c => box(c.toLowerCase(), c)).join('')}</div></div>`
+      + opt('id="familiar"', 'A familiar suggestion', t('familiar'))
       + opt('id="multislot"', 'Multislot', t('multislot'))
       + `<div data-group="advanced">${opt('value="full_pseudo"', 'Pseudo F2L', t('pseudo'))}</div>`
       + `<div class="under" id="simple-pseudo-wrap">${opt('id="simple-pseudo"', 'Simple pseudo only', t('pseudo.simple'))}${opt('id="pair-planning"', 'Plan ahead for EO and back slots', t('planning'))}</div>`
@@ -39,7 +40,8 @@ const OptionsDrawer = (() => {
     hands: () => `<label class="check opt" id="left-handed-row"><input type="checkbox" id="left-handed"><span class="name">Left-handed</span><span class="desc">${t('left')}</span></label>`
       + `<label class="field" id="oh-hand-row"><span class="name">One-handed with the</span>${choice('oh-hand', 'one-handed with the', [['left', 'Left hand'], ['right', 'Right hand']])}</label>`
       + `<div class="field"><span class="name">Moves to avoid</span><div class="row" id="never-moves" role="group" aria-label="moves to avoid">${Moves.TYPES.map(([id, , name]) => box(id, name)).join('')}</div></div>`
-      + field('M moves', choice('avoid-m', 'M moves', [['rank', 'Allow'], ['avoid', 'Avoid']])),
+      + field('M moves', choice('avoid-m', 'M moves', [['rank', 'Allow'], ['avoid', 'Avoid']]))
+      + opt('id="move-pad"', 'Keys for moves', t('pad')) + (typeof MovePad === 'undefined' ? '' : '<details class="fold" id="pad-keys"><summary><span class="name">Which key is which</span></summary></details>'),
     ll: () => `<p class="hint">${t('ll.intro')}</p>${[['coll', 'COLL'], ['zbll', 'ZBLL'], ['1lll', '1LLL']].map(([id, name]) => opt(`id="ll-${id}"`, name, t(`ll.${id}`))).join('')}`,
   };
 
@@ -61,6 +63,7 @@ const OptionsDrawer = (() => {
       i.setAttribute('aria-label', `name for ${usual}`);
       dialog.querySelector('#step-names .row').append(i);
     }
+    if (dialog.querySelector('#pad-keys')) dialog.querySelector('#pad-keys').append(MovePad.chart());
     document.body.append(dialog);
     SegStrips.run(dialog);
     showPart('display');
@@ -88,6 +91,8 @@ const OptionsDrawer = (() => {
     $('anim-readout').textContent = speed ? `${speed}×` : t('anim.none');
     $('ghost-text').checked = p.ghost !== false;
     $('next-arrow').checked = p.arrow === true;
+    $('familiar').checked = p.familiar === true;
+    $('move-pad').checked = p.movePad === true;
     dialog.querySelectorAll('[data-step]').forEach((i) => { if (i !== document.activeElement) i.value = (p.stepNames || {})[i.dataset.step] || ''; });
     dialog.querySelectorAll('#colors-group input').forEach((i) => { i.checked = c.colors.includes(i.value); });
     dialog.querySelectorAll('[data-group="advanced"] input').forEach((i) => { i.checked = c.advanced.includes(i.value); });
@@ -120,6 +125,8 @@ const OptionsDrawer = (() => {
     on('anim-speed', e => setPref({ animSpeed: ANIM_SPEEDS[Number(e.value)] }), 'input');
     on('ghost-text', e => setPref({ ghost: e.checked }));
     on('next-arrow', e => setPref({ arrow: e.checked }));
+    on('familiar', e => setPref({ familiar: e.checked }));
+    on('move-pad', e => setPref({ movePad: e.checked }));
     dialog.querySelector('#step-names .row').addEventListener('change', (e) => { setPref({ stepNames: StepNames.set({ ...SiteOptions.prefs().stepNames, [e.target.dataset.step]: e.target.value }) }); });
     // (one color at least: the last one comes back, unless another is ticked soon)
     let none = 0;

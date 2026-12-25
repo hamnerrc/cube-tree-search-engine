@@ -74,6 +74,6 @@ const SolveShare = (() => {
     return solve([scramble, below, '2h', methodOf(below), 0, title, Number(time)]);
   }
   const is = hash => String(hash || '').startsWith(MARK);
-  return { pack, unpack, is, fromLink, fromText, squeeze, open, LONG };
+  return { pack, unpack, is, fromLink, fromText, squeeze, open, LONG, MOST };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolveShare };

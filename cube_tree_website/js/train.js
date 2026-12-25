@@ -90,7 +90,7 @@ const Train = (() => {
     try { d = JSON.parse(storage.getItem(key) || 'null'); } catch (e) { d = null; }
     if (!d || typeof d !== 'object') d = {};
     d = { steps: d.steps || [], prefs: d.prefs || {} };
-    const save = () => { try { storage.setItem(key, JSON.stringify(d)); } catch (e) { /* full: kept until the page closes */ } };
+    const save = () => { try { storage.setItem(key, JSON.stringify(d)); } catch (e) { if (typeof Records !== 'undefined' && Records.here) Records.here.lost('store.full'); /* kept until the page closes */ } };
     return {
       data: d,
       pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save(); return v; },

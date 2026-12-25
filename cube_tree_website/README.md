@@ -61,6 +61,12 @@ pair at once, a multislot two pairs at once).
   and never sent or stored. What is looking and what is turning comes from
   the time model at the pace of that solve ("~"), unless the first turn of
   the step is marked too. The cube shows the position the next mark is for.
+- **Cube in hand** (beside New scramble; `js/paint-cube-ui.js`,
+  `js/paint-cube.js`): the stickers of a real cube are entered by tapping or
+  with W Y G B R O. What the known ones force is filled in and marked, an
+  impossible piece is ringed and named, and what stays grey may be filled in
+  at random, which the button and the title of the solve say. The result is
+  a scramble like any other.
 - **Setup** asks speed, inspection, goals, cross colours, the last
   layer they use (2-look, full OLL/PLL, COLL, ZBLL) and their last-slot
   sets (each switches its set on).
@@ -258,9 +264,16 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   best alg we generated, from the git-ignored `data/algs/dev.json`. Users
   never see it. Speed budgets: `tools/perf-algs.js`, or
   `tools/perf-quiet.sh` to pause the searches while it measures.
-- **Offline cache** (`sw.js`, registered by `js/hand.js` on https only): files with a
-  `?v=` come from the cache, pages and the manifest from the network. A changed
-  script or stylesheet therefore needs a new `?v=`. Test: `test/offline-browser.js`.
+- **Pages from the device** (`sw.js`, registered by `js/offline-keep.js` on https only): a page opened before
+  comes from the device at once, whole and of one version; the new version is loaded behind the scenes and used
+  once every file it needs is there. What belongs to a version stands in `release.json`, written by
+  `tools/release.js`, which `tools/deploy.sh` runs. So everything a page, script or worker loads needs a `?v=`
+  (`test/release.test.js` finds what has none). `js/offline-keep.js`: everything for a profile's sets with one press.
+  Tests: `test/offline-pages.test.js`, `offline-browser.js`, `release-browser.js`.
+- **Solves and drills** are in IndexedDB (`js/big-store.js`), read and written through `js/records.js`; without it in
+  `localStorage` as before. Each new one is first a line in `localStorage` (`cubetree.new.*`), so that a page closed
+  at once loses nothing. The lists from before were copied and compared, and stay in `localStorage` as they were
+  (`cubetree.moved` says when). Tests: `test/records.test.js`, `old-copies.test.js`, `store-browser.js`.
 - **Every alg is verified** before it ships: start state and end goal, on two
   separate cubes (`research/tools/test.sh export`).
 - **On the solving screen**: once the F2L is solved, lines typed after it

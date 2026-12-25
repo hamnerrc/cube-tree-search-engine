@@ -1,0 +1,68 @@
+/* Cube in hand (js/paint-cube-ui.js) */
+.scramble-nav { flex-wrap: wrap; justify-content: flex-end; }
+@media (min-width: 901px) and (max-width: 1180px) {
+    [data-look="full"] .scramble-panel { grid-template-columns: minmax(0, 1fr); }
+    [data-look="full"] .scramble-panel .panel-head { grid-column: 1; grid-row: 2; }
+}
+@media (max-width: 900px) { .scramble-nav { justify-content: flex-start; } }
+.paint {
+    --cell: clamp(22px, min((100vw - 51px) / 12, (100vh - 356px) / 9), 38px);
+    --cell: clamp(22px, min((100vw - 51px) / 12, (100dvh - 356px) / 9), 38px);
+    width: min(520px, calc(100vw - 16px)); max-width: none;
+    max-height: calc(100vh - 16px);
+    /* (its top stays where it is: the colors do not move under the finger when a sentence gets longer) */
+    margin: max(8px, calc((100vh - 620px) / 2)) auto auto; padding: 0; overflow: hidden; flex-direction: column;
+}
+.paint[open] { display: flex; }
+.paint-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; overflow: auto; justify-items: center; }
+.paint-body > * { width: 100%; }
+.paint-body > p:empty { display: none; }
+
+.paint-net { display: grid; gap: 3px; width: max-content; grid-template-areas: ". W . ." "O G R B" ". Y . ."; }
+.paint-side { display: grid; grid-template-columns: repeat(3, var(--cell)); grid-auto-rows: var(--cell); background: #161616; border-radius: 4px; }
+.paint-side[data-side="W"] { grid-area: W; }
+.paint-side[data-side="R"] { grid-area: R; }
+.paint-side[data-side="G"] { grid-area: G; }
+.paint-side[data-side="Y"] { grid-area: Y; }
+.paint-side[data-side="O"] { grid-area: O; }
+.paint-side[data-side="B"] { grid-area: B; }
+.sticker {
+    position: relative; display: grid; place-items: center; padding: 0;
+    border: 1.5px solid #161616; border-radius: 5px; background: var(--fill);
+    color: var(--mark); font: 700 calc(var(--cell) * 0.5)/1 var(--sans);
+}
+button.sticker { cursor: pointer; }
+.sticker, .paint-color { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.paint [data-color="W"] { --fill: var(--sticker-W); --mark: #1d1f1c; }
+.paint [data-color="Y"] { --fill: var(--sticker-Y); --mark: #1d1f1c; }
+.paint [data-color="G"] { --fill: var(--sticker-G); --mark: #1d1f1c; }
+.paint [data-color="O"] { --fill: var(--sticker-O); --mark: #1d1f1c; }
+.paint [data-color="R"] { --fill: var(--sticker-R); --mark: #ffffff; }
+.paint [data-color="B"] { --fill: var(--sticker-B); --mark: #ffffff; }
+.paint [data-color="X"] { --fill: var(--sticker-X); --mark: #ffffff; }
+.sticker.forced::after { content: ""; width: 24%; height: 24%; border-radius: 50%; background: var(--mark); opacity: 0.75; }
+.sticker.doubt::after { content: "?"; }
+.sticker:focus-visible { outline: none; }
+.sticker.wrong { z-index: 1; box-shadow: 0 0 0 3px #d628d6; }
+.sticker[aria-pressed="true"] { z-index: 2; border-color: #ffffff; box-shadow: 0 0 0 3px var(--link); }
+.sticker.wrong[aria-pressed="true"] { box-shadow: 0 0 0 3px #d628d6, 0 0 0 5px var(--link); }
+
+.paint-say { min-height: 2.9em; }
+.paint-say.bad { color: var(--bad); }
+.paint .chip { padding: 0 6px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.35); font-weight: 600; }
+.paint .chip-W { background: var(--sticker-W); color: #1d1f1c; }
+.paint .chip-Y { background: var(--sticker-Y); color: #1d1f1c; }
+.paint .chip-G { background: var(--sticker-G); color: #1d1f1c; }
+.paint .chip-O { background: var(--sticker-O); color: #1d1f1c; }
+.paint .chip-R { background: var(--sticker-R); color: #ffffff; }
+.paint .chip-B { background: var(--sticker-B); color: #ffffff; }
+.paint-colors { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.paint-color {
+    min-height: 44px; border: 1px solid rgba(0, 0, 0, 0.45); border-radius: 5px; cursor: pointer;
+    background: var(--fill); color: var(--mark); font-weight: 700;
+}
+.paint-color:active { transform: translateY(1px); }
+.paint-foot { display: flex; flex-wrap: wrap; gap: 6px; }
+.paint-foot .btn { min-height: 34px; }
+.paint-foot .primary { margin-left: auto; }
+.paint-foot .primary:disabled { opacity: 0.4; }

@@ -1,0 +1,194 @@
+/**
+ * The Solves page: every solve written on Reconstruct, newest first. A solve is read beside the list, opened on Reconstruct, shared, or deleted with one press and
+ * brought back. With a shared link the page shows the solves of the link.
+ */
+'use strict';
+
+(() => {
+  const $ = id => document.getElementById(id), el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const PART = 150, wide = matchMedia('(min-width: 900px)');
+  const store = () => SolveHistory.open(siteStorage, profileKey(SolveHistory.KEY)), profile = () => (cubeProfiles ? cubeProfiles.active() : null);
+  const picked = new Set(), undo = [];
+  let list = [], at = -1, drawn = 0, everything = false;
+  const shared = SHARED_VIEW, address = x => `solver.html?solve=${encodeURIComponent(x.scramble)}${shared ? location.hash : ''}`;
+  const methodOf = x => x.method || (((profile() || {}).answers || {}).method || {})[x.hand] || 'CFOP';
+  const metric = () => { const m = ((profile() || {}).prefs || {}).metric; return ['stm', 'htm', 'etm'].includes(m) ? m : 'stm'; }, movesOf = x => countMoves(SolveHistory.moves(x.text), metric());
+  const day = (t, long) => { const d = new Date(t); return !t ? '' : long ? d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : d.toLocaleDateString([], d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { dateStyle: 'short' }); };
+
+  // ---- the list ----
+  function rowOf(x, i) {
+    const row = el('div', 'solve-row'), pick = el('input'), name = methodById(methodOf(x));
+    row.dataset.i = i; row.tabIndex = -1; row.setAttribute('role', 'option');
+    pick.type = 'checkbox'; pick.tabIndex = -1; pick.checked = picked.has(x.scramble); pick.setAttribute('aria-label', caption('solves.pick')); pick.title = caption('solves.pick');
+    row.append(pick, el('span', 'day', day(x.t)), el('span', 'result', x.result ? x.result.toFixed(2) : '–'), el('span', 'count', x.text ? `${movesOf(x)} ${metric().toUpperCase()}` : ''), el('span', 'how', `${name ? name.name : methodOf(x)}${x.hand === 'oh' ? ' OH' : ''}`), el('span', 'what', x.title || x.scramble));
+    if (!x.title) row.lastChild.classList.add('scr');
+    return row;
+  }
+  function more() {
+    const box = $('solve-list'), to = Math.min(list.length, drawn + PART), part = document.createDocumentFragment();
+    for (let i = drawn; i < to; i++) part.append(rowOf(list[i], i));
+    drawn = to;
+    box.insertBefore(part, $('solve-list-end'));
+  }
+  function draw(keep = null) {
+    const box = $('solve-list');
+    box.querySelectorAll('.solve-row').forEach(r => r.remove()); if ($('solve-open').parentElement === box) $('solves-main').append($('solve-open'));
+    const every = store().list(), names = [...new Set(every.map(x => x.group).filter(Boolean))];
+    if (group && group !== HERE && !names.includes(group)) group = '';
+    list = every.filter(x => !group || (group === HERE ? !x.group : x.group === group)).sort((a, b) => (b.t || 0) - (a.t || 0));
+    groups(names, every);
+    for (const s of [...picked]) if (!list.some(x => x.scramble === s)) picked.delete(s);
+    drawn = 0; more();
+    const i = keep === null ? -1 : list.findIndex(x => x.scramble === keep);
+    select(i >= 0 ? i : wide.matches && list.length ? Math.max(0, Math.min(at, list.length - 1)) : -1);
+    bar();
+  }
+  // written here, and one for each session that was added
+  const HERE = ' ';
+  let group = '';
+  function groups(names, every) {
+    const s = $('solves-group'), n = new Map(); s.hidden = !names.length;
+    if (s.hidden) return;
+    for (const x of every) n.set(x.group || HERE, (n.get(x.group || HERE) || 0) + 1);
+    s.replaceChildren(...[['', caption('solves.group.all')], ...(n.get(HERE) ? [[HERE, caption('solves.group.here')]] : []), ...names.map(x => [x, x])].map(([v, t]) => { const o = el('option', '', v ? `${t} (${n.get(v).toLocaleString()})` : t); o.value = v; o.selected = v === group; return o; }));
+  }
+  async function addFile(file) {
+    if (!file || shared) return;
+    try { await load('js/cstimer-file.js?v=29969614'); await load('js/solves-add.js?v=29969614'); } catch (e) { return; }
+    SolvesAdd.open(await file.text(), {
+      method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
+      add: l => Records.here.add(l),
+      done: (name, n, of) => { group = name; picked.clear(); at = 0; draw(); $('solves-said').hidden = false; $('solves-back').hidden = true; $('solves-said').querySelector('span').textContent = caption(n === 1 ? 'add.done.one' : n < of ? 'add.done.some' : 'add.done', { n: n.toLocaleString(), had: (of - n).toLocaleString() }); },
+    });
+  }
+  const rowAt = (i) => { while (i >= drawn && drawn < list.length) more(); return $('solve-list').querySelector(`.solve-row[data-i="${i}"]`); };
+
+  // ---- what stands above it ----
+  function bar() {
+    const n = picked.size, all = $('solves-all');
+    $('solves-count').textContent = list.length ? caption(list.length === 1 ? 'solves.count.one' : 'solves.count', { n: list.length.toLocaleString() }) : '';
+    $('solves-tools').hidden = !list.length; $('solves-none').hidden = !!list.length || !everything; $('solves-main').hidden = !list.length;
+    all.checked = n > 0 && n === list.length; all.indeterminate = n > 0 && n < list.length;
+    const most = n || list.length;
+    $('solves-share').textContent = caption(most > SolveShare.MOST ? 'history.share.most' : n ? 'history.share.some' : 'history.share.all', { n: Math.min(most, SolveShare.MOST) });
+    if (numbers) showNumbers();
+    $('solves-delete').hidden = !n || shared; $('solves-delete').textContent = caption('solves.delete.some', { n });
+  }
+
+  // ---- the averages, in place of the open solve ----
+  let numbers = false;
+  const load = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) { ok(); return; } const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); }; document.head.append(s); });
+  async function showNumbers(on = numbers) {
+    const box = $('solve-numbers'); numbers = on && list.length > 0;
+    $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || !list[at];
+    if (!numbers) return;
+    try { await load('js/solve-stats.js?v=29969614'); await load('js/solves-numbers.js?v=29969614'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
+  }
+
+  // ---- the open solve ----
+  function select(i, { focus = false } = {}) {
+    at = i;
+    const box = $('solve-open'), x = list[i];
+    $('solve-list').querySelectorAll('[aria-selected="true"]').forEach((r) => { r.removeAttribute('aria-selected'); r.tabIndex = -1; });
+    box.hidden = !x || numbers;
+    if (!x) return;
+    const row = rowAt(i); row.setAttribute('aria-selected', 'true'); row.tabIndex = 0;
+    // (beside the list; on a narrow page under its row)
+    if (wide.matches) { if (box.parentElement !== $('solves-main')) $('solves-main').append(box); } else row.after(box);
+    const moves = movesOf(x);
+    $('open-title').textContent = x.title || caption('solves.solve');
+    $('open-facts').textContent = [day(x.t, true), x.result ? `${x.result.toFixed(2)} s` : '', x.text ? `${moves} ${metric().toUpperCase()}` : '', x.text && x.result ? caption('solve.tps', { tps: (moves / x.result).toFixed(2) }) : '', x.hand === 'oh' ? 'OH' : ''].filter(Boolean).join(' · ');
+    $('open-scramble').textContent = x.scramble;
+    $('open-text').replaceChildren(...x.text.split('\n').flatMap((l, k) => { const c = l.indexOf('//'); return [...(k ? ['\n'] : []), c < 0 ? l : l.slice(0, c), ...(c < 0 ? [] : [el('span', 'tok-comment', l.slice(c))])]; }));
+    $('open-go').href = address(x);
+    if (focus) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'nearest' }); }
+  }
+
+  // ---- deleting, and back ----
+  function remove(solves) {
+    if (!solves.length || shared) return;
+    const H = store(), i = at;
+    for (const x of solves) { H.remove(x.scramble); picked.delete(x.scramble); }
+    undo.push(solves);
+    at = Math.min(i, list.length - solves.length - 1);
+    draw(); said();
+    if (at >= 0) select(at, { focus: true }); else $('solves-back').focus();
+  }
+  function back() {
+    const solves = undo.pop();
+    if (!solves) return;
+    const H = store();
+    for (const x of solves.slice().reverse()) H.restore(x);
+    draw(solves[0].scramble); said();
+    if (at >= 0) select(at, { focus: true });
+  }
+  function said() {
+    const n = undo.length ? undo[undo.length - 1].length : 0;
+    $('solves-said').hidden = !n; $('solves-back').hidden = false;
+    if (n) $('solves-said').querySelector('span').textContent = caption(n === 1 ? 'solves.deleted.one' : 'solves.deleted', { n });
+  }
+
+  async function share(btn, solves) {
+    const word = btn.textContent, colors = ((profile() || {}).answers || {}).colours || [], home = `${location.href.replace(/[^/]*([?#].*)?$/, '')}solver.html`;
+    const link = home + await SolveShare.pack(solves.map(x => ({ ...x, method: methodOf(x) })), colors);
+    let done = caption(link.length > SolveShare.LONG ? 'share.long' : 'share.copied', { n: link.length.toLocaleString() });
+    try { await navigator.clipboard.writeText(link); } catch (e) { done = caption('solves.copy.failed'); }
+    btn.textContent = done; setTimeout(() => { btn.textContent = word; bar(); }, 1600);
+  }
+
+  function bind() {
+    const box = $('solve-list'), solveOf = (e) => { const r = e.target.closest('.solve-row'); return r ? +r.dataset.i : -1; };
+    box.addEventListener('click', (e) => {
+      const i = solveOf(e); if (i < 0) return;
+      if (e.target.type === 'checkbox') { tick(i, e.target.checked); return; }
+      if (numbers) showNumbers(false);
+      select(!wide.matches && i === at ? -1 : i, { focus: wide.matches });
+    });
+    box.addEventListener('dblclick', (e) => { const i = solveOf(e); if (i >= 0 && e.target.type !== 'checkbox') location.href = address(list[i]); });
+    new IntersectionObserver((l) => { if (l.some(x => x.isIntersecting) && drawn < list.length) more(); }, { rootMargin: '600px' }).observe($('solve-list-end'));
+    $('solves-all').addEventListener('change', (e) => { picked.clear(); if (e.target.checked) list.forEach(x => picked.add(x.scramble)); box.querySelectorAll('input').forEach((c) => { c.checked = e.target.checked; }); bar(); });
+    $('solves-group').addEventListener('change', () => { group = $('solves-group').value; picked.clear(); at = 0; draw(); });
+    $('solves-add').hidden = shared; $('solves-add').addEventListener('click', () => $('solves-file').click());
+    $('solves-file').addEventListener('change', (e) => { addFile(e.target.files[0]); e.target.value = ''; });
+    document.addEventListener('dragover', (e) => { if (!shared && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+    document.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && !shared) { e.preventDefault(); addFile(f); } });
+    $('solves-numbers').addEventListener('click', () => showNumbers(!numbers));
+    $('solves-share').addEventListener('click', () => share($('solves-share'), list.filter(x => !picked.size || picked.has(x.scramble))));
+    $('solves-delete').addEventListener('click', () => remove(list.filter(x => picked.has(x.scramble))));
+    $('open-share').addEventListener('click', () => share($('open-share'), [list[at]]));
+    $('open-delete').addEventListener('click', () => remove([list[at]]));
+    $('open-delete').hidden = shared;
+    $('solves-back').addEventListener('click', back);
+    wide.addEventListener('change', () => draw(at >= 0 ? list[at].scramble : null));
+    document.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /^(SELECT|TEXTAREA)$/.test(t.tagName) || (t.tagName === 'INPUT' && t.type !== 'checkbox')) return;
+      const go = (i) => { e.preventDefault(); if (list.length) select(Math.max(0, Math.min(list.length - 1, i)), { focus: true }); }, button = /^(BUTTON|A)$/.test(t.tagName);
+      if (e.key === 'ArrowDown') go(at + 1); else if (e.key === 'ArrowUp') go(at - 1); else if (e.key === 'Home') go(0); else if (e.key === 'End') go(list.length - 1);
+      else if (e.key === 'Enter' && at >= 0 && !button) { e.preventDefault(); location.href = address(list[at]); } else if (e.key === ' ' && at >= 0 && !button) { e.preventDefault(); const c = rowAt(at).querySelector('input'); c.checked = !c.checked; tick(at, c.checked); }
+      else if ((e.key === 'Backspace' || e.key === 'Delete') && at >= 0) { e.preventDefault(); remove([list[at]]); } else if (/^z$/i.test(e.key)) { e.preventDefault(); back(); } else if (/^a$/i.test(e.key)) { e.preventDefault(); showNumbers(!numbers); }
+    });
+  }
+  function tick(i, on) { if (on) picked.add(list[i].scramble); else picked.delete(list[i].scramble); bar(); }
+
+  async function start() {
+    const chip = $('profile-chip'), p = profile();
+    if (!p || shared) chip.hidden = true; else { chip.querySelector('.initial').textContent = (p.name || '?')[0].toUpperCase(); $('profile-name').textContent = p.name; }
+    bind();
+    if (shared) {
+      const x = await SolveShare.unpack(location.hash), l = x ? x.solves : [];
+      store().fill(l);
+      $('shared-note').hidden = false; $('shared-note').querySelector('span').textContent = l.length ? caption(l.length > 1 ? 'share.guest.many' : 'share.guest.one', { n: l.length }) : caption('share.broken');
+      window.addEventListener('hashchange', () => location.reload());
+    } else await Records.here.need('solves');
+    draw();
+    await Records.here.whole();
+    everything = true;
+    draw(at >= 0 && list[at] ? list[at].scramble : null);
+    // (written in another tab since)
+    if (!shared) window.addEventListener('storage', () => { clearTimeout(bind.later); bind.later = setTimeout(() => draw(at >= 0 && list[at] ? list[at].scramble : null), 200); });
+    document.documentElement.dataset.ready = '1';
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

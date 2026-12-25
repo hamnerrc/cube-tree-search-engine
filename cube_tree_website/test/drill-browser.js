@@ -68,7 +68,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await shot('drill-auf-lists'); await ev("(()=>{const d=DrillPage.state.log.data;d.reps=d.reps.filter(r=>r[3]!=='auf');return 1})()"); await click('[data-how=screen]'); await key(' '); await sleep(60);
 
   // the reload keeps it; one set, a subset, learning, nothing to drill
-  await go('train.html?2#set/zbll'); await until("DrillPage.state.cases.length === 493", 60000); assert.strictEqual((await S('log.data.reps')).length, 47); assert.ok(!await ev("document.getElementById('drill-how').hidden"));
+  await go('train.html?2#set/zbll'); await until("DrillPage.state.cases.length === 493", 60000); { const r = (await S('log.data.reps')).map(x => x[3] === 'auf'); assert.deepStrictEqual([r.filter(x => !x).length, r.filter(x => x).length], [47, plain]); } assert.ok(!await ev("document.getElementById('drill-how').hidden"));
   const choose = v => ev(`(()=>{const s=document.getElementById('drill-scope');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'));return s.value})()`);
   const sub = await ev("[...document.querySelectorAll('#drill-scope optgroup option')][0].value"); await choose(sub); await until("DrillPage.state.cases.length > 20 && DrillPage.state.cases.length < 100"); console.log(`ZBLL subset: ${await S('cases.length')} cases`);
   await choose('learning'); await until("/marked as learning/.test(document.getElementById('drill-hint').textContent)"); await key(' '); assert.strictEqual(await phase(), 'start');

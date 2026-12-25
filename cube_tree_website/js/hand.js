@@ -72,13 +72,3 @@ const Hand = (() => {
   else render();
   return { get, set, mirrored, key, refresh, reread, onChange: f => listeners.push(f) };
 })();
-
-// sw.js keeps what was opened. Not on a local copy, where files change without a new version
-// (localStorage 'cubetree.offline' = '1' turns it on there).
-if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof window !== 'undefined') {
-  window.addEventListener('load', () => {
-    let on = location.protocol === 'https:';
-    try { on = on || localStorage.getItem('cubetree.offline') === '1'; } catch (e) { /* blocked */ }
-    if (on) navigator.serviceWorker.register('sw.js').catch(() => null);
-  });
-}

@@ -203,6 +203,10 @@ function createProfileStore(storage = defaultProfileStorage()) {
     setOwnAlgs(id, caseId, list) {
       return editAlgs(id, caseId, (a) => { if (list && list.length) a.own[caseId] = list; else delete a.own[caseId]; });
     },
+    // these cases as they stood in an earlier answer of algs()
+    putAlgs(id, caseIds, was) {
+      return editAlgs(id, caseIds, (a) => { for (const c of caseIds) for (const k of ['known', 'learning', 'main', 'own', 'perAlg']) if (was[k] && was[k][c] !== undefined) a[k][c] = was[k][c]; else if (a[k]) delete a[k][c]; });
+    },
     signOut() {
       const s = load();
       s.activeId = null;
@@ -229,8 +233,8 @@ function createProfileStore(storage = defaultProfileStorage()) {
       const { id: _drop, ...profile } = p;
       return { v: PROFILE_STORE_VERSION, saved: Date.now(), profile: { ...profile, uid: p.uid || id }, data };
     },
-    // a bundle as profile id, in place of what is there; without id: as a new profile, signed in
-    restore(obj, into = null) {
+    // a bundle as profile id, in place of what is there; without id: as a new profile, signed in. but: keys kept elsewhere (records.js)
+    restore(obj, into = null, but = []) {
       if (!obj || !obj.profile || typeof obj.profile !== 'object') return null;
       const s = load(), id = into || newProfileId(), p = obj.profile, old = s.profiles[id];
       if (into && !old) return null;
@@ -249,6 +253,7 @@ function createProfileStore(storage = defaultProfileStorage()) {
       s.activeId = id;
       save(s);
       for (const k of EXPORTED_PROFILE_KEYS) {
+        if (but.includes(k)) continue;
         const was = Object.keys(OLD_KEY_NAMES).find(o => OLD_KEY_NAMES[o] === k), v = obj.data && (typeof obj.data[k] === 'string' ? obj.data[k] : obj.data[was]);
         if (typeof v === 'string') { if (!safeSet(scoped(k, id), v)) return null; } else if (into) safeRemove(scoped(k, id));
       }

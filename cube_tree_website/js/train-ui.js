@@ -119,6 +119,7 @@ const TrainPage = (() => {
   // ---- inspection ----------------------------------------------------------------------------------------------------------------------
   const clockOn = () => log.pref('clock') !== false;
   function startClock() {
+    Awake.on();
     clearInterval(clock);
     now.t0 = performance.now();
     const tick = () => {
@@ -344,7 +345,7 @@ const TrainPage = (() => {
   async function init() {
     log = Train.store(localStorage, profileKey('cubetree.train'));
     try {
-      const [d] = await Promise.all([fetch('data/train/steps.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }), AlgData.manifest().then((m) => { MAN = m; })]);
+      const [d] = await Promise.all([fetch('data/train/steps.json?v=29969614', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }), AlgData.manifest().then((m) => { MAN = m; }), Records.here.need('drill')]);
       STEPS = d.steps;
       DATA = d;
     } catch (e) { $('train-note').textContent = caption('train.loadFailed'); return; }

@@ -86,13 +86,13 @@
   }
   // (as on the alg sheets: a right-hand mark touches its move, a left-hand one is followed by a space)
   const gripHtml = ms => (ms || []).map(m => `<span class="grip" title="${esc(caption(m.left ? 'algs.grip.left' : 'algs.grip.right', { face: { '↑': 'U', '↓': 'D' }[m.glyph] || 'F' }))}">${m.glyph}</span>${m.left ? ' ' : ''}`).join('');
-  const joined = (toks, from, typed, grips) => toks.map((t, k) => gripHtml(grips && grips[from + k]) + (from + k < typed ? `<b>${esc(t)}</b>` : esc(t))).join(' ');
+  const joined = (toks, from, typed, grips, press) => toks.map((t, k) => { const x = gripHtml(grips && grips[from + k]) + (from + k < typed ? `<b>${esc(t)}</b>` : esc(t)); return press ? `<span class="mv" data-m="${from + k}">${x}</span>` : x; }).join(' ');
   function algHtml(a, typed = 0, tricks = false) {
     const toks = a.alg.split(' '), grips = tricks ? gripsOf(a.alg) : null;
     let at = 0;
     const body = pref('triggers', false)
-      ? AlgTools.triggers(toks).map(([g, is]) => { const h = joined(g, at, typed, grips); at += g.length; return is ? `(${h})` : h; }).join(' ')
-      : joined(toks, 0, typed, grips);
+      ? AlgTools.triggers(toks).map(([g, is]) => { const h = joined(g, at, typed, grips, tricks); at += g.length; return is ? `(${h})` : h; }).join(' ')
+      : joined(toks, 0, typed, grips, tricks);
     return `${a.pre ? `<span class="auf">(${a.pre})</span> ` : ''}${body}${a.post ? ` <span class="auf">(${esc(a.post)})</span>` : ''}`;
   }
   // a case's algs with the ones the solver added, each where its cost ranks it
@@ -530,6 +530,7 @@
   }
   function renderShow() {
     showInUse();
+    $('share-algs').hidden = !mainCases().length;
     document.querySelectorAll('#show-menu [data-show]').forEach((b) => {
       const what = b.dataset.show, is = what === view.show, n = cases.filter(x => shows(what, x)).length;
       b.textContent = `${caption(`algs.show.${what}`)}${what === 'all' ? '' : ` (${n})`}`;
@@ -701,15 +702,20 @@
     if (!toks.length && /^[a-z]$/.test(partial) && !/[rludfbmesxyz]/.test(partial)) return null;
     return { done: toks, partial };
   }
-  function askWorker(typed) {
+  let sheet = null;    // the pasted sheet the worker is reading: { id, got }
+  function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29969331');
+      worker = new Worker('js/alg-search-worker.js?v=29969614');
       worker.onmessage = (e) => {
+        if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
         showMatches(e.data);
       };
     }
-    worker.postMessage({ id: ++asked, ...typed, hand: hand() });
+    return worker;
+  }
+  function askWorker(typed) {
+    startWorker().postMessage({ id: ++asked, ...typed, hand: hand() });
   }
   async function showMatches({ rows, solves, total, complete }) {
     const mine = asked;
@@ -933,6 +939,27 @@
   // the record of Train, read again when the page comes back into view
   let trained = null;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) trained = null; });
+  Records.here.need('drill').then(() => { trained = null; if (shown) renderAlgs(); });
+  // two algs side by side (alg-compare.js): against: the one waiting for its other; two: those shown, for the case they belong to
+  let against = '', two = null;
+  function pickOther(alg) { against = alg; two = null; renderAlgs(); const r = $('alg-list').querySelector('.alg-move:not(.held)'); if (r) r.focus({ preventScroll: true }); }
+  function compareWith(alg) { if (alg === against) return; two = { id: shown.id, hand: hand(), algs: [against, alg] }; against = ''; renderAlgs(); }
+  function endCompare() { const back = two ? two.algs[0] : against; against = ''; two = null; renderAlgs(); const r = [...$('alg-list').children].find(x => x.dataset.alg === back); if (r) r.focus({ preventScroll: true }); }
+  function renderCompare() {
+    const algs = algsOf(shown.id, shown.c), of = two && two.id === shown.id && two.hand === hand() ? two.algs.map(t => algs.find(a => a.alg === t)) : [];
+    if (two && (of.length < 2 || of.includes(undefined))) two = null;
+    if (against && !algs.some(a => a.alg === against)) against = '';
+    $('compare-pick').hidden = !against;
+    $('alg-list').hidden = document.querySelector('.alg-heads').hidden = !!two; $('alg-compare').hidden = !two;
+    for (const li of $('alg-list').children) li.classList.toggle('held', li.dataset.alg === against);
+    if (!two) return;
+    const at = shown, draw = () => {
+      if (shown !== at || !two) return;
+      $('alg-compare').replaceChildren(AlgCompare.view(of, { hand: hand(), secs: a => secs(at.set, a), seconds: a => AlgData.seconds(at.set, a, hand()) * Pace.factor(hand(), { set: at.set }), mains: mainsOf(at.id), back: endCompare,
+        choose: alg => choose(at, alg, false), other: k => pickOther(two.algs[1 - k]) }));
+    };
+    Rhythm.model().then(draw, draw);
+  }
   function renderAlgs() {
     const { set, id, c } = shown, list = $('alg-list'), main = mainsOf(id);
     list.innerHTML = '';
@@ -995,7 +1022,9 @@
         setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
       });
       li.prepend(star);
-      tools.append(...(and ? [and] : []), copy);
+      const versus = rows.length > 1 ? el('button', 'btn quiet versus', caption('algs.compare')) : null;
+      if (versus) { versus.type = 'button'; versus.title = caption('algs.compare.title'); versus.addEventListener('click', (e) => { e.stopPropagation(); pickOther(a.alg); }); }
+      tools.append(...(and ? [and] : []), ...(versus ? [versus] : []), copy);
       if (a.own) {
         const x = el('button', 'btn quiet', '×');
         x.type = 'button';
@@ -1005,10 +1034,20 @@
         tools.append(x);
       }
       li.appendChild(tools);
-      li.addEventListener('click', () => showAlg(a, true));
-      li.addEventListener('keydown', (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showAlg(a, true); } });
+      li.addEventListener('click', (e) => {
+        if (against) { compareWith(a.alg); return; }
+        // a move of the alg on the cube: the cube goes there and makes it
+        const m = a.alg === shown.alg && !String(getSelection()).trim() && e.target.closest('.mv');
+        if (!m) { showAlg(a, true); return; }
+        clearTimeout(holdTimer);
+        player.seek((a.pre ? 1 : 0) + +m.dataset.m, false);
+        player.step(1);
+      });
+      li.addEventListener('keydown', (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); if (against) compareWith(a.alg); else showAlg(a, true); } });
       list.appendChild(li);
     }
+    renderCompare();
+    CasePanel.show({ set, k: shown.k, i: shown.i, id, c, hand: hand() });
   }
   // the marks and the time of the open case, on its tile
   function freshen() {
@@ -1036,8 +1075,14 @@
     if (other) { $('own-note').textContent = ''; $('own-alg').value = ''; }
     $('case-title').textContent = caseTitle(set, name) + (NICKNAMES[id] ? ` · ${NICKNAMES[id]}` : '');
     const where = [S.subs[k][1], c.sub, S.side ? caption('algs.side', { side: S.name.replace('F2L ', '') }) : ''].filter(Boolean).join(' · ');
-    $('case-sub').replaceChildren(where, el('span', c.proven ? 'proof proven-mark' : 'proof', `${where ? ' · ' : ''}${c.proven ? '◆ ' : ''}${caption(c.proven ? 'algs.proven' : 'algs.notProven')}`));
-    $('case-sub').title = caption(c.proven ? 'algs.proven.title' : 'algs.notProven.title');
+    // (how sure the order is: behind the mark)
+    const proof = el('button', c.proven ? 'proof proven-mark' : 'proof', `${c.proven ? '◆ ' : ''}${caption(c.proven ? 'algs.proven' : 'algs.notProven')}`), more = $('case-sureness');
+    proof.type = 'button';
+    proof.title = caption(c.proven ? 'algs.proven.title' : 'algs.notProven.title');
+    proof.setAttribute('aria-expanded', String(!more.hidden));
+    proof.setAttribute('aria-controls', 'case-sureness');
+    proof.addEventListener('click', () => { more.hidden = !more.hidden; proof.setAttribute('aria-expanded', String(!more.hidden)); });
+    $('case-sub').replaceChildren(where, ...(where ? [' · '] : []), proof);
     $('case-rec').textContent = caption('algs.rec', { t: (AlgData.rec(set, hand()) * Pace.factor(hand(), { set })).toFixed(2) });
     const n = at(set, k, i);
     $('case-panel').dataset.case = `${set}/${id.split('/')[1]}`;
@@ -1101,14 +1146,16 @@
         case ' ':
           if (b && learnMode) { done(); flip(b, strokeOn(b)); } else if (isOpen() && (b || inAlgs || t === document.body)) { done(); clearTimeout(holdTimer); if (player.arrows) turnOn(); else replay(); }
           break;
-        case 'Escape': if (!isOpen()) return; done(); if (wide.matches) toList(); else { closePanel(); toList(); setHash(view.set); } break;
+        case 'Escape': if (!isOpen()) return; done(); if (against || two) { endCompare(); break; } if (wide.matches) toList(); else { closePanel(); toList(); setHash(view.set); } break;
         default:
+          if (/^c$/i.test(e.key) && inAlgs && t.dataset.alg && $('alg-list').children.length > 1) { done(); pickOther(t.dataset.alg); break; }
           // a number makes that alg the solver's; letters go to a case by name
           if (/^[1-9]$/.test(e.key) && isOpen() && shown && !learnMode) { const g = ranked(shown.id, shown.c)[e.key - 1]; if (g) { done(); const mine = g.find(a => mainsOf(shown.id).includes(a.alg)); if (!mine) choose(shown, g[0].alg, false); showAlg(mine || g[0]); } } else if (/^[a-z]$/i.test(e.key)) jumpTo(e.key);
       }
     });
   }
   function bindPanel() {
+    CasePanel.bind({ open: (set, k, i) => openCase(set, k, i, null, true), title: (set, id, name) => caseTitle(set, name) + (NICKNAMES[id] ? ` · ${NICKNAMES[id]}` : ''), secs: (set, cs) => secs(set, { cs }), mains: mainsOf, pref, setPref });
     $('case-close').addEventListener('click', () => { closePanel(); toList(); setHash(view.set); });
     // (the focus stays on the button, for the next press)
     $('case-prev').addEventListener('click', () => move(-1));
@@ -1125,6 +1172,7 @@
     $('case-back').addEventListener('click', go(() => player.step(-1)));
     $('case-fwd').addEventListener('click', go(() => player.step(1)));
     $('case-play').addEventListener('click', go(replay));
+    $('compare-pick').querySelector('span').textContent = caption('algs.compare.pick'); $('compare-pick').querySelector('button').addEventListener('click', endCompare);
     $('own-form').addEventListener('submit', (e) => { e.preventDefault(); addOwn($('own-alg').value); });
     let drag = null, way = 0;
     const stage = $('case-stage');
@@ -1176,6 +1224,17 @@
     // (EOLR's last U turn belongs to the step)
     return f && f.post && set === 'eolr' ? null : f;
   }
+  // an alg for a case as its list has it, without the U turns before and after: { alg, fit }, or null when it does not solve it
+  async function asListed(set, id, c, moves) {
+    let toks = moves, f = await fits(set, c.state, toks);
+    if (!f) return null;
+    const body = algsOf(id, c).some(a => a.alg === toks.join(' ')) ? [] : toks.slice();
+    while (body.length > 1 && body[0][0] === 'U') body.shift();
+    while (body.length > 1 && body[body.length - 1][0] === 'U') body.pop();
+    const g = body.length && body.length < toks.length ? await fits(set, c.state, body) : null;
+    if (g) { toks = body; f = g; }
+    return { alg: toks.join(' '), fit: f };
+  }
   async function addOwn(text) {
     const note = $('own-note'), now = shown, p = profile();
     const say = (key, vars) => { note.textContent = caption(key, vars); };
@@ -1186,15 +1245,9 @@
     toks = AlgTools.merged(toks);
     say('algs.loading');
     try {
-      let f = await fits(now.set, now.c.state, toks);
-      if (!f) { if (now === shown) say('algs.own.wrong'); return; }
-      // U turns before and after are not part of the alg
-      const body = algsOf(now.id, now.c).some(a => a.alg === toks.join(' ')) ? [] : toks.slice();
-      while (body.length > 1 && body[0][0] === 'U') body.shift();
-      while (body.length > 1 && body[body.length - 1][0] === 'U') body.pop();
-      const g = body.length && body.length < toks.length ? await fits(now.set, now.c.state, body) : null;
-      if (g) { toks = body; f = g; }
-      const alg = toks.join(' '), list = algsOf(now.id, now.c);
+      const got = await asListed(now.set, now.id, now.c, toks);
+      if (!got) { if (now === shown) say('algs.own.wrong'); return; }
+      const { alg, fit: f } = got, list = algsOf(now.id, now.c);
       if (!list.some(a => a.alg === alg)) {
         const o = await scored(now.set, { alg, pre: f.pre, post: f.post, open: f.open });
         if (o.cost[hand()] === undefined) { say('algs.own.noTime'); return; }
@@ -1224,6 +1277,67 @@
     if (first) showAlg(first);
   }
 
+  // ---- many algs at once: a pasted sheet, or a link with the main algs of a set
+  let sheets = 0;
+  const pasteHost = set => ({
+    set, setName: AlgData.set(set).name, can: () => !!profile(),
+    names: async s => (await loadNames(s)).map(l => l.map(([id, name]) => [id, name, NICKNAMES[id]])),
+    title: ({ set: s, k, i }, open) => { const [id, name] = NAMES[s][k][i]; return `${s === open ? name : caseTitle(s, name)}${NICKNAMES[id] ? ` · ${NICKNAMES[id]}` : ''}`; },
+    read: (rows, step) => new Promise((ok, no) => {
+      sheet = { id: ++sheets, got: (d) => { if (d.done) { step(d.done); return; } sheet = null; if (d.rows) ok(d.rows); else no(new Error('no index')); } };
+      startWorker().postMessage({ sheet: sheets, set, hand: hand(), rows });
+    }),
+    // the case, the alg as its list has it (U turns before and after are not part of it), and the main algs it has now
+    async settle({ set: s, k, i, toks }) {
+      const c = (await AlgData.subset(s, k, hand()))[i], id = NAMES[s][k][i][0], got = await asListed(s, id, c, toks);
+      return got && { ...got, id, c, now: mainsOf(id).slice() };
+    },
+    async enter({ set: s }, { id, c, alg, fit }, also) {
+      if (!algsOf(id, c).some(a => a.alg === alg)) {
+        const o = await scored(s, { alg, pre: fit.pre, post: fit.post, open: fit.open }), p = profile();
+        if (o.cost[hand()] === undefined) return false;
+        cubeProfiles.setOwnAlgs(p.id, id, [...(marks.own[id] || []), o]); readMarks();
+      }
+      if (!mainsOf(id).includes(alg)) pickAlg(s, id, c, alg, also);
+      return true;
+    },
+    snapshot: (sets) => { new Set(sets).forEach(spellOut); return JSON.parse(JSON.stringify(cubeProfiles.algs(profile().id))); },
+    restore: (ids, was) => { cubeProfiles.putAlgs(profile().id, ids, was); readMarks(); },
+    changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
+    left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
+  });
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29969614', 'js/solve-share.js?v=29969614', 'js/alg-paste.js?v=29969614'].map(script));
+  async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
+  // a link's algs; false: it holds none for a set there is
+  async function openAlgLink() {
+    try { await pasteParts(); } catch (e) { return false; }
+    const x = await AlgPaste.unpack(location.hash);
+    if (!x || !AlgData.set(x.set)) return false;
+    if (Hand.get() !== x.hand) Hand.set(x.hand);
+    view.set = x.set; updateSearch();
+    AlgPaste.openShared(pasteHost(x.set), x).then(() => { if (!profile()) document.getElementById('paste-note').textContent = caption('algs.share.guest'); });
+    return true;
+  }
+  const mainCases = () => (NAMES[view.set] || []).flat().map(c => c[0]).filter(id => mainsOf(id).length);
+  async function shareAlgs() {
+    const b = $('share-algs'), say = (t) => { const was = caption('algs.share.go'); b.textContent = t; setTimeout(() => { b.textContent = was; }, 2500); };
+    try {
+      await pasteParts();
+      const link = `${location.origin}${location.pathname}${await AlgPaste.pack(view.set, Hand.get(), mainCases().map(id => [id.split('/').pop(), ...mainsOf(id)]))}`;
+      let done = caption(link.length > SolveShare.LONG ? 'share.long' : 'share.copied', { n: link.length.toLocaleString() });
+      try { await navigator.clipboard.writeText(link); } catch (e) { done = caption('solves.copy.failed'); }
+      say(done);
+    } catch (e) { say(caption('solves.copy.failed')); }
+  }
+  function bindPaste() {
+    $('paste-open').addEventListener('click', () => { $('more-menu').open = false; pasteAlgs(); });
+    $('share-algs').addEventListener('click', shareAlgs);
+    $('alg-search').addEventListener('paste', (e) => {
+      const text = (e.clipboardData || { getData: () => '' }).getData('text');
+      if (text.trim().split('\n').filter(l => /[URFDLBrlM]/.test(l)).length > 1) { e.preventDefault(); pasteAlgs(text); }
+    });
+  }
+
   // a spreadsheet of the chosen sets, a tab each
   function bindExport() {
     const dlg = $('export-dialog'), box = $('export-sets'), go = $('export-go'), note = $('export-note');
@@ -1250,7 +1364,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29969331');
+        await script('js/sheet.js?v=29969614');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -1289,6 +1403,7 @@
   }
   // #set, or #set/case; old links name a case by the set its id belongs to
   async function openHash() {
+    if (/^#algs=/.test(location.hash)) { if (!await openAlgLink()) { setHash(view.set); updateSearch(); $('search-note').textContent = caption('algs.share.bad'); } return true; }
     const m = /^#([a-z0-9-]+)(?:\/(.+))?$/.exec(location.hash || '');
     if (!m || !AlgData.set(m[1])) return false;
     clearTimeout(hashTimer);
@@ -1339,6 +1454,7 @@
     bindPanel();
     bindKeys();
     bindGrid();
+    bindPaste();
     // (the tools and the headings stay in view under the page's header, however many rows those take)
     const tools = $('grid-tools'), header = document.querySelector('.header'), main = document.querySelector('.algs-main');
     const sizes = new ResizeObserver(() => { main.style.setProperty('--top', `${header.offsetHeight}px`); main.style.setProperty('--tools-h', `${getComputedStyle(tools).position === 'sticky' ? tools.offsetHeight : 0}px`); });

@@ -92,7 +92,7 @@
         }, 'Export'),
         el('button', {
           type: 'button', class: 'btn quiet', 'aria-label': `delete ${p.name}`,
-          onclick: () => { if (confirm(caption('profiles.deleteConfirm', { name: p.name }))) { cubeProfiles.remove(p.id); renderProfiles(); } },
+          onclick: () => { if (confirm(caption('profiles.deleteConfirm', { name: p.name }))) { Records.here.remove(p.id); renderProfiles(); } },
         }, 'Delete'),
       ));
     }
@@ -115,7 +115,9 @@
   const leave = () => (cubeProfiles.list().length > 1 ? renderProfiles() : cubeProfiles.active() ? startDraft(cubeProfiles.active()) : renderWelcome());
   function screen(title, ...kids) { draft = null; $('#onboard-title').textContent = title; $('#onboard-nav').hidden = true; const body = $('#screen'); body.innerHTML = ''; body.append(...kids.filter(Boolean)); }
   async function renderCopy(id) {
-    const bundle = cubeProfiles.bundle(id), hash = await ProfileCopy.pack(bundle), link = `${location.href.replace(/[?#].*$/, '')}${hash}`;
+    const bundle = await Records.here.bundle(id);
+    if (!bundle) return;
+    const hash = await ProfileCopy.pack(bundle), link = `${location.href.replace(/[?#].*$/, '')}${hash}`;
     const file = new File([link], `cubetree-${bundle.profile.name.replace(/[^\p{L}\p{N}]+/gu, '-')}.txt`, { type: 'text/plain' }), copy = button(caption('copy.link'), async () => {
       try { await navigator.clipboard.writeText(link); copy.textContent = caption('share.copied'); } catch (e) { copy.textContent = 'Copy failed'; }
     }, 'btn primary');
@@ -137,18 +139,20 @@
     return el('div', { class: 'paste-box', hidden: true }, box, el('label', { class: 'sub' }, caption('copy.pick'), ' ', file), note);
   }
   // a profile that has come in: what is in it, and what to do with the one that is here
-  function renderArrival(bundle) {
+  async function renderArrival(bundle) {
     const list = cubeProfiles.list(), here = list.find(p => (p.uid || p.id) === bundle.profile.uid) || cubeProfiles.active() || list[0], own = !!here && (here.uid || here.id) === bundle.profile.uid, name = String(bundle.profile.name || 'cuber');
     const from = el('p', { class: 'sub', text: caption(bundle.saved ? 'copy.in' : 'copy.in.old', { name, what: contents(bundle), when: new Date(bundle.saved || 0).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }) });
     const open = () => { applyProfileLook(cubeProfiles.active()); if (cubeProfiles.active().onboarded) location.href = 'solver.html'; else startDraft(cubeProfiles.active()); };
-    if (!here) { screen(caption('copy.title'), from, el('div', { class: 'speed-row' }, button(caption('copy.use'), () => { if (cubeProfiles.restore(bundle)) open(); }, 'btn primary'))); return; }
-    const before = cubeProfiles.bundle(here.id), both = ProfileCopy.merge(before, bundle), news = numbers(both.changes);
-    const put = (b, id, done) => {
-      const p = cubeProfiles.restore(b, id);
-      if (!p) { cubeProfiles.restore(before, here.id); from.textContent = caption('copy.full'); return; }
+    if (!here) { screen(caption('copy.title'), from, el('div', { class: 'speed-row' }, button(caption('copy.use'), async () => { if (await Records.here.restore(bundle)) open(); else from.textContent = caption('copy.full'); }, 'btn primary'))); return; }
+    const before = await Records.here.bundle(here.id);
+    if (!before) return;
+    const both = ProfileCopy.merge(before, bundle, Records.here.most()), news = numbers(both.changes);
+    const put = async (b, id, done) => {
+      const p = await Records.here.restore(b, id);
+      if (!p) { await Records.here.restore(before, here.id); from.textContent = caption('copy.full'); return; }
       applyProfileLook(cubeProfiles.active());
       screen(caption('copy.title'), el('p', { class: 'sub', text: done }), el('div', { class: 'speed-row' }, button(caption('copy.go', { name: p.name }), open, 'btn primary'),
-        button(caption('copy.undo'), () => { if (!id) cubeProfiles.remove(p.id); cubeProfiles.restore(before, here.id); applyProfileLook(cubeProfiles.active()); renderArrival(bundle); }, 'btn quiet')));
+        button(caption('copy.undo'), async () => { if (!id) await Records.here.remove(p.id); await Records.here.restore(before, here.id); applyProfileLook(cubeProfiles.active()); renderArrival(bundle); }, 'btn quiet')));
     };
     const choice = (label, text, go, main) => el('div', { class: 'copy-choice' }, button(label, go, `btn${main ? ' primary' : ''}`), el('span', { class: 'sub', text }));
     screen(caption('copy.title'), from,
@@ -274,7 +278,7 @@
     const paste = pasteBox(), id = draft.editingId;
     return el('div', { class: 'device-row' }, el('div', { class: 'speed-row' },
       id ? el('button', { type: 'button', class: 'link-btn', onclick: () => renderCopy(id) }, caption('profiles.export')) : null,
-      el('button', { type: 'button', class: 'link-btn', onclick: () => { paste.hidden = false; paste.querySelector('textarea').focus(); } }, caption('profiles.import'))), paste);
+      el('button', { type: 'button', class: 'link-btn', onclick: () => { paste.hidden = false; paste.querySelector('textarea').focus(); } }, caption('profiles.import'))), id ? OfflineKeep.control(cubeProfiles.get(id)) : null, paste);
   }
 
   function rerender(key) {

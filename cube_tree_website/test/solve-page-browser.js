@@ -57,9 +57,8 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await ev("(()=>{const i=document.querySelector('[aria-label=\"name for cross\"]');i.value='Cross!';i.dispatchEvent(new Event('change',{bubbles:true}));return 1})()");
   await ev("document.getElementById('new-scramble-btn').click()"); await sleep(300); assert.strictEqual(await ev("document.getElementById('solution-input').value"), '');
   await until(done, 60000); const kind = await ev("document.querySelector('#picks .pick').click(), document.getElementById('solution-input').value"); assert.match(kind, /\/\/ (Cross!|x+cross)/); await sleep(400);
-  await ev("document.getElementById('history-btn').click()"); assert.strictEqual(await ev("document.querySelectorAll('.history-solve').length"), 2); await shot('history');
-  await ev("document.querySelectorAll('.history-solve')[1].querySelector('.btn').click()"); await sleep(500);
-  assert.strictEqual((await ev("document.getElementById('solution-input').value")).trim(), solution.trim()); assert.strictEqual(await ev("document.getElementById('scramble-pos').textContent"), '1/2');
-  await ev("document.getElementById('history-btn').click()"); await ev("document.querySelectorAll('.history-solve')[0].querySelector('.quiet').click()"); assert.strictEqual(await ev("document.querySelectorAll('.history-solve').length"), 1); console.log('history: kept, opened again, deleted');
+  await go('solves.html'); await until("document.documentElement.dataset.ready === '1'", 15000); assert.strictEqual(await ev("document.querySelectorAll('.solve-row').length"), 2);
+  await ev("document.querySelectorAll('.solve-row')[1].click()"); await ev("document.getElementById('open-go').click()"); await sleep(500); await until("document.getElementById('solution-input') && document.getElementById('solution-input').value", 20000);
+  assert.strictEqual((await ev("document.getElementById('solution-input').value")).trim(), solution.trim()); assert.strictEqual(await ev("document.getElementById('scramble-pos').textContent"), '1/2'); console.log('Solves: kept, opened again');
   console.log('the solve page works');
 });

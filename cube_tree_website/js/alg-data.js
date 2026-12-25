@@ -7,12 +7,12 @@
 'use strict';
 
 const AlgData = (() => {
-  const base = typeof document === 'undefined' ? '../data/algs/' : 'data/algs/';
+  const root = typeof document === 'undefined' ? '../' : '', base = `${root}data/algs/`, MANIFEST = 'data/algs/manifest.json?v=29969614';
   const AUF = ['', 'U', 'U2', "U'"];
   const memo = new Map();
   function getJSON(url) {
     if (!memo.has(url)) {
-      memo.set(url, fetch(base + url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); })
+      memo.set(url, fetch(base + url).then((r) => { if (!r.ok) throw Object.assign(new Error(`${url}: ${r.status}`), { moved: r.status === 409 }); return r.json(); })
         .catch((e) => { memo.delete(url); throw e; }));
     }
     return memo.get(url);
@@ -20,13 +20,23 @@ const AlgData = (() => {
   let man = null, byId = {};
   async function manifest() {
     if (man) return man;
-    const m = await fetch(`${base}manifest.json`, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    const m = await fetch(root + MANIFEST, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
     byId = Object.fromEntries(m.sets.map(s => [s.id, s]));
     man = m;
     return m;
   }
+  // The site was renewed while this page was open, and a list not read yet is another one now (sw.js says so: 409): the set goes by the new manifest,
+  // as long as its cases are the same ones. Else the page has to be loaded again.
+  async function listed(set, address) {
+    try { return await getJSON(address()); } catch (e) {
+      const m = e.moved && await fetch(`${base}manifest.json`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null), S = m && m.sets.find(s => s.id === set);
+      if (!S || S.v.names !== byId[set].v.names || JSON.stringify(S.subs) !== JSON.stringify(byId[set].subs)) throw e;
+      Object.assign(byId[set], S); man.mirror = m.mirror;
+      return getJSON(address());
+    }
+  }
   // the cases' [id, name] of a set, per subset
-  const names = async (set) => { await manifest(); return getJSON(`${set}/names.json?v=${byId[set].v.names}`); };
+  const names = async (set) => { await manifest(); return listed(set, () => `${set}/names.json?v=${byId[set].v.names}`); };
 
   const chunks = new Map(); // "set/sub.hand" -> cases
   const chunkKey = (set, k, hand) => `${set}/${byId[set].subs[k][0]}.${hand}`;
@@ -69,7 +79,7 @@ const AlgData = (() => {
     set raw(x) { /* made when read */ }
   }
   const base2 = hand => hand.slice(0, 2), other = hand => hand.endsWith('m');
-  const pairsOf = async (set) => (await getJSON(`mirror.json?v=${man.mirror || byId[set].v.names}`))[set] || null;
+  const pairsOf = async (set) => (await listed(set, () => `mirror.json?v=${man.mirror || byId[set].v.names}`))[set] || null;
   async function mirrored(set, k, hand) {
     // (the mirror image of a front right pair is in the set of the front left one)
     const h = base2(hand), own = await subset(set, k, h), found = await pairsOf(set), there = (found && found.set) || set, pairs = found && found.set ? found.pairs : found;
@@ -84,7 +94,7 @@ const AlgData = (() => {
     const key = chunkKey(set, k, hand);
     if (chunks.has(key)) return chunks.get(key);
     if (other(hand)) { const cs = await mirrored(set, k, hand); if (!chunks.has(key)) chunks.set(key, cs); return chunks.get(key); }
-    const S = byId[set], d = await getJSON(`${S.whole ? `${set}/all.${hand}` : key}.json?v=${S.v[hand]}`);
+    const S = byId[set], d = await listed(set, () => `${S.whole ? `${set}/all.${hand}` : key}.json?v=${S.v[hand]}`);
     const from = S.whole ? S.subs.slice(0, k).reduce((n, s) => n + s[2], 0) : 0;
     if (!chunks.has(key)) chunks.set(key, d.c.slice(from, from + S.subs[k][2]).map(c => new Case(c)));
     return chunks.get(key);

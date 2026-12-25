@@ -6,7 +6,7 @@
  */
 'use strict';
 
-importScripts('facelet-cube.js', 'alg-data.js', 'alg-tools.js');
+importScripts('facelet-cube.js?v=29969614', 'alg-data.js?v=29969614', 'alg-tools.js?v=29969614', 'alg-sheet.js?v=29969614');
 
 const LIMIT = 40;
 let query = null, sent = '';
@@ -55,6 +55,21 @@ async function pictures(m, I, set) {
   return { at, s, of: (k, i) => { const p = [...same]; at.forEach((x, j) => { p[x] = s[k][i * at.length + j]; }); return p.join(''); } };
 }
 const FOUND = {};    // set -> Map(its differing stickers -> [k, i])
+// the case of a set that these moves solve: [k, i], or null. A set is only looked at when the moves leave alone what every case of it has in place
+async function caseBy(m, I, set, toks) {
+  const same = I.same[set], keys = startsOf(set, toks).filter(p => p.every((c, x) => same[x] === '?' || same[x] === c));
+  if (!keys.length) return null;
+  const P = await pictures(m, I, set), w = P.at.length;
+  if (!FOUND[set]) { FOUND[set] = new Map(); P.s.forEach((l, k) => { for (let i = 0; i * w < l.length; i++) FOUND[set].set(l.slice(i * w, (i + 1) * w), [k, i]); }); }
+  return keys.map(p => FOUND[set].get(P.at.map(x => p[x]).join(''))).find(Boolean) || null;
+}
+// the same for either hand (X: across(), for the other hand; cases shown mirrored themselves are asked with the mirrored alg)
+async function caseOf(m, I, X, set, toks) {
+  if (!X) return caseBy(m, I, set, toks);
+  if (X.paired.has(set)) { const hit = await caseBy(m, I, set, toks); if (hit) return hit; }
+  const hit = await caseBy(m, I, set, AlgTools.mirrorAlg(toks.join(' ')).split(' '));
+  return hit && X.paired.has(set) && X.back.has(`${set} ${hit[0]} ${hit[1]}`) ? null : hit;
+}
 async function byIndex(q, m) {
   const mirror = sides(q.hand), hand = base(q.hand);
   // (R mirrored begins with L; R' is a whole move, and so is what it becomes)
@@ -77,16 +92,7 @@ async function byIndex(q, m) {
   if (typed.length > 1 && typed.every(isMoveToken)) {
     for (const set of known(I.sets)) {
       if (solves.length === 4) break;
-      // (cases shown mirrored themselves are asked with the mirrored alg)
-      const find = async (toks) => {
-        const same = I.same[set], keys = startsOf(set, toks).filter(p => p.every((c, x) => same[x] === '?' || same[x] === c));
-        if (!keys.length) return null;
-        const P = await pictures(m, I, set), w = P.at.length;
-        if (!FOUND[set]) { FOUND[set] = new Map(); P.s.forEach((l, k) => { for (let i = 0; i * w < l.length; i++) FOUND[set].set(l.slice(i * w, (i + 1) * w), [k, i]); }); }
-        return keys.map(p => FOUND[set].get(P.at.map(x => p[x]).join(''))).find(Boolean) || null;
-      };
-      let hit = X && !X.paired.has(set) ? null : await find(typed);
-      if (X && !hit) { hit = await find(turned); if (hit && X.paired.has(set) && X.back.has(`${set} ${hit[0]} ${hit[1]}`)) hit = null; }
+      const hit = await caseOf(m, I, X, set, typed);
       if (hit) solves.push({ set, k: hit[0], i: hit[1] });
     }
   }
@@ -153,8 +159,45 @@ function answer(res) {
   sent = same;
   postMessage(res);
 }
+// ---- a pasted sheet: { sheet: id, set: the open one, hand, rows: [{ toks, want: [k, i] of the case it is named after, or null }] }
+// For each row { set, k, i, toks }, with fix: { at, cut, put } where one slip had to be put right and others: the next likely ones; or null
+async function readSheet({ sheet, set, hand, rows }) {
+  const m = await AlgData.manifest();
+  if (!m.index) { postMessage({ sheet, failed: true }); return; }
+  try {
+    const I = await file(m, base(hand), ''), X = sides(hand) ? await across() : null, order = [set, ...known(I.sets).filter(s => s !== set)], out = [];
+    for (const [n, { toks, want }] of rows.entries()) {
+      let got = null;
+      const is = hit => hit && want && hit[0] === want[0] && hit[1] === want[1];
+      const first = await caseOf(m, I, X, set, toks);
+      if (first && (!want || is(first))) got = { set, k: first[0], i: first[1], toks };
+      if (!got) {
+        // (a slip is only looked for among the cases of the open set: there one says something, while some case of some set is always near)
+        const fixes = [], seen = new Set();
+        if (want || !first) for (const f of AlgSheet.slips(toks)) {
+          if (f.cost > 3 && fixes.length) break;
+          const hit = await caseOf(m, I, X, set, f.toks);
+          if (!hit || (want && !is(hit))) continue;
+          const key = `${hit} ${AlgTools.sameTurnsKey(f.toks.join(' '))}`;
+          if (seen.has(key)) continue;
+          seen.add(key); fixes.push({ set, k: hit[0], i: hit[1], toks: f.toks, fix: { at: f.at, cut: f.cut, put: f.put } });
+          if (fixes.length === 4) break;
+        }
+        if (fixes.length) got = { ...fixes[0], others: fixes.slice(1) };
+        // (named after a case it does not solve, and no slip explains it: what it does solve, said so)
+        else if (first) got = { set, k: first[0], i: first[1], toks, not: true };
+        else for (const o of order.slice(1)) { const h = await caseOf(m, I, X, o, toks); if (h) { got = { set: o, k: h[0], i: h[1], toks }; break; } }
+      }
+      out.push(got);
+      if (n % 20 === 19) postMessage({ sheet, done: n + 1 });
+    }
+    postMessage({ sheet, rows: out });
+  } catch (e) { postMessage({ sheet, failed: true }); }
+}
+
 let lost = false;    // (no index: offline, or a file of it missing)
 onmessage = async (e) => {
+  if (e.data.sheet) { readSheet(e.data); return; }
   const q = query = e.data, m = await AlgData.manifest();
   m.sets.forEach((s, x) => { PLACE[s.id] = x; });
   if (m.index && !lost) {

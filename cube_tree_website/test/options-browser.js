@@ -1,4 +1,4 @@
-// Options in headless Chrome: the same drawer on all four pages; a change on one page is found on the others, also in a tab that stays open; the
+// Options in headless Chrome: the same drawer on every page; a change on one page is found on the others, also in a tab that stays open; the
 // speed is chosen nowhere else; every control writes the key and the value it always wrote; how many controls the simple page has; what is in use
 // stays on it. The step engine is a stand-in with two answers.
 // Not in the default run (it needs Chrome):  node test/options-browser.js [screenshot dir]
@@ -7,7 +7,7 @@ const SCR = "R U2 B2 D' B2 F2 D' F2 R2 F2 U2 L2 R' F2 U' B' R2 D U' B U' R' B'";
 const LIST = [{ hold: 'x2', moves: "U L' D2 L B L' F" }, { hold: 'x2', moves: "U F R2 B2 R B' L'" }].map((x, i) => ({ ...x, seconds: 1.5 + i / 20, score: 1.5 + i / 20, stm: 7 }));
 const STAND_IN = `(() => { const Real = Worker, L = ${JSON.stringify(LIST)}; window.Worker = class { constructor(url, o) { if (!/step-worker/.test(url)) return new Real(url, o); }
   postMessage({ id }) { setTimeout(() => this.onmessage({ data: { id, done: true, result: { capped: false, nodes: 0, list: L } } }), 20); } terminate() {} }; })()`;
-const PAGES = { 'solver.html': "document.querySelectorAll('.pick').length === 2", 'algs.html': "document.querySelectorAll('.case-tile').length > 1 && /s /.test(document.getElementById('subset-note').textContent)", 'train.html': "document.getElementById('drill-hint').textContent.length > 12", 'index.html?profiles': "!!document.querySelector('[aria-label=\"cross colors\"] .colour-chip, .colour-row')" };
+const PAGES = { 'solver.html': "document.querySelectorAll('.pick').length === 2", 'algs.html': "document.querySelectorAll('.case-tile').length > 1 && /s /.test(document.getElementById('subset-note').textContent)", 'train.html': "document.getElementById('drill-hint').textContent.length > 12", 'solves.html': "document.readyState === 'complete' && !!document.getElementById('settings-btn')", 'index.html?profiles': "!!document.querySelector('[aria-label=\"cross colors\"] .colour-chip, .colour-row')" };
 const COUNT = `(() => { const seen = e => { if (e.closest('dialog:not([open])')) return false; const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== 'hidden' && !(e.closest('details:not([open])') && !e.closest('summary')); };
   return [...document.querySelectorAll('a[href], button, input:not([type=hidden], [type=range]), select, textarea, summary')].filter(e => seen(e) && !e.matches('.logo')).map(e => e.id || e.textContent.trim().slice(0, 20)); })()`;
 require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
@@ -40,7 +40,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
     assert.strictEqual(await ev("[...document.querySelectorAll('select')].filter(s=>[...s.options].some(o=>o.value==='fastest')&&!s.closest('#settings')).length"), 0, page);
     await go(`${page.replace('?profiles', '')}?at${page.includes('?') ? '&profiles' : ''}#settings`); await until("!!document.getElementById('settings') && document.getElementById('settings').open"); assert.strictEqual(await ev('location.hash'), '');
   }
-  console.log('the same drawer on four pages');
+  console.log('the same drawer on every page');
 
   // every control, set on a page that is not Reconstruct: the key and the value
   await open('train.html'); await drawer('display');
@@ -110,13 +110,13 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await ev("document.querySelector('.tabs').insertAdjacentHTML('beforeend','<a class=\"tab\" href=\"comp.html\">Comp sim</a><a class=\"tab\" href=\"solves.html\">Solves</a>')"); assert.ok(!await seen('.tab[href^="comp"]') && !await seen('.tab[href^="solves"]'));
   // Full: all of it, at once
   await open('solver.html'); await drawer(); await pick('#look-select', 'full'); await close();
-  for (const s of ['.hand-switch', '#method-select', '#scramble-prev', '#history-btn', '#scramble-edit-btn', '#stickers-shown', '#zoom-in', '#pb-start', '#solve-title', '#solve-result', '#copy-btn', '#tools', '#solve-btn', '#suggest-whose button']) assert.ok(await seen(s), s);
+  for (const s of ['.hand-switch', '#method-select', '#scramble-prev', '.tab[href="solves.html"]', '#scramble-edit-btn', '#stickers-shown', '#zoom-in', '#pb-start', '#solve-title', '#solve-result', '#copy-btn', '#tools', '#solve-btn', '#suggest-whose button']) assert.ok(await seen(s), s);
   await drawer(); await pick('#look-select', 'auto'); await close(); assert.ok(!await seen('#tools'));
   // what is in use stays
   await ev("(()=>{const m=document.getElementById('method-select');m.value='CFOP';m.dispatchEvent(new Event('change',{bubbles:true}));const v=document.getElementById('stickers-shown');v.value='f2l';v.dispatchEvent(new Event('change',{bubbles:true}));const a=document.getElementById('as-alg');a.checked=true;a.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('.hand-switch [data-hand=oh]').click();return 1})()"); await sleep(300); await ev("(()=>{const s=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};s('solution-input','x2 U');s('solve-title','First one');s('solve-result','61.2');return 1})()");
   await sleep(300); await go('solver.html'); await until("document.getElementById('solution-input').value.length > 0"); await shot('simple-in-use');
   for (const s of ['.hand-switch', '#solve-title', '#solve-result', '#method-select', '#stickers-shown']) assert.ok(await seen(s), `in use: ${s}`);
-  assert.ok(!await seen('#history-btn') && !await seen('#scramble-prev')); await click('#new-scramble-btn'); await until("document.getElementById('history-btn').getClientRects().length > 0", 10000); assert.ok(!await seen('#solve-title'), 'not this one');
+  assert.ok(!await seen('.tab[href="solves.html"]') && !await seen('#scramble-prev')); await click('#new-scramble-btn'); await until("document.querySelector('.tab[href=\"solves.html\"]').getClientRects().length > 0", 10000); assert.ok(!await seen('#solve-title'), 'not this one');
   await open('algs.html'); assert.ok(!await seen('#show-menu')); await click('.case-tile'); await until("!!document.querySelector('#case-mark button')"); await click('#case-mark button'); await until("document.getElementById('show-menu').getClientRects().length > 0"); assert.ok(!await seen('#more-menu'));
   console.log('the simple page has what is in use, and no more');
 });

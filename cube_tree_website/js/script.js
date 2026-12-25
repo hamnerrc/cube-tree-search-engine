@@ -1498,7 +1498,7 @@ if (typeof document !== 'undefined') {
 
         let rawTree;
         try {
-            const response = await fetch('data/f2l_nodes_and_edges.json');
+            const response = await fetch('data/f2l_nodes_and_edges.json?v=29969614');
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             rawTree = await response.json();
         } catch (err) {

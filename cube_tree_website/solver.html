@@ -5,8 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29969331">
-    <script src="js/profile.js?v=29969331"></script>
+    <link rel="stylesheet" href="styles.css?v=29969614">
+    <link rel="stylesheet" href="css/paint.css?v=29969614">
+    <script src="js/profile.js?v=29969614"></script>
+    <script src="js/big-store.js?v=29969614"></script>
+    <script src="js/records.js?v=29969614"></script>
     <script>
         (function () {
             var p = cubeProfiles && cubeProfiles.active();
@@ -22,6 +25,7 @@
             <a class="tab" href="solver.html" aria-current="page">Reconstruct</a>
             <a class="tab" href="algs.html">Algs</a>
             <a class="tab" href="train.html">Trainer</a>
+            <a class="tab" href="solves.html">Solves</a>
         </nav>
         <div class="userbar">
             <span class="hand-switch seg" title="Every step is searched and timed for the hand you turn with"></span>
@@ -33,7 +37,7 @@
         </div>
     </header>
 
-    <p class="shared-note" id="shared-note" hidden><span></span> <button type="button" class="btn tiny" hidden>See all of them</button> <a href="solver.html">Your own solves</a></p>
+    <p class="shared-note" id="shared-note" hidden><span></span> <a class="all" hidden>See all of them</a> <a href="solver.html">Your own solves</a></p>
     <main class="solve-page">
         <section class="scramble-panel" aria-label="scramble">
             <div class="panel-head">
@@ -45,7 +49,7 @@
                     <button type="button" class="btn tiny" id="scramble-prev" aria-label="previous scramble" title="Previous scramble">&lsaquo;</button>
                     <button type="button" class="btn tiny" id="scramble-next" aria-label="next scramble" title="Next scramble">&rsaquo;</button>
                     <button type="button" class="btn tiny" id="new-scramble-btn" title="New random scramble">New scramble</button>
-                    <button type="button" class="btn tiny" id="history-btn">Saved solves</button>
+                    <button type="button" class="btn tiny" id="paint-btn" title="Enter the position of a real cube by its colors">Cube in hand</button>
                     <button type="button" class="btn tiny" id="scramble-edit-btn" aria-expanded="false" aria-controls="scramble-edit">Paste scrambles</button>
                 </div>
             </div>
@@ -171,7 +175,7 @@
                         <button type="button" class="btn" id="undo-btn" disabled>Undo</button>
                         <button type="button" class="btn" id="copy-btn" title="Copy this scramble and its solution" disabled>Copy</button>
                         <button type="button" class="btn" id="copy-all-btn" title="Copy every scramble with its solution" disabled>Copy all</button>
-                        <button type="button" class="btn" id="share-btn" title="Copy a link to this solve. Several solves: History" disabled>Share</button>
+                        <button type="button" class="btn" id="share-btn" title="Copy a link to this solve. Several: Solves" disabled>Share</button>
                         <details class="menu up" id="tools">
                             <summary class="btn">Tools</summary>
                             <div class="menu-body"><div class="menu-list">
@@ -194,51 +198,49 @@
         </div>
     </main>
 
-    <dialog class="popup history-dialog" id="history" aria-labelledby="history-title">
-        <div class="popup-head"><h2 id="history-title">Saved solves</h2>
-            <span class="history-share" id="history-share"><label class="check"><input type="checkbox" id="history-all"> All</label><button type="button" class="btn" id="history-share-btn"></button></span><button type="button" class="close-x" id="history-close" aria-label="close">&times;</button></div>
-        <div class="history-body" id="history-body"></div>
-    </dialog>
-
-    <script src="js/captions.js?v=29969331"></script>
-    <script src="js/info.js?v=29969331"></script>
-    <script src="js/segmented.js?v=29969331"></script>
-    <script src="js/skill-levels.js?v=29969331"></script>
-    <script src="js/options.js?v=29969331"></script>
-    <script src="js/script.js?v=29969331"></script>
-    <script src="js/facelet-cube.js?v=29969331"></script>
-    <script src="js/random-state-scramble.js?v=29969331"></script>
-    <script src="js/scrambles.js?v=29969331"></script>
-    <script src="js/facelet-flags.js?v=29969331"></script>
-    <script src="js/search-scheduler.js?v=29969331"></script>
-    <script src="js/solver-bridge.js?v=29969331"></script>
-    <script src="js/hand.js?v=29969331"></script>
-    <script src="js/pace.js?v=29969331"></script>
-    <script src="js/time-model.js?v=29969331"></script>
-    <script src="js/solve-time.js?v=29969331"></script>
-    <script src="js/rhythm.js?v=29969331"></script>
-    <script src="js/moves.js?v=29969331"></script>
-    <script src="js/step-names.js?v=29969331"></script>
-    <script src="js/options-ui.js?v=29969331"></script>
-    <script src="js/alg-tools.js?v=29969331"></script>
-    <script src="js/mirror-search.js?v=29969331"></script>
-    <script src="js/alg-data.js?v=29969331"></script>
-    <script src="js/alg-sets.js?v=29969331"></script>
-    <script src="js/last-layer.js?v=29969331"></script>
-    <script src="js/methods.js?v=29969331"></script>
-    <script src="js/train.js?v=29969331"></script>
-    <script src="js/step-search.js?v=29969331"></script>
-    <script src="js/method-guide.js?v=29969331"></script>
-    <script src="js/solve-review.js?v=29969331"></script>
-    <script src="js/pixel-cube.js?v=29969331"></script>
-    <script src="js/solve-history.js?v=29969331"></script>
-    <script src="js/solve-share.js?v=29969331"></script>
-    <script src="js/solve-editor.js?v=29969331"></script>
-    <script src="js/fix-line.js?v=29969331"></script>
-    <script src="js/move-tools.js?v=29969331"></script>
-    <script src="js/suggest.js?v=29969331"></script>
-    <script src="js/video-times.js?v=29969331"></script>
-    <script src="js/solver-ui.js?v=29969331"></script>
+    <script src="js/captions.js?v=29969614"></script>
+    <script src="js/info.js?v=29969614"></script>
+    <script src="js/segmented.js?v=29969614"></script>
+    <script src="js/skill-levels.js?v=29969614"></script>
+    <script src="js/options.js?v=29969614"></script>
+    <script src="js/script.js?v=29969614"></script>
+    <script src="js/facelet-cube.js?v=29969614"></script>
+    <script src="js/random-state-scramble.js?v=29969614"></script>
+    <script src="js/scrambles.js?v=29969614"></script>
+    <script src="js/facelet-flags.js?v=29969614"></script>
+    <script src="js/search-scheduler.js?v=29969614"></script>
+    <script src="js/solver-bridge.js?v=29969614"></script>
+    <script src="js/hand.js?v=29969614"></script>
+    <script src="js/offline-keep.js?v=29969614"></script>
+    <script src="js/pace.js?v=29969614"></script>
+    <script src="js/time-model.js?v=29969614"></script>
+    <script src="js/solve-time.js?v=29969614"></script>
+    <script src="js/rhythm.js?v=29969614"></script>
+    <script src="js/moves.js?v=29969614"></script>
+    <script src="js/step-names.js?v=29969614"></script>
+    <script src="js/move-pad.js?v=29969614"></script>
+    <script src="js/options-ui.js?v=29969614"></script>
+    <script src="js/alg-tools.js?v=29969614"></script>
+    <script src="js/mirror-search.js?v=29969614"></script>
+    <script src="js/alg-data.js?v=29969614"></script>
+    <script src="js/alg-sets.js?v=29969614"></script>
+    <script src="js/last-layer.js?v=29969614"></script>
+    <script src="js/methods.js?v=29969614"></script>
+    <script src="js/train.js?v=29969614"></script>
+    <script src="js/step-search.js?v=29969614"></script>
+    <script src="js/method-guide.js?v=29969614"></script>
+    <script src="js/solve-review.js?v=29969614"></script>
+    <script src="js/pixel-cube.js?v=29969614"></script>
+    <script src="js/solve-history.js?v=29969614"></script>
+    <script src="js/solve-share.js?v=29969614"></script>
+    <script src="js/solve-editor.js?v=29969614"></script>
+    <script src="js/fix-line.js?v=29969614"></script>
+    <script src="js/solve-lines.js?v=29969614"></script>
+    <script src="js/move-tools.js?v=29969614"></script>
+    <script src="js/suggest.js?v=29969614"></script>
+    <script src="js/familiar.js?v=29969614"></script>
+    <script src="js/video-times.js?v=29969614"></script>
+    <script src="js/solver-ui.js?v=29969614"></script>
 </body>
 
 </html>
