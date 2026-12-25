@@ -52,15 +52,16 @@ class StepSearch {
     for (const l of this.data.hands[hand].init) this.send(l);
     this.hand = hand;
   }
-  // what a first step costs besides its moves is counted while it is searched; the other steps have none
-  setHabit(first) {
-    const key = first ? `${this.hand} ${JSON.stringify(first)}` : 'off';
-    if (key === (this.habits || 'off')) return;
-    if (first) {
-      const all = this.tokens || (this.tokens = this.send('TOKENS')[0].split(' ')), unit = this.data.hands[this.hand].unit, cost = c => all.map(t => StepSearch.habit(t, c) / unit).join(' ');
-      this.send(`HABIT ${cost({ slice: first.slice, start: { U: 0 } })} ${cost({ slice: 0, start: first.start })}`);
+  // the habits of a step are counted while it is searched, and in the tables made for it: set before its goal is
+  setHabit(habit) {
+    const key = habit ? `${this.hand} ${JSON.stringify(habit)}` : 'off';
+    this.prices = `${this.hand} ${JSON.stringify((habit && habit.each) || 0)}`;   // (what the tables count with)
+    if (key === (this.habit || 'off')) return;
+    if (habit) {
+      const all = this.tokens || (this.tokens = this.send('TOKENS')[0].split(' ')), unit = this.data.hands[this.hand].unit, cost = h => all.map(t => StepSearch.habit(t, h) / unit).join(' ');
+      if (this.send(`HABIT ${cost({ each: habit.each })} ${cost({ start: habit.start })}`).some(l => l.startsWith('ERR'))) throw new Error(`habits refused: ${key}`);
     } else this.send('HABIT off');
-    this.habits = key;
+    this.habit = key;
   }
   step(id) {
     const s = this.data.steps.find(x => x.id === id) || (this.data.later || []).find(x => x.id === id);
@@ -73,7 +74,7 @@ class StepSearch {
     if (!this.goals.has(id)) {
       // the tables of earlier steps go when there are too many
       // (goals share a table of the same pieces with the same free turns)
-      const free = (step.goals[i].spec.match(/mod=\S*/) || [''])[0], tables = this.space ? [...new Set(step.goals[i].tables.map(t => `s:${t.replace('s:', '')}`))] : step.goals[i].tables, at = t => `${t} ${free} ${this.hand}`, add = () => tables.filter(t => !this.tables.has(at(t)));
+      const free = (step.goals[i].spec.match(/mod=\S*/) || [''])[0], tables = this.space ? [...new Set(step.goals[i].tables.map(t => `s:${t.replace('s:', '')}`))] : step.goals[i].tables, at = t => `${t} ${free} ${this.prices}`, add = () => tables.filter(t => !this.tables.has(at(t)));
       if (this.bytes + add().reduce((n, t) => n + tableBytes(t), 0) > TABLE_LIMIT) { this.send('RESET'); this.goals.clear(); this.tables.clear(); this.ends.clear(); this.bytes = 0; }
       for (const t of add()) { this.tables.add(at(t)); this.bytes += tableBytes(t); }
       this.send(`GOAL ${id} ${step.goals[i].spec}`);
@@ -118,7 +119,7 @@ class StepSearch {
   async solve({ step: stepId, hand = '2h', scramble, holds, views, topN = 10, margin = null, nodeCap = 3e7, never = '', extra = false, begun = false }, { onUpdate, isCancelled, pause } = {}) {
     const step = this.step(stepId), use = holds || step.holds, H = this.data.hands[hand], above = margin === null ? H.margin : margin, seen = new Set();
     let list = [], least = Infinity, nodes = 0, best = Infinity, sure = null;
-    const exact = !!H.exact, unit = H.unit, habit = StepSearch.firstCost(step.first, H, begun);
+    const exact = !!H.exact, unit = H.unit, habit = StepSearch.habitOf(step.habit, H, begun);
     const parts = [], stages = exact ? [0, 1, 2, 3].filter(x => x <= above) : above > 0 ? [0, above / 2, above] : [0], short = new Set();
     const add = (stage, faces = '', turned = false) => step.goals.forEach(({ turns }, g) => { const l = views && turned ? this.heldOf(views).flatMap(h => turns.map(t => [h, t])) : this.startsOf(turns, use, views, step.free), n = step.free && !views ? 48 : 4 * turns.length; for (let i = 0; i < l.length; i += n) parts.push([stage, g, l.slice(i, i + n), faces]); });
     // a first look that counts on more than the tables prove: good solutions of a long step within half a second. For a later step it did not get
@@ -170,7 +171,7 @@ class StepSearch {
         if (m) {
           let hold = starts[+m[2]][0], moves = m[3].trim(), cost = +m[1], add = +m[4];
           // after the first step the cube is turned in the solve: that takes its time
-          if (views && hold) { add += hold.split(' ').reduce((n, t) => n + H.turn[t], 0); moves = `${hold} ${moves}`; hold = ''; cost = this.cost(moves); }
+          if (views && hold) { add += hold.split(' ').reduce((n, t) => n + H.turn[t] + ((habit && habit.each && habit.each[t[0]]) || 0) / unit, 0); moves = `${hold} ${moves}`; hold = ''; cost = this.cost(moves); }
           const key = `${hold}|${moves}`;
           if (seen.has(key)) continue;
           seen.add(key);
@@ -228,9 +229,9 @@ class StepSearch {
    * a look at what is likely to get there in time: a tenth of the work, and it hardly ever misses the best. wide: with quick, also a faster look at what scores
    * up to this: worse than the best by itself, but perhaps with a better ending. onUpdate([solution]) for each better one. The rest as in solve().
    */
-  async prove({ step: stepId, hand = '2h', scramble, holds, views, never = '', best, wide = 0, quick = false, limit = quick ? 5000 : PROOF }, { onUpdate, isCancelled, pause } = {}) {
-    const step = this.step(stepId), H = this.data.hands[hand], unit = H.unit, first = StepSearch.firstCost(step.first, H), list = [], seen = new Set(), t0 = Date.now();
-    this.setHand(hand);
+  async prove({ step: stepId, hand = '2h', scramble, holds, views, never = '', best, wide = 0, quick = false, limit = quick ? 5000 : PROOF, begun = false }, { onUpdate, isCancelled, pause } = {}) {
+    const step = this.step(stepId), H = this.data.hands[hand], unit = H.unit, habit = StepSearch.habitOf(step.habit, H, begun), list = [], seen = new Set(), t0 = Date.now();
+    this.setHand(hand); this.setHabit(habit);
     if (!await this.exact(hand)) return { list, sure: null, nodes: 0 };
     let top = best, nodes = 0, left = 0;
     const looks = quick ? [...(wide > best ? [[LIKELIER, wide, WIDER]] : []), [LIKELY, 0, limit]] : [['GUIDE 0 0', 0, limit]];
@@ -244,12 +245,12 @@ class StepSearch {
         if (isCancelled && isCancelled()) return null;
         if (!quick && (left || Date.now() - t0 > most)) return { list, sure: null, nodes };
         if (Date.now() - t0 > most) break look;
-        this.setHabit(first);
+        this.setHand(hand); this.setHabit(habit);
         for (const l of this.send(`XPART ${id} 22 ${(upTo || top) / unit + 1e-6} ${part} ${SLICE} ${quick ? MOST / 5 : MOST} | ${from}`)) {
           const m = l.match(/^SOL (\S+) (\d+) ?(.*)$/), e = l.split(' ');
           if (e[0] === 'END') { nodes += +e[2]; part = +e[4]; parts = +e[5]; left += +e[6]; }
           if (!m) continue;
-          const hold = starts[+m[2]][0], moves = m[3].trim(), key = `${hold}|${moves}`, rated = StepSearch.rate(moves, hand, this.data.hands[hand].rank, first);
+          const hold = starts[+m[2]][0], moves = m[3].trim(), key = `${hold}|${moves}`, rated = StepSearch.rate(moves, hand, H.rank, habit);
           if (seen.has(key) || rated.score > (upTo || top) + 1e-9) continue;
           seen.add(key);
           list.push({ hold, moves, ...rated, goal: g });
@@ -261,29 +262,31 @@ class StepSearch {
     return { list: list.sort((a, b) => a.score - b.score), sure: quick || left ? null : top, nodes };
   }
   // score: what a solution is ranked by, as an alg of the lists; seconds: the turning alone
-  // What a step costs besides its time when a solve starts with it, in seconds: the turn it starts with, the cube still on the table (by its letter; any other
-  // as U), and each slice move where the pieces are placed by the centres (kind: 'slices'; other first steps: 'start'). begun: its first turn is made already
-  static firstCost(kind, { first } = {}, begun = false) { return !kind || !first ? null : { slice: kind === 'slices' ? first.slice : 0, start: begun ? { U: 0 } : first.start }; }
-  static habit(moves, first) {
-    const t = first && moves ? moves.split(' ').filter(x => /^[a-w]/i.test(x)) : [];
-    if (!t.length) return 0;
-    const at = { D: 'U', L: 'R', B: 'F', l: 'r' }[t[0][0]] || t[0][0];
-    return first.slice * t.filter(x => /^[MES]/.test(x)).length + (at in first.start ? first.start[at] : first.start.U);
+  // The habits of a step (step.habit names those of the hand): what its moves cost there besides their score, in seconds, as the choices of fast solvers show.
+  // each: by a move's letter, below 0 where the score, made for last-layer algs, charges too much; start: the turn a solve starts with, the cube still on the
+  // table, by its letter ('*': any other). begun: that turn is made already
+  static habitOf(kind, { habits } = {}, begun = false) { const h = kind && habits && habits[kind]; return !h || (begun && !h.each) ? null : begun ? { each: h.each } : h; }
+  static habit(moves, h) {
+    if (!h || !moves) return 0;
+    const { each = {}, start = null } = h;
+    let c = 0, begun = !start;
+    for (const t of moves.split(' ')) { c += each[t[0]] || 0; if (!begun && !/[xyz]/.test(t[0])) { c += start[t[0]] ?? start['*']; begun = true; } }
+    return c;
   }
-  static rate(moves, hand, rank, first = null) {
+  static rate(moves, hand, rank, habit = null) {
     if (!moves) return { score: 0, seconds: 0 };
     const M = TimeModel.model(hand), time = TimeModel.seconds(moves, hand), seconds = time === null ? Infinity : time;
-    const score = (rank === 'alg' ? M.M_ALL * M.forSet('OLL').score(moves) : seconds) + StepSearch.habit(moves, first);
+    const score = (rank === 'alg' ? M.M_ALL * M.forSet('OLL').score(moves) : seconds) + StepSearch.habit(moves, habit);
     return { score: Number.isFinite(score) ? score : Infinity, seconds };
   }
   cost(moves) { return +this.send(`RSCORE ${moves}`)[0].split(' ')[1]; }
   /** a solution the user gives: { solved, cost, score, seconds } (hold: the turns before the first move) */
   grade({ step: stepId, hand = '2h', scramble, hold = '', moves }) {
     const step = this.step(stepId);
-    const first = StepSearch.firstCost(step.first, this.data.hands[hand]);
-    this.setHand(hand); this.setHabit(first);
+    const habit = StepSearch.habitOf(step.habit, this.data.hands[hand]);
+    this.setHand(hand); this.setHabit(habit);
     const solved = step.goals.some(({ turns }, g) => this.send(`SOLVE ${this.goal(step, g)} 1 0 0 0.001 10 | ${(step.free ? step.holds.map(c => this.rotation(`${inverseTurns(hold)} ${c}`)) : turns).map(t => `${this.start(scramble, hold, t)} ${moves}`).join(' | ')}`).some(l => l.startsWith('SOL')));
-    return { solved, cost: this.cost(moves), ...StepSearch.rate(moves, hand, this.data.hands[hand].rank, first) };
+    return { solved, cost: this.cost(moves), ...StepSearch.rate(moves, hand, this.data.hands[hand].rank, habit) };
   }
 }
 
@@ -306,7 +309,7 @@ StepSearch.own = (list) => {
 StepSearch.join = (list, more) => { const has = new Set(list.map(x => `${x.hold}|${x.moves}`)); return [...list, ...more.filter(x => !has.has(`${x.hold}|${x.moves}`))].sort((a, b) => a.score - b.score); };
 
 class StepClient {
-  constructor(url = 'js/step-worker.js?v=29969846') {
+  constructor(url = 'js/step-worker.js?v=29969893') {
     this.worker = new Worker(url);
     this.jobs = new Map();
     this.next = 1;
@@ -334,6 +337,6 @@ class StepClient {
   close() { this.worker.terminate(); this.jobs.clear(); }
 }
 // a worker that only proves: the searches do not wait for it
-StepClient.PROOFS = 'js/step-worker.js?v=29969846&proof';
+StepClient.PROOFS = 'js/step-worker.js?v=29969893&proof';
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StepSearch, StepClient };

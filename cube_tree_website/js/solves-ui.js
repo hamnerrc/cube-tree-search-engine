@@ -54,7 +54,7 @@
   }
   async function addFile(file) {
     if (!file || shared) return;
-    try { await load('js/cstimer-file.js?v=29969846'); await load('js/solves-add.js?v=29969846'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29969893'); await load('js/solves-add.js?v=29969893'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -82,7 +82,7 @@
     const box = $('solve-numbers'); numbers = on && list.length > 0;
     $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29969846'); await load('js/solves-numbers.js?v=29969846'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { await load('js/solve-stats.js?v=29969893'); await load('js/solves-numbers.js?v=29969893'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 

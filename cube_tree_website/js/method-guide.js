@@ -108,7 +108,7 @@ class MethodGuide {
     if (flows.some(f => !f)) throw new Error(`no steps for ${[method, ...also].join(', ')}`);
     const steps = new Map([...data.steps, ...data.later].map(s => [s.id, s]));
     Object.assign(this, { method, algs, search, holds, hand, prefs, never, extras, known, prove, warm, onUpdate, ranks: data.hands, flow: (data.flow || {})[(hand || '2h').slice(0, 2)] || {} });
-    const node = n => ({ ...n, ...MethodGuide.goals(steps.get(n.step)), ...(steps.get(n.step).free ? { free: true } : {}), ...(steps.get(n.step).first ? { first: steps.get(n.step).first } : {}), ...(MethodGuide.named(n.step) || {}) }), same = new Set();
+    const node = n => ({ ...n, ...MethodGuide.goals(steps.get(n.step)), ...(steps.get(n.step).free ? { free: true } : {}), ...(steps.get(n.step).habit ? { habit: steps.get(n.step).habit } : {}), ...(MethodGuide.named(n.step) || {}) }), same = new Set();
     const from = after ? flow.steps.findIndex(n => n.step === after) + 1 : 0;
     this.paths = [];
     for (const f of flows) for (const p of f.paths || [[]]) {
@@ -410,7 +410,7 @@ class MethodGuide {
       const rowOf = (x) => {
         const rest = `${x.hold} ${x.moves}`.split(' ').filter(Boolean);
         if (!rest.length || (rest[0][0] === last && !/[xyz]/.test(last))) return null;
-        const a = rest.join(' '), whole = r => [...typed, ...r].slice(before ? 0 : n).join(' '), rate = r => StepSearch.rate(hand.length > 2 ? AlgTools.mirrorAlg(whole(r)) : whole(r), two, this.ranks[two].rank, StepSearch.firstCost(node.first, this.ranks[two]));
+        const a = rest.join(' '), whole = r => [...typed, ...r].slice(before ? 0 : n).join(' '), rate = r => StepSearch.rate(hand.length > 2 ? AlgTools.mirrorAlg(whole(r)) : whole(r), two, this.ranks[two].rank, StepSearch.habitOf(node.habit, this.ranks[two]));
         // (turns of parallel layers are in the order that suits the rest by itself; behind the typed moves another may)
         if (!costs.has(a)) { const by = MethodGuide.orders(rest).filter(r => r[0][0] !== last || /[xyz]/.test(last)).map(r => ({ rest: r, ...rate(r) })); costs.set(a, { ...by.reduce((x, y) => (y.score < x.score - 1e-9 ? y : x)), flow: this.flowCost(node, next, applyAlgorithm(at, a)) }); }
         const c = costs.get(a), toks = [...typed, ...c.rest], own = whole(c.rest);

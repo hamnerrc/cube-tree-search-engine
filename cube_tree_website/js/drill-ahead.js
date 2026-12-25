@@ -113,7 +113,7 @@ const AheadDrill = (() => {
     open: async () => {
       now = null;
       said = '';
-      if (!solves) { const r = await fetch('data/train/ahead.json?v=29969846', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); solves = (await r.json()).solves; }
+      if (!solves) { const r = await fetch('data/train/ahead.json?v=29969893', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); solves = (await r.json()).solves; }
       return true;
     },
     start: () => { now = null; said = ''; deal(); },

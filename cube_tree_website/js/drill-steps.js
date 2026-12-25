@@ -299,7 +299,7 @@ const StepsDrill = (() => {
       log.open();
       // (another tab: answers given or taken out there)
       addEventListener('storage', (e) => { if (e.key === profileKey('cubetree.train') && log.fresh() && TrainFrame.drill && TrainFrame.drill.steps) after(); });
-      const r = await fetch('data/train/steps.json?v=29969846', { cache: 'no-cache' });
+      const r = await fetch('data/train/steps.json?v=29969893', { cache: 'no-cache' });
       if (!r.ok) throw new Error(r.status);
       DATA = await r.json();
       STEPS = DATA.steps;
