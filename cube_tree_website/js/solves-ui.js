@@ -56,7 +56,7 @@
   // ---- the best solutions of many scrambles
   async function best() {
     if (shared) return;
-    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970276`); } catch (e) { return; }
+    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970378`); } catch (e) { return; }
     if (SolveBatch.running()) return;
     const h = Hand.get(), line = $('batch-line'), words = line.querySelector('span');
     SolveBatch.open({ method: (((profile() || {}).answers || {}).method || {})[h] || 'CFOP', start: ({ id, of, next }) => {
@@ -75,7 +75,7 @@
   }
   async function addFile(file) {
     if (!file || shared) return;
-    try { await load('js/cstimer-file.js?v=29970276'); await load('js/solves-add.js?v=29970276'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29970378'); await load('js/solves-add.js?v=29970378'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -103,7 +103,7 @@
     const box = $('solve-numbers'); numbers = on && list.length > 0;
     $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29970276'); await load('js/solves-numbers.js?v=29970276'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { await load('js/solve-stats.js?v=29970378'); await load('js/solves-numbers.js?v=29970378'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 

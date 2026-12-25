@@ -748,7 +748,7 @@
   let sheet = null;    // the pasted sheet the worker is reading: { id, got }
   function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29970276');
+      worker = new Worker('js/alg-search-worker.js?v=29970378');
       worker.onmessage = (e) => {
         if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
@@ -1351,7 +1351,7 @@
     changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
     left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
   });
-  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29970276', 'js/solve-share.js?v=29970276', 'js/alg-paste.js?v=29970276'].map(script));
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29970378', 'js/solve-share.js?v=29970378', 'js/alg-paste.js?v=29970378'].map(script));
   async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
   // a link's algs; false: it holds none for a set there is
   async function openAlgLink() {
@@ -1409,7 +1409,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29970276');
+        await script('js/sheet.js?v=29970378');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');

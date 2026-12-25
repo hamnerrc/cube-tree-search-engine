@@ -663,6 +663,7 @@ const CAPTIONS = {
   'pad.line': 'new line',
   'pad.back': 'take back',
   'settings.colors.two': 'A second color, opposite the first, takes up to {two} s off a solve {who}.',
+  'settings.colors.all': 'All six colors take up to {six} s off a solve {who}, a second one alone hardly any.',
   'settings.colors.six': 'A second color, opposite the first, takes up to {two} s off a solve {who}, all six up to {six} s.',
   'settings.familiar': 'One suggestion for each cross or pair made only of runs of moves that pros turn themselves. The others stay as they are.',
   'settings.arrow': 'Shown on the cube. Pick a suggestion or an alg, then tap the cube or press space after every turn.',

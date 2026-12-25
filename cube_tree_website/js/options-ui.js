@@ -120,8 +120,8 @@ const OptionsDrawer = (() => {
   // what more cross colors would save, while there is one
   async function colorsWorth(n) {
     const hand = Hand.get(), method = ((SiteOptions.answers().method || {})[hand]) || 'CFOP', w = n === 1 ? await Pace.skills(hand, method) : {}, box = $('colors-worth'), at = s => (s * Pace.factor(hand, { method })).toFixed(1);
-    box.hidden = !(w.two && Number(at(w.two)));
-    if (!box.hidden) box.textContent = t(w.six ? 'colors.six' : 'colors.two', { two: at(w.two), ...(w.six ? { six: at(w.six) } : {}), who: Pace.who(hand) });
+    box.hidden = !Number(at(w.six || w.two || 0));
+    if (!box.hidden) box.textContent = t(!w.six ? 'colors.two' : w.two ? 'colors.six' : 'colors.all', { ...(w.two ? { two: at(w.two) } : {}), ...(w.six ? { six: at(w.six) } : {}), who: Pace.who(hand) });
   }
 
   // ---- what is chosen, kept

@@ -12,6 +12,7 @@ const METHOD_LIST = [
   {"id":"CFOP-WV","name":"CFOP","variant":"Winter variation","sets":["oll","pll","wv"],"pairs":true},
   {"id":"Roux","name":"Roux","variant":"CMLL + LSE","sets":["cmll"]},
   {"id":"Roux-EOLR","name":"Roux","variant":"EOLR","sets":["cmll","eolr"]},
+  {"id":"Roux-2LCMLL","name":"Roux","variant":"2-look CMLL + LSE","sets":["cmll-co","cmll-cp"]},
   {"id":"ZBRoux","name":"Roux","variant":"ZBRoux","sets":["zbll"]},
   {"id":"ZZ-OCLL","name":"ZZ","variant":"OCLL + PLL","sets":["ocll","pll"]},
   {"id":"ZZ-COLL","name":"ZZ","variant":"COLL + EPLL","sets":["coll","epll"]},
