@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970378').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970453').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -936,6 +936,19 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     player.setSequence(tokens, [], target, startOf(session, tokens));
   }
 
+  // the steps beside the cube: one pressed, the cube goes to its end
+  let stripKey = null;
+  function drawStrip() {
+    const box = $('step-strip'); if (!box || !player) return;
+    const groups = previewing ? null : stepGroups(), key = groups && groups.map(g => `${g.to} ${g.label}`).join('|');
+    if (groups && key !== stripKey) {
+      stripKey = key;
+      box.replaceChildren(...groups.map((g) => { const b = document.createElement('button'), name = caseName(stepWord(g.label || '')), set = name.match(SET_PREFIX); b.type = 'button'; b.textContent = (set ? set[1] : name.replace(/ (pair|block)$/, '')) || '·'; b.title = name; b.dataset.to = g.to; return b; }));
+    }
+    const at = groups ? groups.findIndex(g => player.pos > g.from && player.pos <= g.to) : -1;
+    [...box.children].forEach((b, i) => { if (i === at) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+  }
+
   let scrubbing = false, litStep = null;   // a hand is on the slider; the step that is lit in the solution
   function renderPlayback() {
     if (learning && !previewing && player) learning.at = player.pos;
@@ -953,6 +966,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     const play = $('pb-play');
     if (play && player) play.textContent = player.playing ? 'Pause' : 'Play';
+    drawStrip();
     const lit = player && !previewing ? (stepGroups().find(x => player.pos > x.from && player.pos <= x.to) || { from: player.pos ? -1 : -2 }).from : null;
     if (!scrubbing || lit !== litStep) layoutGutter();
     litStep = lit;
@@ -1047,6 +1061,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     full.hidden = !document.fullscreenEnabled;
     on('full-screen', () => { if (document.fullscreenElement) document.exitFullscreen(); else panel.requestFullscreen().catch(() => null); });
     on('zoom-out', () => pixelCube.zoomBy(1 / 1.2));
+    $('step-strip').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; endPreview(); manualPlayback = true; player.seek(+b.dataset.to); });
     on('pb-start', () => player.seek(0));
     on('pb-end', () => player.seek(player.length));
     on('pb-back', () => player.step(-1));
@@ -1113,6 +1128,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     showHint('');
     showWhose();
     renderSearcherInner();
+    // (what every row would say stands once, above them)
+    { const kinds = new Set([...document.querySelectorAll('#picks .kind')].map(k => k.textContent.replace(/^\W+/, '').toLowerCase())); $('picks').classList.toggle('one-kind', kinds.size === 1 && $('suggest-title').textContent.toLowerCase().includes([...kinds][0])); }
     if (!previewing || !previewEl) return;
     if (previewEl.isConnected) return;
     const again = previewEl.dataset.preview && [...document.querySelectorAll('#picks [data-preview]')].find(b => b.dataset.preview === previewEl.dataset.preview);
@@ -1143,7 +1160,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   // as many as the list keeps room for
-  const rowsShown = () => (matchMedia('(min-width: 901px)').matches ? 4 : PICKS);
+  const rowsShown = () => (matchMedia('(min-width: 761px)').matches ? 10 : PICKS);
   let morePicks = { key: null, n: PICKS };
   const MORE_PICKS = 5;
   let llMore = { caseId: null, page: 0 };
@@ -1246,7 +1263,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const cid = own[0].caseId;
     if (llMore.caseId !== cid) llMore = { caseId: cid, page: 0 };
     const picks = [];
-    const add = (m) => { if (m && picks.length < 4 && !picks.some(p => p.m.alg === m.alg && p.m.setId === m.setId)) picks.push({ m }); };
+    const add = (m) => { if (m && picks.length < rowsShown() && !picks.some(p => p.m.alg === m.alg && p.m.setId === m.setId)) picks.push({ m }); };
     const mains = own.filter(m => m.main), main = mains[0];
     const first = [];
     if (main) first.push(...mains);
@@ -1399,7 +1416,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29970378', 'js/paint-photo.js?v=29970378', 'js/paint-photo-ui.js?v=29970378', 'js/paint-cube-ui.js?v=29970378'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29970453', 'js/paint-photo.js?v=29970453', 'js/paint-photo-ui.js?v=29970453', 'js/paint-cube-ui.js?v=29970453'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();

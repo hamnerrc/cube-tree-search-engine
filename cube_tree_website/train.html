@@ -5,121 +5,124 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree · Trainer</title>
-    <link rel="stylesheet" href="styles.css?v=29970378">
-    <link rel="stylesheet" href="css/trainer.css?v=29970378">
-    <script src="js/lang.js?v=29970378"></script>
-    <script src="js/profile.js?v=29970378"></script>
-    <script src="js/big-store.js?v=29970378"></script>
-    <script src="js/records.js?v=29970378"></script>
+    <link rel="stylesheet" href="styles.css?v=29970453">
+    <link rel="stylesheet" href="css/trainer.css?v=29970453">
+    <script src="js/panels.js?v=29970453"></script>
+    <script src="js/lang.js?v=29970453"></script>
+    <script src="js/profile.js?v=29970453"></script>
+    <script src="js/big-store.js?v=29970453"></script>
+    <script src="js/records.js?v=29970453"></script>
 </head>
 
 <body>
-    <header class="header">
-        <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
-        <nav class="tabs" aria-label="pages">
-            <a class="tab" href="solver.html">Reconstruct</a>
-            <a class="tab" href="algs.html">Algs</a>
-            <a class="tab" href="train.html" aria-current="page">Trainer</a>
-            <a class="tab" href="comp.html">Comp sim</a>
-            <a class="tab" href="solves.html">Solves</a>
-        </nav>
-        <div class="userbar">
-            <span class="hand-switch seg"></span>
-            <button type="button" class="btn" id="info-btn">Help</button>
-            <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile">
-                <span class="initial" aria-hidden="true"></span><span id="profile-name"></span>
-            </a>
-            <button type="button" class="btn" id="settings-btn">Options</button>
-        </div>
-    </header>
-
-    <main class="algs-main train-main">
-        <nav class="drill-menu" id="train-menu" aria-label="drills">
-            <button type="button" class="btn" id="train-menu-open" aria-expanded="false" aria-controls="train-menu-list"></button>
-            <ul class="set-list" id="train-menu-list"></ul>
-        </nav>
-        <section class="frame" id="frame" data-state="stopped" aria-labelledby="train-title">
-            <div class="frame-head">
-                <h2 id="train-title"></h2><span class="frame-of" id="frame-of"></span>
-                <button type="button" class="btn" id="frame-stop" hidden><span data-caption="frame.stop"></span> <kbd>esc</kbd></button>
-            </div>
-            <div class="frame-setup" id="frame-setup">
-                <p class="frame-said" id="frame-said" role="status" hidden></p>
-                <p class="frame-intro" id="frame-intro"></p>
-                <div class="settings-rows" id="frame-settings"></div>
-                <div class="frame-lists" id="frame-lists"></div>
-            </div>
-            <div class="case-picker" id="case-picker" hidden></div>
-            <div class="frame-field" id="frame-field" hidden>
-                <div class="frame-question" id="frame-question" role="status" aria-live="polite"></div>
-                <div class="frame-cubebox"><canvas class="frame-cube" id="frame-cube" role="img" aria-label="the cube"></canvas><span class="frame-clock" id="frame-clock" role="timer" hidden></span></div>
-                <p class="frame-hint" id="frame-hint" role="status" aria-live="polite"></p>
-                <div class="frame-answer" id="frame-answer"></div>
-            </div>
-            <div class="frame-foot">
-                <button type="button" class="btn primary" id="frame-go" disabled><span data-caption="frame.start"></span> <kbd>space</kbd></button>
-                <span id="frame-more"></span>
-            </div>
+    <main class="sheet train-main frame" id="frame" data-state="stopped" aria-labelledby="train-title">
+        <section class="panel left" data-name="This session">
+            <header class="header">
+                <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
+                <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile"><span class="initial" aria-hidden="true"></span><span id="profile-name"></span></a>
+                <button type="button" class="small" id="info-btn">Help</button>
+            </header>
+            <div class="bar"><h1 class="bar-name">Trainer</h1><span class="hand-switch seg"></span></div>
             <section class="session" id="session" aria-labelledby="session-title" hidden>
-                <div class="session-head"><h3 id="session-title" data-caption="session.title"></h3><span class="session-sum" id="session-sum" role="status"></span></div>
+                <div class="panel-head session-head"><h3 id="session-title" data-caption="session.title"></h3><span class="session-sum" id="session-sum" role="status"></span></div>
                 <button type="button" class="btn session-toggle" id="session-toggle" aria-expanded="false" aria-controls="session-list"></button>
                 <p class="session-none" data-caption="session.none"></p>
-                <ol class="session-list" id="session-list"></ol>
+                <ol class="scroll session-list" id="session-list"></ol>
                 <p class="session-note" id="session-tries" data-caption="session.tries" hidden></p>
                 <div class="session-foot" id="session-foot" hidden><span class="session-keys"><kbd>backspace</kbd> <span data-caption="session.keys"></span> <kbd>Z</kbd> <span data-caption="session.keys.back"></span></span><button type="button" class="btn" id="session-all" data-caption="session.all"></button></div>
             </section>
         </section>
+
+        <section class="panel mid" data-name="Drill">
+            <div class="cube-stage frame-stage">
+                <div class="frame-head"><h2 id="train-title"></h2><span class="frame-of" id="frame-of"></span></div>
+                <div class="frame-idle"><p class="frame-said" id="frame-said" role="status" hidden></p><p class="frame-intro" id="frame-intro"></p></div>
+                <div class="frame-field" id="frame-field" hidden>
+                    <div class="frame-question" id="frame-question" role="status" aria-live="polite"></div>
+                    <div class="frame-cubebox"><canvas class="frame-cube" id="frame-cube" role="img" aria-label="the cube"></canvas><span class="frame-clock" id="frame-clock" role="timer" hidden></span></div>
+                    <p class="frame-hint" id="frame-hint" role="status" aria-live="polite"></p>
+                </div>
+            </div>
+            <nav class="tabs" aria-label="pages">
+                <a class="tab" href="solver.html">Reconstruct</a>
+                <a class="tab" href="algs.html">Algs</a>
+                <a class="tab" href="train.html" aria-current="page">Trainer</a>
+                <a class="tab" href="comp.html">Comp sim</a>
+                <a class="tab" href="solves.html">Solves</a>
+            </nav>
+            <div class="frame-foot">
+                <button type="button" class="btn" id="frame-go" disabled><span data-caption="frame.start"></span> <kbd>space</kbd></button>
+                <span id="frame-more"></span>
+                <button type="button" class="btn" id="frame-stop" hidden><span data-caption="frame.stop"></span> <kbd>esc</kbd></button>
+            </div>
+            <div class="controls">
+                <div class="frame-setup" id="frame-setup"><div class="settings-rows" id="frame-settings"></div></div>
+                <div class="frame-answer" id="frame-answer"></div>
+            </div>
+        </section>
+
+        <section class="panel right" data-name="Drills">
+            <div class="top-cells"><h2 class="cell-name">Drills</h2><button type="button" class="btn" id="settings-btn">Options</button></div>
+            <nav class="drill-menu" id="train-menu" aria-label="drills">
+                <button type="button" class="btn" id="train-menu-open" aria-expanded="false" aria-controls="train-menu-list"></button>
+                <ul class="set-list" id="train-menu-list"></ul>
+            </nav>
+            <div class="scroll frame-side">
+                <div class="frame-lists" id="frame-lists"></div>
+                <div class="case-picker" id="case-picker" hidden></div>
+            </div>
+        </section>
     </main>
 
-    <script src="js/methods.js?v=29970378"></script>
-    <script src="js/hand.js?v=29970378"></script>
-    <script src="js/offline-keep.js?v=29970378"></script>
-    <script src="js/pace.js?v=29970378"></script>
-    <script src="js/hands.js?v=29970378"></script>
-    <script src="js/captions.js?v=29970378"></script>
-    <script src="js/info.js?v=29970378"></script>
-    <script src="js/segmented.js?v=29970378"></script>
-    <script src="js/skill-levels.js?v=29970378"></script>
-    <script src="js/options.js?v=29970378"></script>
-    <script src="js/moves.js?v=29970378"></script>
-    <script src="js/step-names.js?v=29970378"></script>
-    <script src="js/move-pad.js?v=29970378"></script>
-    <script src="js/options-ui.js?v=29970378"></script>
-    <script src="js/facelet-cube.js?v=29970378"></script>
-    <script src="js/pixel-cube.js?v=29970378"></script>
-    <script src="js/rhythm.js?v=29970378"></script>
-    <script src="js/alg-tools.js?v=29970378"></script>
-    <script src="js/case-diagram.js?v=29970378"></script>
-    <script src="js/alg-data.js?v=29970378"></script>
-    <script src="js/random-state-scramble.js?v=29970378"></script>
-    <script src="js/scrambles.js?v=29970378"></script>
-    <script src="js/step-search.js?v=29970378"></script>
-    <script src="js/method-guide.js?v=29970378"></script>
-    <script src="js/train.js?v=29970378"></script>
-    <script src="js/drill.js?v=29970378"></script>
-    <script src="js/stay-awake.js?v=29970378"></script>
-    <script src="js/ahead.js?v=29970378"></script>
-    <script src="js/train-session.js?v=29970378"></script>
-    <script src="js/train-frame.js?v=29970378"></script>
-    <script src="js/case-picker.js?v=29970378"></script>
-    <script src="js/drill-learn.js?v=29970378"></script>
-    <script src="js/drill-cases.js?v=29970378"></script>
-    <script src="js/alg-worth.js?v=29970378"></script>
-    <script src="js/train-next.js?v=29970378"></script>
-    <script src="js/drill-algs.js?v=29970378"></script>
-    <script src="js/recog-parts.js?v=29970378"></script>
-    <script src="js/recog-angles.js?v=29970378"></script>
-    <script src="js/see-pll.js?v=29970378"></script>
-    <script src="js/drill-recog.js?v=29970378"></script>
-    <script src="js/solve-share.js?v=29970378"></script>
-    <script src="js/ask.js?v=29970378"></script>
-    <script src="js/own-steps.js?v=29970378"></script>
-    <script src="js/drill-steps.js?v=29970378"></script>
-    <script src="js/drill-ahead.js?v=29970378"></script>
-    <script src="js/drill-choice.js?v=29970378"></script>
-    <script src="js/bad-edges.js?v=29970378"></script>
-    <script src="js/drill-edges.js?v=29970378"></script>
-    <script src="js/drill-hands.js?v=29970378"></script>
+    <script src="js/methods.js?v=29970453"></script>
+    <script src="js/hand.js?v=29970453"></script>
+    <script src="js/offline-keep.js?v=29970453"></script>
+    <script src="js/pace.js?v=29970453"></script>
+    <script src="js/hands.js?v=29970453"></script>
+    <script src="js/captions.js?v=29970453"></script>
+    <script src="js/info.js?v=29970453"></script>
+    <script src="js/segmented.js?v=29970453"></script>
+    <script src="js/skill-levels.js?v=29970453"></script>
+    <script src="js/options.js?v=29970453"></script>
+    <script src="js/moves.js?v=29970453"></script>
+    <script src="js/step-names.js?v=29970453"></script>
+    <script src="js/move-pad.js?v=29970453"></script>
+    <script src="js/options-ui.js?v=29970453"></script>
+    <script src="js/facelet-cube.js?v=29970453"></script>
+    <script src="js/pixel-cube.js?v=29970453"></script>
+    <script src="js/rhythm.js?v=29970453"></script>
+    <script src="js/alg-tools.js?v=29970453"></script>
+    <script src="js/case-diagram.js?v=29970453"></script>
+    <script src="js/alg-data.js?v=29970453"></script>
+    <script src="js/random-state-scramble.js?v=29970453"></script>
+    <script src="js/scrambles.js?v=29970453"></script>
+    <script src="js/step-search.js?v=29970453"></script>
+    <script src="js/method-guide.js?v=29970453"></script>
+    <script src="js/train.js?v=29970453"></script>
+    <script src="js/drill.js?v=29970453"></script>
+    <script src="js/stay-awake.js?v=29970453"></script>
+    <script src="js/ahead.js?v=29970453"></script>
+    <script src="js/train-session.js?v=29970453"></script>
+    <script src="js/train-frame.js?v=29970453"></script>
+    <script src="js/case-picker.js?v=29970453"></script>
+    <script src="js/drill-learn.js?v=29970453"></script>
+    <script src="js/drill-cases.js?v=29970453"></script>
+    <script src="js/alg-worth.js?v=29970453"></script>
+    <script src="js/train-next.js?v=29970453"></script>
+    <script src="js/drill-algs.js?v=29970453"></script>
+    <script src="js/recog-parts.js?v=29970453"></script>
+    <script src="js/recog-angles.js?v=29970453"></script>
+    <script src="js/see-pll.js?v=29970453"></script>
+    <script src="js/drill-recog.js?v=29970453"></script>
+    <script src="js/solve-share.js?v=29970453"></script>
+    <script src="js/ask.js?v=29970453"></script>
+    <script src="js/own-steps.js?v=29970453"></script>
+    <script src="js/drill-steps.js?v=29970453"></script>
+    <script src="js/drill-ahead.js?v=29970453"></script>
+    <script src="js/drill-choice.js?v=29970453"></script>
+    <script src="js/bad-edges.js?v=29970453"></script>
+    <script src="js/drill-edges.js?v=29970453"></script>
+    <script src="js/drill-hands.js?v=29970453"></script>
 </body>
 
 </html>

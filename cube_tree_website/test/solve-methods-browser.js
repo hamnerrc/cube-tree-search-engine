@@ -71,7 +71,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     const typed = async (id, lines) => { await method(id); await ev(`(()=>{const t=document.getElementById('solution-input');t.focus();t.value=${JSON.stringify(lines.join('\n') + '\n')};t.dispatchEvent(new Event('input'));return 1})()`); await until("document.querySelectorAll('#picks .pick').length > 0 && !!document.querySelector('#suggestions a[href^=\"algs.html#\"]')", 60000); };
     for (const [id, set] of [['CFOP-4LLL', 'eoll|ocll'], ['CFOP-OLLCP', 'ollcp'], ['CFCE', 'cll']]) {
       await typed(id, F2L);
-      const first = await ev("document.querySelector('#picks .pick').innerText"); console.log(`  ${id}: ${first.replace(/\s+/g, ' ')}`); assert.ok(new RegExp(`// (${set})`).test(first), `${id}: ${first}`);
+      const first = await ev("document.querySelector('#picks .pick').textContent"); console.log(`  ${id}: ${first.replace(/\s+/g, ' ')}`); assert.ok(new RegExp(`// (${set})`).test(first), `${id}: ${first}`);
       await ev(`(${solve}.click(),1)`); await until(`${solve}.textContent === 'Best solution'`); assert.ok(solved(await ev(val)), `${id}: ${await ev(val)}`); await shot(`solve-${id}`);
     }
     await begunByHand();

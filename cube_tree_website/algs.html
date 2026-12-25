@@ -5,54 +5,101 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree · Algs</title>
-    <link rel="stylesheet" href="styles.css?v=29970378">
-    <script src="js/lang.js?v=29970378"></script>
-    <script src="js/profile.js?v=29970378"></script>
-    <script src="js/big-store.js?v=29970378"></script>
-    <script src="js/records.js?v=29970378"></script>
+    <link rel="stylesheet" href="styles.css?v=29970453">
+    <script src="js/panels.js?v=29970453"></script>
+    <script src="js/lang.js?v=29970453"></script>
+    <script src="js/profile.js?v=29970453"></script>
+    <script src="js/big-store.js?v=29970453"></script>
+    <script src="js/records.js?v=29970453"></script>
 </head>
 
 <body>
-    <header class="header">
-        <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
-        <nav class="tabs" aria-label="pages">
-            <a class="tab" href="solver.html">Reconstruct</a>
-            <a class="tab" href="algs.html" aria-current="page">Algs</a>
-            <a class="tab" href="train.html">Trainer</a>
-            <a class="tab" href="comp.html">Comp sim</a>
-            <a class="tab" href="solves.html">Solves</a>
-        </nav>
-        <div class="userbar">
-            <span class="hand-switch seg"></span>
-            <button type="button" class="btn" id="info-btn">Help</button>
-            <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile">
-                <span class="initial" aria-hidden="true"></span><span id="profile-name"></span>
-            </a>
-            <button type="button" class="btn" id="settings-btn">Options</button>
-        </div>
-    </header>
-
-    <main class="algs-main">
-        <nav class="set-menu" id="set-tabs" aria-label="alg sets"></nav>
-
-        <section class="set-window" aria-labelledby="set-name">
-            <div class="set-head">
-                <h2 id="set-name" class="sr-only">OLL</h2>
+    <main class="sheet algs-main">
+        <section class="panel left" data-name="Algs of the case">
+            <header class="header">
+                <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
+                <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile"><span class="initial" aria-hidden="true"></span><span id="profile-name"></span></a>
+                <button type="button" class="small" id="info-btn">Help</button>
+            </header>
+            <div class="bar">
                 <div class="algs-search" id="algs-search">
                 <div class="search-shadow" id="search-shadow" aria-hidden="true"></div>
                 <input type="text" id="alg-search" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"
                     aria-label="search cases by name, or type moves" aria-describedby="search-note" aria-autocomplete="inline">
                 </div>
-                <span class="set-note"><span id="progress" aria-live="polite"></span> <span id="subset-note"></span></span>
+                <span class="hand-switch seg"></span>
             </div>
-            <div class="search-note" id="search-note" role="status" aria-live="polite"></div>
-            <p class="dev-note" id="dev-note" hidden></p>
-            <div class="grid-tools" id="grid-tools">
-                <div class="seg" id="look-seg" role="group" aria-label="view">
-                    <button type="button" class="chip" data-look="cases" aria-pressed="true">Cases</button>
-                    <button type="button" class="chip" data-look="table" aria-pressed="false">Table</button>
-                    <button type="button" class="chip" data-look="review" aria-pressed="false" title="Every case with its best algs, to pick the main one">Pick main algs</button>
+            <aside class="case-panel" id="case-panel" aria-labelledby="case-title" hidden>
+                <div class="panel-head case-head">
+                    <h2 id="case-title" aria-live="polite"></h2>
+                    <span class="case-count" id="case-count"></span>
+                    <button type="button" class="close-x" id="case-close" aria-label="close">&times;</button>
                 </div>
+                <div class="alg-heads" role="group" aria-label="sort the algs"><button type="button" data-sort="rank" title="Our ranking">#</button><span>Alg</span><button type="button" data-sort="time">Time</button><button type="button" data-sort="moves" title="Slice turn metric">Moves</button></div>
+                <div class="scroll" id="case-scroll">
+            <p class="compare-pick" id="compare-pick" role="status" hidden><span></span> <button type="button" class="btn tiny">Cancel</button></p>
+            <ol class="alg-list" id="alg-list" aria-label="algs"></ol>
+            <div id="alg-compare" hidden></div>
+            <p class="grip-key" id="grip-key" hidden>&uarr; thumb on U, &darr; thumb on D, &middot; regrip with the thumb on F. A mark with a space after it is the left hand.</p>
+            <p class="case-rec case-past"><span id="case-mine"></span></p>
+            <div class="case-more" id="case-more"></div>
+            <details class="own-add"><summary>Add an alg of your own</summary>
+            <form class="own-form" id="own-form">
+                <input type="text" class="input" id="own-alg" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="add an alg of your own" aria-describedby="own-note">
+                <button type="submit" class="btn">Add</button>
+                <span class="own-note" id="own-note" role="status" aria-live="polite"></span>
+            </form>
+            </details>
+                </div>
+            </aside>
+        </section>
+
+        <section class="panel mid" data-name="Case">
+            <div class="cube-stage case-stage" id="case-stage">
+                <canvas id="case-cube" role="img" aria-label="the case on the cube"></canvas>
+                <span class="stage-step" id="case-stage-name"></span>
+                <span class="stage-step at-right" id="case-stage-time"></span>
+            </div>
+            <nav class="strip" id="case-views" aria-label="the case from each side"></nav>
+            <nav class="tabs" aria-label="pages">
+                <a class="tab" href="solver.html">Reconstruct</a>
+                <a class="tab" href="algs.html" aria-current="page">Algs</a>
+                <a class="tab" href="train.html">Trainer</a>
+                <a class="tab" href="comp.html">Comp sim</a>
+                <a class="tab" href="solves.html">Solves</a>
+            </nav>
+            <div class="controls case-controls" id="case-controls" hidden>
+                <div class="grid4 slim case-steps">
+                    <button type="button" class="btn" id="case-prev" aria-label="previous case" title="Previous case (&larr;)">&lsaquo; Case</button>
+                    <button type="button" class="btn" id="alg-prev" aria-label="previous alg" title="Previous alg">&and; Alg</button>
+                    <button type="button" class="btn" id="alg-next" aria-label="next alg" title="Next alg">&or; Alg</button>
+                    <button type="button" class="btn" id="case-next" aria-label="next case" title="Next case (&rarr;)">Case &rsaquo;</button>
+                </div>
+                <div class="field-row case-field"><span id="case-alg-n"></span><output class="scramble-text" id="case-alg"></output></div>
+                <div class="playback">
+                    <button type="button" class="btn" id="case-reset" aria-label="back to the case" title="Back to the case">&laquo;</button>
+                    <button type="button" class="btn" id="case-back" aria-label="one move back" title="Back one move">&lsaquo;</button>
+                    <button type="button" class="btn play" id="case-play" aria-label="play" title="Play (space)">Play</button>
+                    <button type="button" class="btn" id="case-fwd" aria-label="one move forward" title="Forward one move">&rsaquo;</button>
+                </div>
+                <div class="grid4">
+                    <button type="button" class="btn" id="case-main" aria-pressed="false">Main alg</button>
+                    <button type="button" class="btn" id="case-compare"></button>
+                    <button type="button" class="btn" id="case-copy">Copy</button>
+                    <a class="btn" id="case-train"></a>
+                </div>
+                <div class="case-mark" id="case-mark"></div>
+                <div class="case-facts">
+                    <p class="case-sub" id="case-sub"></p>
+                    <p class="case-rec" id="case-sureness" hidden><span id="case-rec"></span> <span id="case-sure"></span></p>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel right" data-name="Cases">
+            <div class="top-cells">
+                <button type="button" class="btn" id="sets-open" aria-pressed="false" aria-controls="set-tabs">All sets</button>
+                <div class="grid-tools" id="grid-tools">
                 <details class="menu" id="group-menu"><summary class="btn" id="group-now"></summary><div class="menu-body slot-bar" id="group-chips" role="group" aria-label="groups"></div></details>
                 <details class="menu" id="show-menu"><summary class="btn" id="show-now"></summary><div class="menu-body menu-list" role="group" aria-label="show">
                     <button type="button" class="chip" data-show="all"></button>
@@ -71,51 +118,30 @@
                     <label class="check"><input type="checkbox" id="triggers"> Group triggers</label>
                     <label class="check" id="fingertricks-row"><input type="checkbox" id="fingertricks"> CubeRoot fingertrick notation</label>
                 </div></details>
-                <div class="table-heads" id="table-heads" role="group" aria-label="sort the cases" hidden><button type="button" data-order="case">Case</button><span>Alg</span><button type="button" data-order="time" title="Slowest first">Time</button><button type="button" data-order="moves" title="Longest first">Moves</button></div>
+                <div class="seg" id="look-seg" role="group" aria-label="view">
+                    <button type="button" class="chip" data-look="cases" aria-pressed="true">Cases</button>
+                    <button type="button" class="chip" data-look="table" aria-pressed="false">Table</button>
+                    <button type="button" class="chip" data-look="review" aria-pressed="false" title="Every case with its best algs, to pick the main one">Pick main algs</button>
+                </div>
+                </div>
+                <button type="button" class="btn" id="settings-btn">Options</button>
             </div>
+            <div class="panel-head set-head">
+                <h2 id="set-name">OLL</h2>
+                <span class="set-note"><span id="progress" aria-live="polite"></span> <span id="subset-note"></span></span>
+                <div class="search-note" id="search-note" role="status" aria-live="polite"></div>
+            </div>
+            <div class="table-heads" id="table-heads" role="group" aria-label="sort the cases" hidden><button type="button" data-order="case">Case</button><span>Alg</span><button type="button" data-order="time" title="Slowest first">Time</button><button type="button" data-order="moves" title="Longest first">Moves</button></div>
             <div class="learn-hint" id="learn-hint" hidden></div>
-            <section class="case-grid" id="case-grid" aria-label="cases"></section>
-            <section class="match-list" id="match-list" aria-label="matching algs" hidden></section>
+            <p class="dev-note" id="dev-note" hidden></p>
+            <div class="scroll" id="set-scroll">
+                <nav class="set-menu" id="set-tabs" aria-label="alg sets"></nav>
+                <section class="set-window" aria-labelledby="set-name">
+                    <section class="case-grid" id="case-grid" aria-label="cases"></section>
+                    <section class="match-list" id="match-list" aria-label="matching algs" hidden></section>
+                </section>
+            </div>
         </section>
-
-        <aside class="case-panel" id="case-panel" aria-labelledby="case-title" hidden>
-            <div class="case-head">
-                <h2 id="case-title" aria-live="polite"></h2>
-                <span class="case-count" id="case-count"></span>
-                <span class="case-steps"><button type="button" class="btn" id="case-prev" aria-label="previous case" title="Previous case (&larr;)">&lsaquo;</button><button type="button" class="btn" id="case-next" aria-label="next case" title="Next case (&rarr;)">&rsaquo;</button></span>
-                <button type="button" class="close-x" id="case-close" aria-label="close">&times;</button>
-            </div>
-            <div class="case-view">
-                <div class="cube-stage case-stage" id="case-stage">
-                    <canvas id="case-cube" role="img" aria-label="the case on the cube"></canvas>
-                </div>
-                <div class="case-side">
-                    <p class="case-sub" id="case-sub"></p>
-                    <p class="case-rec" id="case-sureness" hidden><span id="case-rec"></span> <span id="case-sure"></span></p>
-                    <div class="case-mark" id="case-mark"></div>
-                    <div class="playback">
-                        <button type="button" class="btn" id="case-reset" aria-label="back to the case" title="Back to the case">&laquo;</button>
-                        <button type="button" class="btn" id="case-back" aria-label="one move back" title="Back one move">&lsaquo;</button>
-                        <button type="button" class="btn play" id="case-play" aria-label="play" title="Play (space)">Play</button>
-                        <button type="button" class="btn" id="case-fwd" aria-label="one move forward" title="Forward one move">&rsaquo;</button>
-                    </div>
-                </div>
-            </div>
-            <div class="alg-heads" role="group" aria-label="sort the algs"><button type="button" data-sort="rank" title="Our ranking">#</button><span>Alg</span><button type="button" data-sort="time">Time</button><button type="button" data-sort="moves" title="Slice turn metric">Moves</button></div>
-            <p class="compare-pick" id="compare-pick" role="status" hidden><span></span> <button type="button" class="btn tiny">Cancel</button></p>
-            <ol class="alg-list" id="alg-list" aria-label="algs"></ol>
-            <div id="alg-compare" hidden></div>
-            <p class="grip-key" id="grip-key" hidden>&uarr; thumb on U, &darr; thumb on D, &middot; regrip with the thumb on F. A mark with a space after it is the left hand.</p>
-            <p class="case-rec case-past"><span id="case-mine"></span> <a id="case-train"></a></p>
-            <div class="case-more" id="case-more"></div>
-            <details class="own-add"><summary>Add an alg of your own</summary>
-            <form class="own-form" id="own-form">
-                <input type="text" class="input" id="own-alg" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="add an alg of your own" aria-describedby="own-note">
-                <button type="submit" class="btn">Add</button>
-                <span class="own-note" id="own-note" role="status" aria-live="polite"></span>
-            </form>
-            </details>
-        </aside>
     </main>
 
     <dialog class="popup export-dialog" id="export-dialog" aria-labelledby="export-title">
@@ -130,33 +156,34 @@
         </div>
     </dialog>
 
-    <script src="js/methods.js?v=29970378"></script>
-    <script src="js/hand.js?v=29970378"></script>
-    <script src="js/offline-keep.js?v=29970378"></script>
-    <script src="js/pace.js?v=29970378"></script>
-    <script src="js/hands.js?v=29970378"></script>
-    <script src="js/confidence.js?v=29970378"></script>
-    <script src="js/moves.js?v=29970378"></script>
-    <script src="js/captions.js?v=29970378"></script>
-    <script src="js/alg-worth.js?v=29970378"></script>
-    <script src="js/alg-hands.js?v=29970378"></script>
-    <script src="js/info.js?v=29970378"></script>
-    <script src="js/segmented.js?v=29970378"></script>
-    <script src="js/skill-levels.js?v=29970378"></script>
-    <script src="js/options.js?v=29970378"></script>
-    <script src="js/step-names.js?v=29970378"></script>
-    <script src="js/move-pad.js?v=29970378"></script>
-    <script src="js/options-ui.js?v=29970378"></script>
-    <script src="js/facelet-cube.js?v=29970378"></script>
-    <script src="js/pixel-cube.js?v=29970378"></script>
-    <script src="js/rhythm.js?v=29970378"></script>
-    <script src="js/alg-tools.js?v=29970378"></script>
-    <script src="js/drill.js?v=29970378"></script>
-    <script src="js/case-diagram.js?v=29970378"></script>
-    <script src="js/case-panel.js?v=29970378"></script>
-    <script src="js/alg-compare.js?v=29970378"></script>
-    <script src="js/alg-data.js?v=29970378"></script>
-    <script src="js/algs-ui.js?v=29970378"></script>
+    <script src="js/methods.js?v=29970453"></script>
+    <script src="js/hand.js?v=29970453"></script>
+    <script src="js/offline-keep.js?v=29970453"></script>
+    <script src="js/pace.js?v=29970453"></script>
+    <script src="js/hands.js?v=29970453"></script>
+    <script src="js/confidence.js?v=29970453"></script>
+    <script src="js/moves.js?v=29970453"></script>
+    <script src="js/captions.js?v=29970453"></script>
+    <script src="js/alg-worth.js?v=29970453"></script>
+    <script src="js/alg-hands.js?v=29970453"></script>
+    <script src="js/info.js?v=29970453"></script>
+    <script src="js/segmented.js?v=29970453"></script>
+    <script src="js/skill-levels.js?v=29970453"></script>
+    <script src="js/options.js?v=29970453"></script>
+    <script src="js/step-names.js?v=29970453"></script>
+    <script src="js/move-pad.js?v=29970453"></script>
+    <script src="js/options-ui.js?v=29970453"></script>
+    <script src="js/facelet-cube.js?v=29970453"></script>
+    <script src="js/pixel-cube.js?v=29970453"></script>
+    <script src="js/rhythm.js?v=29970453"></script>
+    <script src="js/alg-tools.js?v=29970453"></script>
+    <script src="js/drill.js?v=29970453"></script>
+    <script src="js/case-diagram.js?v=29970453"></script>
+    <script src="js/case-panel.js?v=29970453"></script>
+    <script src="js/alg-compare.js?v=29970453"></script>
+    <script src="js/alg-data.js?v=29970453"></script>
+    <script src="js/set-pictures.js?v=29970453"></script>
+    <script src="js/algs-ui.js?v=29970453"></script>
 </body>
 
 </html>

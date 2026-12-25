@@ -2,7 +2,7 @@
 //   node test/familiar-browser.js [screenshot dir]
 const assert = require('assert');
 const SCRAMBLE = "D2 L2 F2 U' B2 U R2 U' F2 D2 R2 B' L' D R' B2 F' U L2 U'", CROSS = "x2 y' // inspection\nR' U F' L D2 F' // cross\n";
-const ODD = ["R E' S2 R'", "S' E R2 E", "R S' E2 R'", "E2 S R E'", "S E' R' S2", "M E S' R", "E S2 M' R", "S M2 E' R"], KNOWN = "R U R' U' R U R'";
+const ODD = ["R E' S2 R'", "S' E R2 E", "R S' E2 R'", "E2 S R E'", "S E' R' S2", "M E S' R", "E S2 M' R", "S M2 E' R", "E2 M S' R'", "M2 E R S", "S2 M E R"], KNOWN = "R U R' U' R U R'";
 const STAND_IN = `(() => { const Real = Worker; window.Worker = class { constructor(url, o) { if (!/step-worker/.test(url)) return new Real(url, o); }
   postMessage({ id }) { const list = ${JSON.stringify([...ODD, KNOWN])}.map((moves, i) => ({ hold: '', moves, score: 1 + i / 10, seconds: 1 + i / 10 })); setTimeout(() => this.onmessage({ data: { id, done: true, result: { capped: false, nodes: 0, list } } }), 30); } terminate() {} }; })()`;
 require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {

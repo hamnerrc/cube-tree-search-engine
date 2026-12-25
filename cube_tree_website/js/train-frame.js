@@ -106,7 +106,7 @@ const TrainFrame = (() => {
     $('train-title').textContent = drill.name();
     $('frame-of').textContent = ready ? drill.of() : '';
     $('frame-stop').hidden = !running;
-    $('frame-setup').hidden = running || picking;
+    $('frame-setup').hidden = running;
     $('case-picker').hidden = !picking;
     $('frame-field').hidden = !running;
     const go = $('frame-go'), more = $('frame-more'), cant = ready ? drill.cant() : caption('drill.loading');

@@ -18,7 +18,11 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   assert.strictEqual(await text(), `${LINES.slice(0, 4).join('\n')}\n`); assert.strictEqual(await other(), LINES.join('\n')); assert.match(await ev("document.querySelector('.way-head').innerText"), new RegExp(first.replace('.', '\\.'))); assert.strictEqual(await ev("document.querySelectorAll('.way-text .same').length"), 4);
   await sleep(200); await shot('ways-begun');
   const mine = [...LINES.slice(0, 4), "U' R U R2 U' R // 3rd pair", "U2 U2 R U2 R' U2 R U' R' // 4th pair", ...LINES.slice(6)].join('\n'); await type(mine); await until(`${whole} && /faster than/.test(document.querySelector('.way-foot').innerText)`, 20000); await shot('ways-both');
-  assert.ok(await ev("document.getElementById('other-way').getBoundingClientRect().left >= document.getElementById('editor').getBoundingClientRect().right - 2"), 'side by side');
+  const at = q => ev(`(r=>[r.left,r.top,r.right,r.bottom])(document.getElementById('${q}').getBoundingClientRect())`);
+  assert.strictEqual(await ev("[...document.querySelectorAll('#step-strip button')].map(b=>b.textContent).join()"), 'Cross,1st,2nd,3rd,4th,OLL,PLL');
+  { const [a, b] = [await at('editor'), await at('other-way')]; assert.ok(b[1] >= a[3] - 2 || b[3] <= a[1] + 2, `under each other: ${a} ${b}`); }
+  await ev("document.documentElement.style.setProperty('--w-right','620px'),window.dispatchEvent(new Event('resize'))"); await sleep(400); await shot('ways-wide'); { const [a, b] = [await at('editor'), await at('other-way')]; assert.ok(b[0] >= a[2] - 2, `side by side: ${a} ${b}`); }
+  await ev("document.documentElement.style.removeProperty('--w-right'),window.dispatchEvent(new Event('resize'))");
   // (one second way at a time)
   await ev("(document.querySelectorAll('.line-no')[3].click(),1)"); await until("!!document.querySelector('.line-pop .btn')", 30000); assert.ok(await ev("!document.querySelector('.line-way')")); await ev("(document.querySelectorAll('.line-no')[3].click(),1)");
   // exchanged; the page loaded again; in a link; in Solves

@@ -6,6 +6,11 @@
 'use strict';
 
 const CAPTIONS = {
+  // the three panels
+  'panels.fold': 'Fold {name}',
+  'panels.open': 'Open {name}',
+  'panels.edge': 'Drag to make a panel wider or narrower. Double-click: as at the start',
+
   // index.html
   'onboard.welcome.title': 'Name',
   'onboard.welcome.text': 'Stored in this browser only.',
@@ -368,13 +373,13 @@ const CAPTIONS = {
   'paint.worked': 'worked out from the others',
   'paint.erase': 'not known',
   'paint.hold': 'Hold it with {front} in front and {top} on top.',
-  'paint.empty': 'Grey stickers are not known yet. Pick a color for the ringed one; the next one follows by itself.',
+  'paint.empty': 'Gray stickers are not known yet. Pick a color for the ringed one; the next one follows by itself.',
   'paint.left': '{n} stickers on {places} pieces are not known yet.',
   'paint.forced': '{n} are worked out from the others, marked with a dot.',
   'paint.forced.one': '1 is worked out from the others, marked with a dot.',
   'paint.full': 'Every sticker is known.',
   'paint.solved': 'This cube is solved.',
-  'paint.random': 'What is still grey is filled in at random: those pieces on the page will differ from the cube in hand.',
+  'paint.random': 'What is still gray is filled in at random: those pieces on the page will differ from the cube in hand.',
   'paint.shown': 'Start from the cube on the page',
   'paint.use': 'Use this cube',
   'paint.use.random': 'Go on, {n} pieces at random',
@@ -438,7 +443,7 @@ const CAPTIONS = {
   'keys.solves.delete': 'delete it',
   'keys.solves.numbers': 'averages',
   'keys.solves.back': 'bring back what was deleted last',
-  'keys.solve.tab': 'take the suggestion shown in grey',
+  'keys.solve.tab': 'take the suggestion shown in gray',
   'keys.solve.arrows': 'the other suggestions',
   'keys.solve.esc': 'back to the first suggestion',
   'keys.solve.mark': 'video: the end of the step is here',
@@ -572,6 +577,11 @@ const CAPTIONS = {
   'algs.mark.learning': 'learning',
   'algs.trained': 'In the Trainer: {t} s, {ok} of the last {n} right.',
   'algs.train': 'Train {set}',
+  'algs.practice': 'Practice',
+  'algs.view.0': 'From the front',
+  'algs.view.1': 'From the right',
+  'algs.view.2': 'From the back',
+  'algs.view.3': 'From the left',
   'algs.show.all': 'Every case',
   'algs.show.learn': 'Not known',
   'algs.show.learning': 'Learning',
@@ -667,7 +677,7 @@ const CAPTIONS = {
   'settings.colors.six': 'A second color, opposite the first, takes up to {two} s off a solve {who}, all six up to {six} s.',
   'settings.familiar': 'One suggestion for each cross or pair made only of runs of moves that pros turn themselves. The others stay as they are.',
   'settings.arrow': 'Shown on the cube. Pick a suggestion or an alg, then tap the cube or press space after every turn.',
-  'settings.ghost': 'The next step in grey ahead of the cursor; Tab takes it.',
+  'settings.ghost': 'The next step in gray ahead of the cursor; Tab takes it.',
   'settings.multislot': 'Steps that solve two or more pairs at once.',
   'settings.pseudo': 'Pairs solved into the wrong slot, fixed later.',
   'settings.pseudo.simple': 'Once a pair’s in the wrong slot, only suggest steps that fix it.',

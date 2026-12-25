@@ -173,6 +173,13 @@ const OptionsDrawer = (() => {
     });
   }
 
+  // exactly over the right panel, where its button is; over the middle when that one is folded; on a phone from the bottom
+  function overPanel() {
+    const r = ['.panel.right', '.panel.mid'].map(q => document.querySelector(q)).filter(Boolean).map(p => p.getBoundingClientRect()).find(b => b.width > 200), s = dialog.style, on = !!r && innerWidth > 760;
+    s.left = on ? `${r.left}px` : ''; s.width = on ? `${r.width}px` : ''; dialog.classList.toggle('over-panel', on);
+  }
+  window.addEventListener('resize', () => { if (dialog && dialog.open) overPanel(); });
+
   /** place: a part, or one of PLACES; by: what was pressed, where the focus goes back to */
   function open(place = '', by = null) {
     if (!SiteOptions.profile() || typeof document.createElement('dialog').showModal !== 'function') return;
@@ -181,6 +188,7 @@ const OptionsDrawer = (() => {
     if (by || !dialog.open) from = by;
     const [part, control] = PLACES[place] || [PARTS.some(p => p[0] === place) ? place : ''];
     if (part) showPart(part);
+    overPanel();
     if (!dialog.open) dialog.showModal();
     if (control) $(control).focus(); else tabs().find(b => b.tabIndex === 0).focus();
   }

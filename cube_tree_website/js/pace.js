@@ -49,7 +49,7 @@ const Pace = (() => {
   // what a skill takes off a solve, for this hand and method: { xcross, two, six } (cross colors) in seconds of the fastest solver, at most; {}: not known
   let saved = null;
   async function skills(hand, method) {
-    saved = saved || fetch('data/train/next.json?v=29970378').then(r => (r.ok ? r.json() : {})).catch(() => { saved = null; return {}; });
+    saved = saved || fetch('data/train/next.json?v=29970453').then(r => (r.ok ? r.json() : {})).catch(() => { saved = null; return {}; });
     const m = methodById(method), of = (await saved)[hand] || {};
     return (m && of[m.name === 'ZZ' ? 'ZZ-OCLL' : m.name]) || {};
   }

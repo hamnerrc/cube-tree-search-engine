@@ -5,83 +5,87 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Comp sim · cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29970378">
-    <link rel="stylesheet" href="css/comp.css?v=29970378">
-    <script src="js/lang.js?v=29970378"></script>
-    <script src="js/profile.js?v=29970378"></script>
-    <script src="js/big-store.js?v=29970378"></script>
-    <script src="js/records.js?v=29970378"></script>
+    <link rel="stylesheet" href="styles.css?v=29970453">
+    <link rel="stylesheet" href="css/comp.css?v=29970453">
+    <script src="js/panels.js?v=29970453"></script>
+    <script src="js/lang.js?v=29970453"></script>
+    <script src="js/profile.js?v=29970453"></script>
+    <script src="js/big-store.js?v=29970453"></script>
+    <script src="js/records.js?v=29970453"></script>
 </head>
 
 <body>
-    <header class="header">
-        <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
-        <nav class="tabs" aria-label="pages">
-            <a class="tab" href="solver.html">Reconstruct</a>
-            <a class="tab" href="algs.html">Algs</a>
-            <a class="tab" href="train.html">Trainer</a>
-            <a class="tab" href="comp.html" aria-current="page">Comp sim</a>
-            <a class="tab" href="solves.html">Solves</a>
-        </nav>
-        <div class="userbar">
-            <span class="hand-switch seg"></span>
-            <button type="button" class="btn" id="info-btn">Help</button>
-            <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile">
-                <span class="initial" aria-hidden="true"></span><span id="profile-name"></span>
-            </a>
-            <button type="button" class="btn" id="settings-btn">Options</button>
-        </div>
-    </header>
+    <main class="sheet comp" id="comp" data-phase="choose">
+        <section class="panel left" data-name="Results">
+            <header class="header">
+                <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
+                <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile"><span class="initial" aria-hidden="true"></span><span id="profile-name"></span></a>
+                <button type="button" class="small" id="info-btn">Help</button>
+            </header>
+            <div class="bar"><h1 class="bar-name" data-caption="comp.title"></h1><span class="hand-switch seg"></span></div>
+            <section class="comp-results" aria-label="results">
+                <p class="comp-bounds" id="comp-bounds"></p>
+                <div class="scroll comp-scroll"><table id="comp-table"></table></div>
+                <p class="comp-notice" id="comp-notice" hidden></p>
+            </section>
+        </section>
 
-    <main class="comp" id="comp" data-phase="choose">
-        <section class="comp-field" id="comp-field">
-            <div class="comp-choose">
-                <h1 data-caption="comp.title"></h1>
-                <p data-caption="comp.what"></p>
-                <label><span data-caption="comp.scrambles"></span> <select class="select" id="comp-from"></select></label>
-                <button type="button" class="btn primary" id="comp-start" data-caption="comp.start"></button>
-            </div>
-            <div class="comp-round">
-                <p class="comp-head"><b id="comp-count"></b> <span id="comp-name"></span> <button type="button" class="btn tiny" id="comp-leave" data-caption="comp.leave"></button></p>
-                <p class="scr" id="comp-scramble"></p>
-                <p class="comp-what" id="comp-what"></p>
-                <p class="comp-time" id="comp-time" role="timer"></p>
+        <section class="panel mid" data-name="Timer">
+            <section class="cube-stage comp-field" id="comp-field">
+                <p class="comp-about" data-caption="comp.what"></p>
+                <div class="comp-round">
+                    <p class="comp-head"><b id="comp-count"></b> <span id="comp-name"></span></p>
+                    <p class="scr" id="comp-scramble"></p>
+                    <p class="comp-what" id="comp-what"></p>
+                    <p class="comp-time" id="comp-time" role="timer"></p>
+                    <p class="hint" id="comp-hint"></p>
+                </div>
+            </section>
+            <nav class="tabs" aria-label="pages">
+                <a class="tab" href="solver.html">Reconstruct</a>
+                <a class="tab" href="algs.html">Algs</a>
+                <a class="tab" href="train.html">Trainer</a>
+                <a class="tab" href="comp.html" aria-current="page">Comp sim</a>
+                <a class="tab" href="solves.html">Solves</a>
+            </nav>
+            <div class="controls">
+                <button type="button" class="btn wide" id="comp-start" data-caption="comp.start"></button>
                 <div class="comp-judge" id="comp-judge" role="group" aria-label="penalty" hidden><span id="comp-judge-of"></span>
                     <button type="button" class="btn" data-penalty="0" title="1">OK</button><button type="button" class="btn" data-penalty="2" title="2">+2</button><button type="button" class="btn" data-penalty="DNF" title="3">DNF</button></div>
-                <p class="hint" id="comp-hint"></p>
-                <div class="comp-over" id="comp-over" hidden><button type="button" class="btn primary" id="comp-again" data-caption="comp.again"></button> <button type="button" class="btn" id="comp-share" data-caption="comp.share"></button></div>
+                <div class="grid2" id="comp-over" hidden><button type="button" class="btn" id="comp-again" data-caption="comp.again"></button><button type="button" class="btn" id="comp-share" data-caption="comp.share"></button></div>
+                <button type="button" class="btn wide" id="comp-leave" data-caption="comp.leave"></button>
+                <p class="hint" id="comp-said" role="status"></p>
             </div>
-            <p class="hint" id="comp-said" role="status"></p>
         </section>
-        <section class="comp-results" aria-label="results">
-            <p class="comp-bounds" id="comp-bounds"></p>
-            <div class="comp-scroll"><table id="comp-table"></table></div>
-            <p class="comp-notice" id="comp-notice" hidden></p>
+
+        <section class="panel right" data-name="Scrambles">
+            <div class="top-cells"><h2 class="cell-name" data-caption="comp.scrambles"></h2><button type="button" class="btn" id="settings-btn">Options</button></div>
+            <select class="comp-from" id="comp-from" size="20" aria-label="scrambles"></select>
         </section>
     </main>
 
-    <script src="js/methods.js?v=29970378"></script>
-    <script src="js/hand.js?v=29970378"></script>
-    <script src="js/offline-keep.js?v=29970378"></script>
-    <script src="js/pace.js?v=29970378"></script>
-    <script src="js/hands.js?v=29970378"></script>
-    <script src="js/moves.js?v=29970378"></script>
-    <script src="js/captions.js?v=29970378"></script>
-    <script src="js/info.js?v=29970378"></script>
-    <script src="js/segmented.js?v=29970378"></script>
-    <script src="js/skill-levels.js?v=29970378"></script>
-    <script src="js/options.js?v=29970378"></script>
-    <script src="js/step-names.js?v=29970378"></script>
-    <script src="js/move-pad.js?v=29970378"></script>
-    <script src="js/options-ui.js?v=29970378"></script>
-    <script src="js/facelet-cube.js?v=29970378"></script>
-    <script src="js/solve-history.js?v=29970378"></script>
-    <script src="js/solve-share.js?v=29970378"></script>
-    <script src="js/random-state-scramble.js?v=29970378"></script>
-    <script src="js/scrambles.js?v=29970378"></script>
-    <script src="js/stay-awake.js?v=29970378"></script>
-    <script src="js/comp-round.js?v=29970378"></script>
-    <script src="js/comp-ui.js?v=29970378"></script>
+    <script src="js/methods.js?v=29970453"></script>
+    <script src="js/hand.js?v=29970453"></script>
+    <script src="js/offline-keep.js?v=29970453"></script>
+    <script src="js/pace.js?v=29970453"></script>
+    <script src="js/hands.js?v=29970453"></script>
+    <script src="js/moves.js?v=29970453"></script>
+    <script src="js/captions.js?v=29970453"></script>
+    <script src="js/info.js?v=29970453"></script>
+    <script src="js/segmented.js?v=29970453"></script>
+    <script src="js/skill-levels.js?v=29970453"></script>
+    <script src="js/options.js?v=29970453"></script>
+    <script src="js/step-names.js?v=29970453"></script>
+    <script src="js/move-pad.js?v=29970453"></script>
+    <script src="js/options-ui.js?v=29970453"></script>
+    <script src="js/facelet-cube.js?v=29970453"></script>
+    <script src="js/solve-history.js?v=29970453"></script>
+    <script src="js/solve-share.js?v=29970453"></script>
+    <script src="js/random-state-scramble.js?v=29970453"></script>
+    <script src="js/scrambles.js?v=29970453"></script>
+    <script src="js/stay-awake.js?v=29970453"></script>
+    <script src="js/comp-round.js?v=29970453"></script>
+    <script src="js/comp-ui.js?v=29970453"></script>
 </body>
 
 </html>

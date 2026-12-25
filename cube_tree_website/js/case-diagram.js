@@ -1,5 +1,5 @@
 /**
- * Pixel-art pictures of alg-set cases: a last-layer case as
+ * Pictures of alg-set cases: a last-layer case as
  * the classic top view (the U face and the top row of each side), a last-slot
  * case as a small 3D cube (pixel-cube.js) so the slot shows. Stickers a set
  * does not look at are grey (AlgSets.maskedLabels). Colours: yellow on top,
@@ -12,26 +12,23 @@ const CaseDiagram = (() => {
 
   const toColours = labels => [...labels].map(c => COLOUR_OF_FACE[c] || 'X').join('');
 
-  const S = 6, G = 1, T = 2;
+  const S = 6, G = 1, T = 2.4, SCALE = 5, EDGE = 0.35;
   const FACE = 3 * S + 2 * G;               // 20
-  const SIZE = T + G + FACE + G + T + 2;    // 28 with a 1-pixel margin
+  const SIZE = T + G + FACE + G + T + 2;    // with a margin of 1
   const STRIPS = {
     back: [47, 46, 45], front: [18, 19, 20], left: [36, 37, 38], right: [11, 10, 9],
   };
 
   function topView(canvas, labels, opts = {}) {
     const { colours } = cubeLook();
-    canvas.width = SIZE;
-    canvas.height = SIZE;
+    canvas.width = canvas.height = Math.round(SIZE * SCALE);
     const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, SIZE, SIZE);
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); ctx.clearRect(0, 0, SIZE, SIZE);
     const col = c => COLOUR_OF_FACE[c] || 'X';
-    const fill = (key, x, y, w, h) => {
-      [ctx.fillStyle] = colours[key].slice(1); ctx.fillRect(x, y, w, h);
-      if (w > 2 && h > 2) { [ctx.fillStyle] = colours[key]; ctx.fillRect(x, y, w - 1, 1); ctx.fillRect(x, y, 1, h - 1); }
-    };
+    // (each sticker with a line around it)
+    const fill = (key, x, y, w, h) => { ctx.fillStyle = '#000000'; ctx.fillRect(x - EDGE, y - EDGE, w + 2 * EDGE, h + 2 * EDGE); [, ctx.fillStyle] = colours[key]; ctx.fillRect(x, y, w, h); };
     const x0 = 1 + T + G, y0 = 1 + T + G;
-    if (opts.body) { ctx.fillStyle = opts.body; ctx.fillRect(x0 - 1, y0 - 1, FACE + 2, FACE + 2); }
+    ctx.fillStyle = '#000000'; ctx.fillRect(x0 - EDGE, y0 - EDGE, FACE + 2 * EDGE, FACE + 2 * EDGE);
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
       fill(col(labels[r * 3 + c]), x0 + c * (S + G), y0 + r * (S + G), S, S);
     }

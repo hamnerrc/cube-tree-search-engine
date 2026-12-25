@@ -26,8 +26,8 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   assert.strictEqual(await ev('cubeLook().key'), 'stickerless-blind'); await ev("document.getElementById('info-btn').click()"); assert.match(await ev("document.querySelector('.info-body').innerText"), /^Shortcuts\s+←/); await shot('help'); await ev("document.querySelector('.info-dialog .close-btn').click()"); await ev("(()=>{cubeProfiles.update(cubeProfiles.active().id,{prefs:{stickers:'usual',plastic:'black'}});return 1})()"); console.log('colour-blind stickers, white and stickerless cubes');
   // the algs page: the method's sets first, for each hand; recognition and execution
   await go('algs.html#oll'); const first = () => ev("[...document.querySelectorAll('#set-tabs .set-list')][0].innerText.replace(/\\s+/g,' ')");
-  await until("document.querySelectorAll('.set-item').length > 30"); assert.match(await first(), /^F2L front right 41 OLL 57\S* PLL 21/);
-  await ev("document.querySelector('[data-hand=oh]').click()"); await sleep(500); assert.match(await first(), /^CMLL 42/); console.log('OH with Roux: CMLL first');
+  await until("document.querySelectorAll('.set-item').length > 30"); assert.match(await first(), /^F2L front right ?41 ?OLL ?57\S* ?PLL ?21/);
+  await ev("document.querySelector('[data-hand=oh]').click()"); await sleep(500); assert.match(await first(), /^CMLL ?42/); console.log('OH with Roux: CMLL first');
   await until("document.querySelectorAll('.case-tile').length > 50"); await ev("document.querySelector('.case-tile').click()"); await until("document.querySelectorAll('.alg-move').length > 3"); await sleep(400); await shot('case');
   assert.ok(await ev("document.querySelector('.alg-move').scrollWidth <= document.querySelector('.alg-move').clientWidth"));
   const [rec, t] = await ev("[document.getElementById('case-rec').textContent.match(/[\\d.]+/)[0],document.querySelector('.alg-move .time').textContent].map(parseFloat)"); assert.ok(rec > 0.05 && rec < t, `${rec} of ${t}`);

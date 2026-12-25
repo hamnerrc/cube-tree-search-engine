@@ -148,7 +148,7 @@
     if (!box.children.length) {
       let list = null, menu = null;
       const mine = mySets(), next = worthPlan() && el('button', 'set-item worth-item', caption('worth.title'));
-      if (next) { next.type = 'button'; next.addEventListener('click', () => { $('alg-search').value = ''; if (!worth) pushHash('worth'); leavePlace(); oneHand = false; worth = true; updateSearch(); window.scrollTo(0, 0); }); box.appendChild(next); }
+      if (next) { next.type = 'button'; next.addEventListener('click', () => { $('alg-search').value = ''; if (!worth) pushHash('worth'); leavePlace(); oneHand = false; worth = true; showSets(false); updateSearch(); $('set-scroll').scrollTop = 0; }); box.appendChild(next); }
       const order = [...MAN.sets.filter(s => mine.includes(s.id)).sort((a, b) => mine.indexOf(a.id) - mine.indexOf(b.id)).map(s => ({ ...s, menu: 'Chosen method' })), ...MAN.sets.filter(s => !mine.includes(s.id))];
       for (const s of order) {
         if (s.menu !== menu) {
@@ -162,12 +162,14 @@
         b.type = 'button';
         b.dataset.set = s.id;
         b.title = CAPTIONS[`algs.subset.${s.id}`] ? caption(`algs.subset.${s.id}`) : s.title;
-        b.append(el('span', 'set-name', s.name), el('span', 'set-count'));
+        if (SET_PICTURES[s.id]) { b.appendChild(el('canvas')).setAttribute('aria-hidden', 'true'); }
+        { const t = b.appendChild(el('span')); t.append(el('span', 'set-name', s.name), el('span', 'set-count')); }
         b.addEventListener('click', () => { $('alg-search').value = ''; if (worth || oneHand || s.id !== view.set) pushHash(s.id); if (sel) sel.linked = false; leavePlace(); openSet(s.id); if (wide.matches) toPlace(); });
         // (its cases are on their way before the click)
         b.addEventListener('pointerenter', () => { loadNames(s.id).catch(() => null); const S = AlgData.set(s.id); if (S.whole) AlgData.subset(s.id, 0, hand()).catch(() => null); });
         list.appendChild(el('li')).appendChild(b);
       }
+      if (simpleLook(profile())) requestAnimationFrame(drawSets);
       // the simple page starts with the sets of the method alone
       if (mine.length && simpleLook(profile()) && mine.includes(view.set)) {
         const rest = [...box.querySelectorAll('.menu-group')].slice(1), all = el('button', 'link-btn all-sets', caption('algs.allSets'));
@@ -181,7 +183,7 @@
     box.querySelectorAll('.set-item[data-set]').forEach((b) => {
       const s = AlgData.set(b.dataset.set), n = knownCount(s.id);
       if (b.dataset.set === view.set && !worth && !oneHand) { b.setAttribute('aria-current', 'true'); b.closest('details').open = true; } else b.removeAttribute('aria-current');
-      b.lastChild.textContent = n ? `${n}/${s.n}` : String(s.n);
+      b.querySelector('.set-count').textContent = n ? `${n}/${s.n}` : String(s.n);
     });
     // (on a phone the sets stand in one row, which starts at the one that is open)
     const now = box.querySelector('[aria-current]');
@@ -198,15 +200,22 @@
   const places = new Map();
   let placeOf = null;
   const placeKey = () => [view.set, currentSubs().length > 1 ? '' : currentSubs()[0], view.show, view.look, view.order].join('|');
-  function leavePlace() { if (wide.matches && !worth && !oneHand && !$('alg-search').value) places.set(placeKey(), window.scrollY); }
-  function toPlace() { placeOf = { key: placeKey(), y: places.get(placeKey()) || 0 }; if (!placeOf.y) { placeOf = null; window.scrollTo(0, 0); } }
+  function leavePlace() { if (wide.matches && !worth && !oneHand && !$('alg-search').value) places.set(placeKey(), $('set-scroll').scrollTop); }
+  function toPlace() { placeOf = { key: placeKey(), y: places.get(placeKey()) || 0 }; if (!placeOf.y) { placeOf = null; $('set-scroll').scrollTop = 0; } }
   // (once the cases down to there are drawn)
   function atPlace(all) {
     if (!placeOf || placeOf.key !== placeKey()) { placeOf = null; return; }
-    if (!all && document.documentElement.scrollHeight < placeOf.y + innerHeight) return;
-    window.scrollTo(0, placeOf.y); placeOf = null;
+    const box = $('set-scroll'); if (!all && box.scrollHeight < placeOf.y + box.clientHeight) return;
+    box.scrollTop = placeOf.y; placeOf = null;
+  }
+  // the sets in place of the cases
+  function showSets(on) { $('sets-open').setAttribute('aria-pressed', String(on)); document.querySelector('.algs-main').classList.toggle('sets-open', on); if (on) { $('set-scroll').scrollTop = 0; drawSets(); } }
+  // (drawn when they are first looked at)
+  function drawSets() {
+    for (const b of $('set-tabs').querySelectorAll('.set-item[data-set]')) { const c = b.querySelector('canvas'), S = AlgData.set(b.dataset.set); if (!c || c.dataset.drawn) continue; c.dataset.drawn = '1'; const s = SET_PICTURES[S.id]; (S.view === 'cube' ? CaseDiagram.cubeView : CaseDiagram.topView)(c, S.side ? AlgTools.act([...s], [S.side]).join('') : s, {}); }
   }
   function openSet(set) {
+    showSets(false);
     view.set = set; worth = oneHand = false;
     saveView();
     updateSearch();
@@ -222,7 +231,7 @@
       jobs.delete(e.target);
       if (job) queueDraw(job);
     }
-  }, { rootMargin: '200px' });
+  }, { rootMargin: '200px', scrollMargin: '400px' });
   let drawing = [];
   function queueDraw(job) {
     drawing.push(job);
@@ -386,7 +395,7 @@
   let list = [], sel = null;
   const keyOf = x => `${x.set} ${x.k} ${x.i}`;
   const last = {};       // set -> the case selected in it last
-  const wide = matchMedia('(min-width: 861px)');   // the case beside the list; else a sheet under it
+  const wide = matchMedia('(min-width: 761px)');   // the case beside the list; else a sheet under it
   const at = (set, k, i) => list.findIndex(x => x.set === set && x.k === k && x.i === i);
   const elOf = x => (x.el && x.el.isConnected ? x.el : null);
   const isOpen = () => !$('case-panel').hidden;
@@ -461,7 +470,7 @@
     if (n < 0) n = words.findIndex(w => w.some(y => y.startsWith(typedName)));
     if (n >= 0) select(n, { open: true, focus: !inPanel() });
   }
-  const inPanel = () => $('case-panel').contains(document.activeElement);
+  const inPanel = () => $('case-panel').contains(document.activeElement) || $('case-controls').contains(document.activeElement);
   // the case above or below: the nearest one of the next row, over group headings too; a short row on the way does not lose the column
   let column = null;
   function moveRow(d) {
@@ -748,7 +757,7 @@
   let sheet = null;    // the pasted sheet the worker is reading: { id, got }
   function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29970378');
+      worker = new Worker('js/alg-search-worker.js?v=29970453');
       worker.onmessage = (e) => {
         if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
@@ -874,7 +883,7 @@
       m.addEventListener('click', (e) => { if (e.target.closest('.menu-body button')) m.open = false; });
       m.addEventListener('keydown', (e) => { if (e.key === 'Escape' && m.open) { e.stopPropagation(); m.open = false; m.firstChild.focus(); } });
     }
-    $('one-hand').addEventListener('click', () => { $('show-menu').open = false; pushHash('one-hand'); leavePlace(); worth = false; oneHand = true; updateSearch(); window.scrollTo(0, 0); });
+    $('one-hand').addEventListener('click', () => { $('show-menu').open = false; pushHash('one-hand'); leavePlace(); worth = false; oneHand = true; showSets(false); updateSearch(); $('set-scroll').scrollTop = 0; });
     document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); if (sel) sel.linked = false; renderSet(); }));
     document.querySelectorAll('#table-heads [data-order]').forEach(b => b.addEventListener('click', () => { view.order = b.dataset.order; saveView(); renderSet(); }));
     document.querySelectorAll('#grid-tools [data-look]').forEach(b => b.addEventListener('click', () => { view.look = b.dataset.look; saveView(); if (learnMode) $('learn-mode').click(); updateSearch(); }));
@@ -919,7 +928,14 @@
   }
   function pref(key, fallback) { const p = profile(); return p && p.prefs && p.prefs[key] !== undefined ? p.prefs[key] : fallback; }
   const TAP = 6;   // a finger that moved less than this did not drag
-  const side = () => (shown && AlgData.set(shown.set).side) || '';
+  const side = () => (shown && (shown.from || AlgData.set(shown.set).side)) || '';
+  // a last-layer case from each of its four sides, beside the cube
+  const TURNS = ['', 'y', 'y2', "y'"];
+  function drawViews() {
+    const box = $('case-views'), S = AlgData.set(shown.set);
+    if (S.view === 'cube' || S.side) { box.replaceChildren(); return; }
+    box.replaceChildren(...TURNS.map((t, k) => { const b = el('button'), c = el('canvas'); b.type = 'button'; b.dataset.from = t; b.title = caption(`algs.view.${k}`); b.setAttribute('aria-label', b.title); if (t === shown.from) b.setAttribute('aria-current', 'true'); CaseDiagram.topView(c, CasePanel.turned(shown.c.state, k).join('')); b.append(c); return b; }));
+  }
   function caseCube() {
     if (cube) { cube.setSide(side()); return cube; }
     cube = new PixelCube($('case-cube'), { resolution: 'smooth' });
@@ -938,12 +954,13 @@
   function renderMark() {
     const { set, id, c, ranks } = shown, alg = shown.alg || inUse(id, c)[0];
     $('case-mark').replaceChildren();
-    if (alg && ranks) $('case-mark').append(el('span', 'mark-of', caption('algs.mark.of', { n: ranks.get(alg) || '' })), markButtons(() => algMark(set, id, c, alg), (m) => { setAlgMark(set, id, c, alg, m); shown.alg = alg; renderAlgs(); freshen(); }));
+    if (alg && ranks) $('case-mark').append(markButtons(() => algMark(set, id, c, alg), (m) => { setAlgMark(set, id, c, alg, m); shown.alg = alg; renderAlgs(); freshen(); }));
   }
   function showAlg(a, play = false) {
     const other = shown.alg !== a.alg;
     shown.alg = a.alg;
     if (other) renderMark();
+    { const main = mainsOf(shown.id).includes(a.alg), r = shown.ranks && shown.ranks.get(a.alg); $('case-alg').innerHTML = algHtml(a); $('case-alg-n').textContent = caption('algs.mark.of', { n: r || '' }); $('case-stage-time').textContent = secs(shown.set, a); $('case-main').setAttribute('aria-pressed', String(main)); $('case-main').title = caption(main ? 'algs.main.clear' : 'algs.main.set'); $('case-compare').disabled = $('alg-list').children.length < 2; }
     caseCube();
     clearTimeout(holdTimer);
     player.pause();
@@ -1013,7 +1030,7 @@
     trained = trained || Drill.store(localStorage, profileKey('cubetree.drill'));
     const past = trained.stats(hand())[id];
     $('case-mine').textContent = past && past.times.length ? caption('algs.trained', { t: Drill.middle(past.times).toFixed(2), ok: past.oks.filter(Boolean).length, n: past.oks.length }) : '';
-    $('case-train').textContent = caption('algs.train', { set: AlgData.set(set).name });
+    $('case-train').textContent = caption('algs.practice'); $('case-train').title = caption('algs.train', { set: AlgData.set(set).name });
     $('case-train').href = `train.html#set/${set}`;
     // (proven for the alg by itself: the order also counts how it fits into a solve)
     const proven = c.proven ? provenOf(c) : null;
@@ -1059,17 +1076,8 @@
         and.setAttribute('aria-label', and.title);
         and.addEventListener('click', (e) => { e.stopPropagation(); choose(shown, a.alg, true); showAlg(a); });
       }
-      const copy = el('button', 'btn quiet copy', 'Copy');
-      copy.type = 'button';
-      copy.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        try { await navigator.clipboard.writeText([a.pre, a.alg, a.post].filter(Boolean).join(' ')); copy.textContent = 'Copied'; } catch (err) { copy.textContent = 'Failed'; }
-        setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
-      });
       li.prepend(star);
-      const versus = rows.length > 1 ? el('button', 'btn quiet versus', caption('algs.compare')) : null;
-      if (versus) { versus.type = 'button'; versus.title = caption('algs.compare.title'); versus.addEventListener('click', (e) => { e.stopPropagation(); pickOther(a.alg); }); }
-      tools.append(...(and ? [and] : []), ...(versus ? [versus] : []), copy);
+      if (and) tools.append(and);
       if (a.own) {
         const x = el('button', 'btn quiet', '×');
         x.type = 'button';
@@ -1116,9 +1124,10 @@
     await refreshOwn(id, set);
     if (mine !== opening) return;
     const other = !shown || shown.id !== id || shown.set !== set;
-    shown = { set, k, i, id, c, alg, open: new Set() };
+    const from = (shown && shown.from) || '';
+    shown = { set, k, i, id, c, alg, open: new Set(), from: other ? '' : from };
     if (other) { $('own-note').textContent = ''; $('own-alg').value = ''; }
-    $('case-title').textContent = caseTitle(set, name) + (NICKNAMES[id] ? ` · ${NICKNAMES[id]}` : '');
+    $('case-title').textContent = caseTitle(set, name) + (NICKNAMES[id] ? ` · ${NICKNAMES[id]}` : ''); $('case-stage-name').textContent = caseTitle(set, name);
     const where = [S.subs[k][1], c.sub, S.side ? caption('algs.side', { side: S.name.replace('F2L ', '') }) : ''].filter(Boolean).join(' · ');
     // (how sure the order is: behind the mark)
     const proof = el('button', c.proven ? 'proof proven-mark' : 'proof', `${c.proven ? '◆ ' : ''}${caption(c.proven ? 'algs.proven' : 'algs.notProven')}`), more = $('case-sureness');
@@ -1127,7 +1136,7 @@
     proof.setAttribute('aria-expanded', String(!more.hidden));
     proof.setAttribute('aria-controls', 'case-sureness');
     proof.addEventListener('click', () => { more.hidden = !more.hidden; proof.setAttribute('aria-expanded', String(!more.hidden)); });
-    $('case-sub').replaceChildren(where, ...(where ? [' · '] : []), proof);
+    proof.classList.toggle('after', !!where); $('case-sub').replaceChildren(where, ' ', proof);
     $('case-rec').textContent = caption('algs.rec', { t: (AlgData.rec(set, hand()) * Pace.factor(hand(), { set })).toFixed(2) });
     const n = at(set, k, i);
     $('case-panel').dataset.case = `${set}/${id.split('/')[1]}`;
@@ -1135,9 +1144,10 @@
     $('case-prev').disabled = !list.length || n === 0 && besideSub(-1) === null;
     $('case-next').disabled = !list.length || n === list.length - 1 && besideSub(1) === null;
     renderAlgs();
-    if (other) $('case-panel').scrollTop = 0;
+    if (other) $('case-scroll').scrollTop = 0;
+    if (other) drawViews();
     if (!isOpen()) {
-      $('case-panel').hidden = false;
+      $('case-panel').hidden = $('case-controls').hidden = false;
       document.body.classList.add('case-open');
       caseCube().resize();
       const b = paintSelected();
@@ -1151,7 +1161,7 @@
     opening++;
     clearTimeout(holdTimer);
     if (player) player.pause();
-    $('case-panel').hidden = true;
+    $('case-panel').hidden = $('case-controls').hidden = true; $('case-views').replaceChildren(); $('case-stage-name').textContent = $('case-stage-time').textContent = '';
     document.body.classList.remove('case-open');
   }
   const replay = () => {
@@ -1161,10 +1171,10 @@
   // with the arrow: one turn, once the hands have made it
   const turnOn = () => { if (player.pos < player.length) player.step(1); else replay(); };
   // up and down in the algs
-  function moveAlg(d) {
+  function moveAlg(d, focus = true) {
     const rows = [...$('alg-list').children], to = rows[Math.max(0, Math.min(rows.length - 1, rows.findIndex(r => r.dataset.alg === shown.alg) + d))], a = to && algsOf(shown.id, shown.c).find(x => x.alg === to.dataset.alg);
     if (!a) return;
-    to.focus();
+    if (focus) to.focus(); else to.scrollIntoView({ block: 'nearest' });
     showAlg(a);
   }
   function toList() {
@@ -1217,6 +1227,16 @@
     $('case-back').addEventListener('click', go(() => player.step(-1)));
     $('case-fwd').addEventListener('click', go(() => player.step(1)));
     $('case-play').addEventListener('click', go(replay));
+    $('alg-prev').addEventListener('click', () => moveAlg(-1, false)); $('alg-next').addEventListener('click', () => moveAlg(1, false));
+    $('case-main').addEventListener('click', (e) => { if (!shown) return; const a = algsOf(shown.id, shown.c).find(x => x.alg === shown.alg); choose(shown, shown.alg, e.shiftKey); if (a) showAlg(a); });
+    $('case-compare').textContent = caption('algs.compare'); $('case-compare').title = caption('algs.compare.title'); $('case-compare').addEventListener('click', () => { if (shown) pickOther(shown.alg); });
+    $('case-copy').addEventListener('click', async () => {
+      const b = $('case-copy'), a = shown && algsOf(shown.id, shown.c).find(x => x.alg === shown.alg); if (!a) return;
+      try { await navigator.clipboard.writeText([a.pre, a.alg, a.post].filter(Boolean).join(' ')); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Failed'; }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1200);
+    });
+    $('case-views').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !shown) return; shown.from = b.dataset.from; for (const x of $('case-views').children) if (x === b) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); caseCube().resetView(); });
+    $('sets-open').addEventListener('click', () => showSets($('sets-open').getAttribute('aria-pressed') !== 'true'));
     $('compare-pick').querySelector('span').textContent = caption('algs.compare.pick'); $('compare-pick').querySelector('button').addEventListener('click', endCompare);
     $('own-form').addEventListener('submit', (e) => { e.preventDefault(); addOwn($('own-alg').value); });
     let drag = null, way = 0;
@@ -1351,7 +1371,7 @@
     changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
     left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
   });
-  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29970378', 'js/solve-share.js?v=29970378', 'js/alg-paste.js?v=29970378'].map(script));
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29970453', 'js/solve-share.js?v=29970453', 'js/alg-paste.js?v=29970453'].map(script));
   async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
   // a link's algs; false: it holds none for a set there is
   async function openAlgLink() {
@@ -1409,7 +1429,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29970378');
+        await script('js/sheet.js?v=29970453');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -1502,10 +1522,6 @@
     bindKeys();
     bindGrid();
     bindPaste();
-    // (the tools and the headings stay in view under the page's header, however many rows those take)
-    const tools = $('grid-tools'), header = document.querySelector('.header'), main = document.querySelector('.algs-main');
-    const sizes = new ResizeObserver(() => { main.style.setProperty('--top', `${header.offsetHeight}px`); main.style.setProperty('--tools-h', `${getComputedStyle(tools).position === 'sticky' ? tools.offsetHeight : 0}px`); });
-    sizes.observe(tools); sizes.observe(header);
     renderGhost();
     try { MAN = await AlgData.manifest(); } catch (e) { message('algs.loadFailed'); return; }
     loadView();

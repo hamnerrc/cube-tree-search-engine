@@ -5,83 +5,102 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Solves · cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29970378">
-    <script src="js/lang.js?v=29970378"></script>
-    <script src="js/profile.js?v=29970378"></script>
-    <script src="js/big-store.js?v=29970378"></script>
-    <script src="js/records.js?v=29970378"></script>
+    <link rel="stylesheet" href="styles.css?v=29970453">
+    <script src="js/panels.js?v=29970453"></script>
+    <script src="js/lang.js?v=29970453"></script>
+    <script src="js/profile.js?v=29970453"></script>
+    <script src="js/big-store.js?v=29970453"></script>
+    <script src="js/records.js?v=29970453"></script>
 </head>
 
 <body>
-    <header class="header">
-        <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
-        <nav class="tabs" aria-label="pages">
-            <a class="tab" href="solver.html">Reconstruct</a>
-            <a class="tab" href="algs.html">Algs</a>
-            <a class="tab" href="train.html">Trainer</a>
-            <a class="tab" href="comp.html">Comp sim</a>
-            <a class="tab" href="solves.html" aria-current="page">Solves</a>
-        </nav>
-        <div class="userbar">
-            <span class="hand-switch seg"></span>
-            <button type="button" class="btn" id="info-btn">Help</button>
-            <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile">
-                <span class="initial" aria-hidden="true"></span><span id="profile-name"></span>
-            </a>
-            <button type="button" class="btn" id="settings-btn">Options</button>
-        </div>
-    </header>
-
     <p class="shared-note" id="shared-note" hidden><span></span> <a href="solves.html">Your own solves</a></p>
-    <main class="solves-page">
-        <div class="solves-head">
-            <h1>Solves</h1> <span class="count" id="solves-count"></span>
-            <span class="solves-said" id="solves-said" role="status" hidden><span></span> <button type="button" class="btn tiny" id="solves-back" title="Z">Bring back</button></span>
-            <span class="solves-said" id="batch-line" role="status" hidden><span></span> <button type="button" class="btn tiny" id="batch-stop">Stop</button></span>
-            <button type="button" class="btn" id="solves-best" title="The fastest way to solve many scrambles, and its averages">Best solutions</button>
-            <button type="button" class="btn" id="solves-add" title="Or drop the file on the page">Add csTimer solves</button>
+    <main class="sheet solves-page">
+        <section class="panel left" data-name="Solves">
+            <header class="header">
+                <a class="logo" href="solver.html">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</a>
+                <a class="profile-chip" id="profile-chip" href="index.html?profiles" title="Profile"><span class="initial" aria-hidden="true"></span><span id="profile-name"></span></a>
+                <button type="button" class="small" id="info-btn">Help</button>
+            </header>
+            <div class="bar solves-head"><h1 class="bar-name">Solves <span class="count" id="solves-count"></span></h1><span class="hand-switch seg"></span></div>
             <div class="solves-tools" id="solves-tools" hidden>
                 <label class="check"><input type="checkbox" id="solves-all"> All</label>
                 <select class="select" id="solves-group" aria-label="group" hidden></select>
-                <button type="button" class="btn" id="solves-numbers" aria-pressed="false" title="A">Averages</button>
                 <button type="button" class="btn" id="solves-share"></button>
                 <button type="button" class="btn" id="solves-delete" hidden></button>
             </div>
-        </div>
-        <input type="file" id="solves-file" accept=".txt,.json,.csv,text/plain" hidden>
-        <p class="hint" id="solves-none" hidden>Solves written on <a href="solver.html">Reconstruct</a> are listed here. They stay on this device.</p>
-        <div class="solves-main" id="solves-main" hidden>
-            <section class="solve-open" id="solve-numbers" aria-label="averages" hidden></section>
-            <div class="solve-list" id="solve-list" role="listbox" aria-label="solves"><i id="solve-list-end"></i></div>
-            <article class="solve-open" id="solve-open" hidden>
-                <h2 id="open-title"></h2>
-                <p class="facts" id="open-facts"></p>
-                <p class="scr" id="open-scramble"></p>
-                <pre id="open-text"></pre>
-                <div class="solve-actions"><a class="btn primary" id="open-go">Open on Reconstruct</a> <button type="button" class="btn" id="open-share">Share</button> <button type="button" class="btn" id="open-delete" title="backspace">Delete</button></div>
-            </article>
-        </div>
+            <p class="hint" id="solves-none" hidden>Solves written on <a href="solver.html">Reconstruct</a> are listed here. They stay on this device.</p>
+            <div class="scroll solve-list" id="solve-list" role="listbox" aria-label="solves"><i id="solve-list-end"></i></div>
+            <p class="solves-said" id="solves-said" role="status" hidden><span></span> <button type="button" class="btn tiny" id="solves-back" title="Z">Bring back</button></p>
+            <p class="solves-said" id="batch-line" role="status" hidden><span></span> <button type="button" class="btn tiny" id="batch-stop">Stop</button></p>
+        </section>
+
+        <section class="panel mid" data-name="Cube">
+            <div class="cube-stage" id="solve-stage"><canvas id="solve-cube" role="img" aria-label="the cube"></canvas><span class="stage-step" id="solve-step"></span></div>
+            <nav class="strip" id="solve-steps" aria-label="steps"></nav>
+            <nav class="tabs" aria-label="pages">
+                <a class="tab" href="solver.html">Reconstruct</a>
+                <a class="tab" href="algs.html">Algs</a>
+                <a class="tab" href="train.html">Trainer</a>
+                <a class="tab" href="comp.html">Comp sim</a>
+                <a class="tab" href="solves.html" aria-current="page">Solves</a>
+            </nav>
+            <div class="playback" id="solve-playback">
+                <input type="range" class="scrub" id="solve-scrub" min="0" max="0" value="0" aria-label="position in the solve">
+                <button type="button" class="btn" id="solve-start" aria-label="to the start" title="To the start">&laquo;</button>
+                <button type="button" class="btn" id="solve-prev" aria-label="one move back" title="Back one move">&lsaquo;</button>
+                <button type="button" class="btn play" id="solve-play" aria-label="play" title="Play">Play</button>
+                <button type="button" class="btn" id="solve-next" aria-label="one move forward" title="Forward one move">&rsaquo;</button>
+                <button type="button" class="btn" id="solve-end" aria-label="to the end" title="To the end">&raquo;</button>
+            </div>
+            <div class="controls">
+                <div class="grid2">
+                    <button type="button" class="btn" id="solves-best" title="The fastest way to solve many scrambles, and its averages">Best solutions</button>
+                    <button type="button" class="btn" id="solves-add" title="Or drop the file on the page">Add csTimer solves</button>
+                </div>
+            </div>
+            <input type="file" id="solves-file" accept=".txt,.json,.csv,text/plain" hidden>
+        </section>
+
+        <section class="panel right" data-name="Solve">
+            <div class="top-cells">
+                <button type="button" class="btn" id="solves-numbers" aria-pressed="false" title="A">Averages</button>
+                <button type="button" class="btn" id="settings-btn">Options</button>
+            </div>
+            <div class="scroll solves-main" id="solves-main" hidden>
+                <section class="solve-open" id="solve-numbers" aria-label="averages" hidden></section>
+                <article class="solve-open" id="solve-open" hidden>
+                    <h2 class="panel-head" id="open-title"></h2>
+                    <p class="facts" id="open-facts"></p>
+                    <p class="scr" id="open-scramble"></p>
+                    <pre id="open-text"></pre>
+                    <div class="solve-actions"><a class="btn" id="open-go">Open on Reconstruct</a><button type="button" class="btn" id="open-share">Share</button><button type="button" class="btn" id="open-delete" title="backspace">Delete</button></div>
+                </article>
+            </div>
+        </section>
     </main>
 
-    <script src="js/methods.js?v=29970378"></script>
-    <script src="js/hand.js?v=29970378"></script>
-    <script src="js/offline-keep.js?v=29970378"></script>
-    <script src="js/pace.js?v=29970378"></script>
-    <script src="js/hands.js?v=29970378"></script>
-    <script src="js/moves.js?v=29970378"></script>
-    <script src="js/captions.js?v=29970378"></script>
-    <script src="js/info.js?v=29970378"></script>
-    <script src="js/segmented.js?v=29970378"></script>
-    <script src="js/skill-levels.js?v=29970378"></script>
-    <script src="js/options.js?v=29970378"></script>
-    <script src="js/step-names.js?v=29970378"></script>
-    <script src="js/move-pad.js?v=29970378"></script>
-    <script src="js/options-ui.js?v=29970378"></script>
-    <script src="js/facelet-cube.js?v=29970378"></script>
-    <script src="js/suggest.js?v=29970378"></script>
-    <script src="js/solve-history.js?v=29970378"></script>
-    <script src="js/solve-share.js?v=29970378"></script>
-    <script src="js/solves-ui.js?v=29970378"></script>
+    <script src="js/methods.js?v=29970453"></script>
+    <script src="js/hand.js?v=29970453"></script>
+    <script src="js/offline-keep.js?v=29970453"></script>
+    <script src="js/pace.js?v=29970453"></script>
+    <script src="js/hands.js?v=29970453"></script>
+    <script src="js/moves.js?v=29970453"></script>
+    <script src="js/captions.js?v=29970453"></script>
+    <script src="js/info.js?v=29970453"></script>
+    <script src="js/segmented.js?v=29970453"></script>
+    <script src="js/skill-levels.js?v=29970453"></script>
+    <script src="js/options.js?v=29970453"></script>
+    <script src="js/step-names.js?v=29970453"></script>
+    <script src="js/move-pad.js?v=29970453"></script>
+    <script src="js/options-ui.js?v=29970453"></script>
+    <script src="js/facelet-cube.js?v=29970453"></script>
+    <script src="js/pixel-cube.js?v=29970453"></script>
+    <script src="js/suggest.js?v=29970453"></script>
+    <script src="js/solve-history.js?v=29970453"></script>
+    <script src="js/solve-share.js?v=29970453"></script>
+    <script src="js/solves-cube.js?v=29970453"></script>
+    <script src="js/solves-ui.js?v=29970453"></script>
 </body>
 
 </html>

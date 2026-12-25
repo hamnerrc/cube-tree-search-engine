@@ -46,7 +46,7 @@ require('./browser-page')(async ({ ev, until, go, shot, sleep }) => {
   const one = await after([], 'first step'), x = one.find(r => r.label === 'xcross (pseudo)'); assert.ok(x, 'a pseudo XCross'); await shot('pseudo-first');
   // typed by hand: a finished step with that name; then only what repairs it
   const two = await after([x.moves], 'after a pseudo XCross'); assert.deepStrictEqual(await ev('window.read'), ['xcross (pseudo)']); assert.ok(two.every(r => r.label === '2nd pair'), 'simple: repaired at once'); await shot('pseudo-repair');
-  assert.match(await ev("document.getElementById('picks').innerText"), /2nd pair/i);
+  assert.match(await ev("document.getElementById('picks').textContent"), /2nd pair/i);
   const three = await after([x.moves, two[0].moves], 'after the repair'); assert.deepStrictEqual(await ev('window.read'), ['xcross (pseudo)', '2nd pair']); assert.ok(three.some(r => r.pseudo) && three.some(r => !r.pseudo));
   const p = three.find(r => r.pseudo), last = await after([x.moves, two[0].moves, p.moves], 'after a pseudo 3rd pair'); assert.deepStrictEqual((await ev('window.read')).slice(-1), ['3rd pair (pseudo)']);
   await type([x.moves, two[0].moves, p.moves, last[0].moves, ''].join('\n')); await until("window.read.length === 4", 5000); assert.strictEqual((await ev('window.read'))[3], '4th pair');

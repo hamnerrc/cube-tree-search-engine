@@ -79,7 +79,7 @@ const AheadDrill = (() => {
   }
 
   const file = async (f) => { const r = await fetch(f, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return r.json(); };
-  async function get() { if (cross()) crosses = crosses || (await file('data/train/crosses.json?v=29970378')).crosses; else solves = solves || (await file('data/train/ahead.json?v=29970378')).solves; }
+  async function get() { if (cross()) crosses = crosses || (await file('data/train/crosses.json?v=29970453')).crosses; else solves = solves || (await file('data/train/ahead.json?v=29970453')).solves; }
 
   const picture = face => TrainFrame.still(el('canvas'), paintOf(face), true);
   function paint() {

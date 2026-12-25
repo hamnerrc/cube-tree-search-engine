@@ -15,7 +15,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send, tab, net, b
     const caches_ = "caches.keys().then(async k=>Object.fromEntries(await Promise.all(k.map(async n=>[n,(await (await caches.open(n)).keys()).map(r=>r.url.replace(location.origin+'/',''))]))))";
     const has = (v, page) => until(`caches.open('cubetree-r${v}').then(c=>c.match('${page}')).then(r=>!!r)`, 60000), whole = v => until(`caches.open('cubetree-r${v}').then(c=>c.match('whole')).then(r=>!!r)`, 60000);
     const version = "[...new Set(window.versions||[])].concat([...new Set(performance.getEntriesByType('resource').map(r=>(r.name.match(/\\.(?:js|css)\\?v=(\\d+)$/)||[])[1]).filter(Boolean))].map(Number)).join()";
-    const algs = "[...document.querySelectorAll('.case-tile')].filter(t => /28/.test(t.innerText) && /\\d\\.\\d/.test(t.innerText)).length > 0", is = async (v, name) => assert.strictEqual(await ev(version), `${v},${v}`, name);
+    const algs = "[...document.querySelectorAll('.case-tile')].filter(t => /28/.test(t.textContent) && /\\d\\.\\d/.test(t.textContent)).length > 0", is = async (v, name) => assert.strictEqual(await ev(version), `${v},${v}`, name);
     // the clock of the worker for "heard within a minute" is real: the worker is stopped instead, it starts with nothing heard
     const show = async (n) => { await ev("document.querySelector('.offline-row').scrollIntoView({block:'center'})"); await shot(n); };
     const stop = async () => { await send('ServiceWorker.enable'); await send('ServiceWorker.stopAllWorkers'); await sleep(200); };

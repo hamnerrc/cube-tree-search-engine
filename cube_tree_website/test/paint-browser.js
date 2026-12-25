@@ -43,7 +43,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   assert.strictEqual(await face(), FACE); assert.ok(presses < 46, `${presses} presses`); console.log(`${presses} presses for a whole cube`); const dots = await ev("document.querySelectorAll('#paint .forced').length"); assert.strictEqual(dots, 48 - presses);
   assert.match(await text('#paint-say'), new RegExp(`^Every sticker is known. ${dots} are worked out`)); assert.strictEqual(await text('#paint-use'), 'Use this cube'); await fits('full, 390'); await shot('paint-full-390');
   // Escape: closed, back at the button, and all of it is there when it is opened again
-  await key('Escape'); await until("!document.querySelector('#paint[open]')"); assert.strictEqual(await ev('document.activeElement.id'), 'paint-btn');
+  await key('Escape'); await until("!document.querySelector('#paint[open]')"); await until("document.activeElement.id === 'paint-btn'", 5000);
   await click('#paint-btn'); assert.strictEqual(await face(), FACE);
   await click('#paint-use'); await until("!document.querySelector('#paint[open]')", 60000); const scr = await text('#scramble-display'); assert.strictEqual(C.applyAlgorithm(S, scr), FACE); assert.strictEqual(await text('#scramble-pos'), '2/2'); await sleep(300); await shot('paint-used-390');
   await write('R U // cross', 2);

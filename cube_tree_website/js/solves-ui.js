@@ -6,7 +6,7 @@
 
 (() => {
   const $ = id => document.getElementById(id), el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-  const PART = 150, wide = matchMedia('(min-width: 900px)');
+  const PART = 150, wide = matchMedia('(min-width: 761px)');
   const store = () => SolveHistory.open(siteStorage, profileKey(SolveHistory.KEY)), profile = () => (cubeProfiles ? cubeProfiles.active() : null);
   const picked = new Set(), undo = [];
   let list = [], at = -1, drawn = 0, everything = false;
@@ -56,7 +56,7 @@
   // ---- the best solutions of many scrambles
   async function best() {
     if (shared) return;
-    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970378`); } catch (e) { return; }
+    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970453`); } catch (e) { return; }
     if (SolveBatch.running()) return;
     const h = Hand.get(), line = $('batch-line'), words = line.querySelector('span');
     SolveBatch.open({ method: (((profile() || {}).answers || {}).method || {})[h] || 'CFOP', start: ({ id, of, next }) => {
@@ -75,7 +75,7 @@
   }
   async function addFile(file) {
     if (!file || shared) return;
-    try { await load('js/cstimer-file.js?v=29970378'); await load('js/solves-add.js?v=29970378'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29970453'); await load('js/solves-add.js?v=29970453'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -103,7 +103,7 @@
     const box = $('solve-numbers'); numbers = on && list.length > 0;
     $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29970378'); await load('js/solves-numbers.js?v=29970378'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { await load('js/solve-stats.js?v=29970453'); await load('js/solves-numbers.js?v=29970453'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 
@@ -112,7 +112,7 @@
     at = i;
     const box = $('solve-open'), x = list[i];
     $('solve-list').querySelectorAll('[aria-selected="true"]').forEach((r) => { r.removeAttribute('aria-selected'); r.tabIndex = -1; });
-    box.hidden = !x || numbers;
+    box.hidden = !x || numbers; SolvesCube.show(x || null);
     if (!x) return;
     const row = rowAt(i); row.setAttribute('aria-selected', 'true'); row.tabIndex = 0;
     // (beside the list; on a narrow page under its row)
@@ -169,7 +169,7 @@
       select(!wide.matches && i === at ? -1 : i, { focus: wide.matches });
     });
     box.addEventListener('dblclick', (e) => { const i = solveOf(e); if (i >= 0 && e.target.type !== 'checkbox') location.href = address(list[i]); });
-    new IntersectionObserver((l) => { if (l.some(x => x.isIntersecting) && drawn < list.length) more(); }, { rootMargin: '600px' }).observe($('solve-list-end'));
+    new IntersectionObserver((l) => { if (l.some(x => x.isIntersecting) && drawn < list.length) more(); }, { rootMargin: '600px', scrollMargin: '600px' }).observe($('solve-list-end'));
     $('solves-all').addEventListener('change', (e) => { picked.clear(); if (e.target.checked) list.forEach(x => picked.add(x.scramble)); box.querySelectorAll('input').forEach((c) => { c.checked = e.target.checked; }); bar(); });
     $('solves-group').addEventListener('change', () => { group = $('solves-group').value; picked.clear(); at = 0; draw(); });
     $('solves-add').hidden = shared; $('solves-add').addEventListener('click', () => $('solves-file').click());

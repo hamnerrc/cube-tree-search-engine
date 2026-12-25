@@ -71,28 +71,29 @@ trains them, the steps and the look-ahead between them.
 
 ### Look
 
-Restyled on 2026-10-15/16 (see "Design review"). A plain tool look: the
-system UI font, move notation in a monospace face (scramble, solution,
-suggestions, alg lists), flat buttons with one filled primary action, folder
-tabs, native checkboxes and selects. A warm light theme and a dark one; green
-for the primary action and solved stages, blue for links, green for the
-`// comments`. The logo is "cube", a small SVG fork, "tree". No web fonts.
+Since 2026-12-25 the look of SignMaker 2017 (MIT, `signmaker-license.txt`): Times, black
+lines, gray keys, a green list, a crossed yellow field, a blue grid; black and white in the
+dark. No web fonts, no rounded corners but the page tabs, no shadows.
 
-- **Solve screen**: the scramble across the top in large monospace (prev /
-  next / new, and "Edit list" for a list of scrambles). Below it, the cube
-  on the left (a square sized to the window), with the stage bar (Cross,
-  1-4, OLL, PLL) and playback under it; on the right the **Next step** list
-  and the solution editor. On phones it stacks: scramble, cube, suggestions,
-  solution.
-- **Suggestions** are one row each: the moves followed by the comment Tab
-  would write (`// cross`, `// 2nd pair`, `// OLL 27`), the move count, and
-  a short reason ("fastest", "free pair after", "keeps EO"). Last-layer
-  suggestions carry a star that makes the alg your main one.
+- **One frame on every page** (`<main class="sheet">`, the first part of `styles.css`): left
+  the list, with the name of the site above it; in the middle the cube or the timer, a strip
+  beside it, the page tabs, the controls; right the cells (Options is the last) and what is
+  chosen or written. At most two scrolls, never sideways.
+- **The panels** (`js/panels.js`): the two borders slide (pointer, arrow keys; double-click:
+  as at the start), a panel folds into a strip and opens again, at most two at once. Kept on
+  the device, for each page. `test/panels-browser.js`.
+- **Phones** (up to 760 px): the panels fall apart (`display: contents`) and their parts stand
+  under each other in the order that the last block of `styles.css` and of the page's own
+  stylesheet gives them.
+- **Reconstruct**: suggestions | cube, steps, playback, scramble, tools | solution on ruled lines.
+- **Suggestions** are one row each: the moves and the time, ten of them (three on a phone).
+  What all of them do stands once in the heading. Last-layer suggestions carry a star that
+  makes the alg your main one.
 - **Critique**: shown in the same panel, a bar per step with a word after
   it -- *best*, *slower*, *beats the search* (a step the search doesn't
   look for, and nothing it found is faster) -- and the alternative under
   it. The same word appears after the step's line in the solution.
-- **Options** is the same drawer on every page (`js/options-ui.js`), under its button or at
+- **Options** is the same on every page (`js/options-ui.js`): over the right panel, by its button or at
   `#settings`, with four parts: Display (also whose times are shown, which is chosen nowhere
   else), Steps (the last-slot sets folded; Simple pseudo only while Pseudo F2L is on), Hands, Last layer. What is kept, and telling the pages of a change, also from another
   tab: `js/options.js` (`SiteOptions.onChange`). `OptionsDrawer.open('pace')` opens it at a
@@ -104,15 +105,12 @@ for the primary action and solved stages, blue for links, green for the
   name and an ao12; goals, inspection, last layer, last slot and
   cross colours are folded under "More" (open when editing). The profile
   list has Edit / Export / Delete per profile.
-- **Algs page**: the sets down the left of the panel, grouped (Last layer,
-  Last slot, Roux, Nautilus, Mehta); subsets as flat toggles, with a picture
-  where a set has one subset per OLL or pair placement; cases as tiles with
-  the community nickname where there is one (Sune, Antisune, H, Pi,
-  Headlights, Chameleon, Bowtie) and the time of the best alg. A case's algs
-  are a ranked list (#, Alg, Time, STM) with the first source and a count
-  (all sources on hover); the star and Copy show on hover. Alg times are
-  seconds, recognition plus execution.
-- **2H / OH**: one switch in the header for the whole site, kept per
+- **Algs page**: the open case's algs (#, Alg, Time, Moves; the star shows under the pointer) |
+  the case on the cube and, beside it, from its four sides; its keys and marks | the cases as
+  tiles, a table, or every case with its best algs. "All sets" puts the sets in their place,
+  grouped, each with a picture (`tools/set-pictures.js` after a set is added). Cases have the
+  community nickname where there is one.
+- **2H / OH**: one switch at the top left for the whole site, kept per
   profile (`js/hand.js`). It changes the algs, their order and their times.
 - **Hands** (Options > Hands): left-handed for 2H, the turning hand for OH. The
   lists and searches are a right-hander's in 2H and a left hand's in OH; for the
@@ -182,7 +180,7 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   `ols-more.json`, loaded only where they are wanted.
 - **Cases** are enumerated from every state a set allows, so each list is
   complete; states that differ by a U turn before the alg or after it are
-  one case. A case is shown as a pixel picture: the top view for the last
+  one case. A case is shown as a picture: the top view for the last
   layer, a small cube for the last slot; stickers a set does not look at
   are grey.
 - **Algorithms** come from the community's databases -- SpeedCubeDB (with
@@ -293,7 +291,7 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   pair stays one pair. The critique judges a last pair done with one of
   these sets against that set's algs, not against a plain insert.
 
-## Design review
+## Design review (of the look before SignMaker's)
 
 On 2026-10-15/16 the interface was restyled in a loop: change the site, have
 a fresh AI agent (no memory of earlier rounds) score it from 0 to 10, act on
@@ -579,7 +577,8 @@ engines. Notices and the list of changes to vendored code are in
 - Last-layer tuning data: the last-slot and last-layer steps of reco.nz
   reconstructions (`tools/ll-pros.js`, `data/ll/pro_ll.json`, each credited
   by its solve id).
-- Fonts: none loaded; the system's Verdana and Georgia.
+- Look: SignMaker 2017 by Steve Slevinski (MIT, `signmaker-license.txt`).
+- Fonts: none loaded; the system's Times and Menlo.
 - Interface references: `UI_references/` (screenshots and third-party art the
   developer collected as the design brief; kept on the developer's machine
   only, git-ignored and not in the public repository).

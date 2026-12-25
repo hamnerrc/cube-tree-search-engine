@@ -99,12 +99,13 @@ const CompPage = (() => {
       const g = s.appendChild(el('optgroup')); g.label = caption(`comp.finals.${kind}`);
       for (const f of l.sort((a, b) => (a.from < b.from ? 1 : -1))) add(g, f.id, kind === 'spread' || kind === 'fast' ? `${f.name} · ${C.show(f.people[0][3])}` : f.name);
     }
-    if ([...s.options].some(o => o.value === was)) s.value = was;
+    s.value = [...s.options].some(o => o.value === was) ? was : 'random';
   }
   function paint() {
     const box = $('comp'), n = round ? round.solves.length : 0, last = n ? round.solves[n - 1] : null;
     box.dataset.phase = phase;
-    if (phase === 'choose') { $('comp-table').replaceChildren(); $('comp-notice').hidden = true; return; }
+    $('comp-from').disabled = phase !== 'choose'; $('comp-start').hidden = phase !== 'choose';
+    if (phase === 'choose') { $('comp-table').replaceChildren(); $('comp-bounds').textContent = ''; $('comp-notice').hidden = $('comp-leave').hidden = $('comp-over').hidden = $('comp-judge').hidden = true; return; }
     const resting = phase === 'ready' || phase === 'over';
     $('comp-name').textContent = [round.name || caption(round.link ? 'comp.link' : 'comp.random'), round.hand === 'oh' ? 'OH' : ''].filter(Boolean).join(' · ');
     $('comp-count').textContent = phase === 'over' ? '' : caption('comp.solve', { n: Math.min(n + 1, C.SOLVES), of: C.SOLVES });
@@ -117,7 +118,7 @@ const CompPage = (() => {
     $('comp-judge').hidden = !resting || !last || !last.ms;
     $('comp-judge-of').textContent = n ? caption('comp.judge', { n }) : '';
     $('comp-hint').textContent = phase === 'ready' ? caption(matchMedia('(pointer: coarse)').matches ? 'comp.hint.touch' : 'comp.hint') : phase === 'inspect' ? caption('comp.hint.hold') : '';
-    $('comp-over').hidden = phase !== 'over'; $('comp-leave').hidden = phase === 'over';
+    $('comp-over').hidden = phase !== 'over'; $('comp-leave').hidden = !resting || phase === 'over';
     table();
   }
   function table() {
@@ -165,8 +166,10 @@ const CompPage = (() => {
     if (round) { phase = round.solves.length >= C.SOLVES ? 'over' : 'ready'; delete round.late; }
     choices(); paint();
     await arrived(); paint();
-    fetch('data/finals.json?v=29970378').then(r => r.json()).then((x) => { finals = x; choices(); if (link) $('comp-from').value = 'link'; paint(); }).catch(() => null);
+    fetch('data/finals.json?v=29970453').then(r => r.json()).then((x) => { finals = x; choices(); if (link) $('comp-from').value = 'link'; paint(); }).catch(() => null);
     $('comp-start').addEventListener('click', start);
+    // (one line on a phone, a list elsewhere)
+    { const narrow = matchMedia('(max-width: 760px), (pointer: coarse)'), size = () => { $('comp-from').size = narrow.matches ? 1 : 20; }; narrow.addEventListener('change', size); size(); }
     $('comp-again').addEventListener('click', leave); $('comp-leave').addEventListener('click', leave); $('comp-share').addEventListener('click', share);
     $('comp-judge').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) judge(b.dataset.penalty === 'DNF' ? 'DNF' : +b.dataset.penalty); });
     Hand.onChange(() => { if (phase === 'choose') choices(); });
@@ -177,7 +180,7 @@ const CompPage = (() => {
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
       // (while it runs any key stops it)
       if (phase === 'run') { e.preventDefault(); if (!e.repeat) stop(); return; }
-      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !(e.target === $('comp-from') && e.key === ' ' && e.target.size > 1)) return;
       const j = { 1: 0, 2: 2, 3: 'DNF' }[e.key];
       if (j !== undefined && !e.repeat && round) { judge(j); return; }
       if (e.key !== ' ' || phase === 'over' || (phase === 'choose' && e.target.closest('button, a'))) return;

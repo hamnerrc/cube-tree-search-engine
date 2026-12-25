@@ -5,62 +5,66 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29970378">
-    <script src="js/lang.js?v=29970378"></script>
-    <script src="js/profile.js?v=29970378"></script>
-    <script src="js/big-store.js?v=29970378"></script>
-    <script src="js/records.js?v=29970378"></script>
+    <link rel="stylesheet" href="styles.css?v=29970453">
+    <script src="js/panels.js?v=29970453"></script>
+    <script src="js/lang.js?v=29970453"></script>
+    <script src="js/profile.js?v=29970453"></script>
+    <script src="js/big-store.js?v=29970453"></script>
+    <script src="js/records.js?v=29970453"></script>
 </head>
 
 <body>
-    <header class="header">
-        <span class="logo">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</span>
-        <nav class="tabs" aria-label="pages">
-            <a class="tab" href="index.html?profiles" aria-current="page">Profile</a>
-            <a class="tab" href="algs.html">Algs</a>
-            <a class="tab" href="train.html">Trainer</a>
-            <a class="tab" href="comp.html">Comp sim</a>
-            <a class="tab" href="solves.html">Solves</a>
-        </nav>
-        <div class="userbar">
-            <button type="button" class="btn" id="info-btn">Help</button>
-            <button type="button" class="btn" id="settings-btn">Options</button>
-        </div>
-    </header>
+    <main class="sheet onboard-wrap">
+        <section class="panel left" data-name="cubetree">
+            <header class="header">
+                <span class="logo">cube<svg class="fork" viewBox="0 0 12 17" aria-hidden="true"><path d="M6 16V10M6 10C6 7 2 8 2 4V1M6 10C6 7 10 8 10 4V1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>tree</span>
+                <button type="button" class="small" id="info-btn">Help</button>
+            </header>
+        </section>
 
-    <main class="onboard-wrap">
-        <section class="popup onboard" id="onboard" aria-live="polite">
-            <div class="popup-head"><h2 id="onboard-title">New profile</h2></div>
-            <div class="screen" id="screen"></div>
-            <div class="nav" id="onboard-nav" hidden>
+        <section class="panel mid onboard" id="onboard" data-name="Profile" aria-live="polite">
+            <nav class="tabs" aria-label="pages">
+                <a class="tab" href="index.html?profiles" aria-current="page">Profile</a>
+                <a class="tab" href="algs.html">Algs</a>
+                <a class="tab" href="train.html">Trainer</a>
+                <a class="tab" href="comp.html">Comp sim</a>
+                <a class="tab" href="solves.html">Solves</a>
+            </nav>
+            <div class="panel-head"><h2 id="onboard-title">New profile</h2></div>
+            <div class="screen scroll" id="screen"></div>
+            <div class="nav grid2" id="onboard-nav" hidden>
                 <button type="button" class="btn" id="onboard-back">&lsaquo; Profiles</button>
-                <button type="button" class="btn primary" id="onboard-next">Next &rsaquo;</button>
+                <button type="button" class="btn" id="onboard-next">Next &rsaquo;</button>
             </div>
+        </section>
+
+        <section class="panel right" data-name="Options">
+            <div class="top-cells"><button type="button" class="btn" id="settings-btn">Options</button></div>
         </section>
     </main>
 
-    <script src="js/captions.js?v=29970378"></script>
-    <script src="js/info.js?v=29970378"></script>
-    <script src="js/skill-levels.js?v=29970378"></script>
-    <script src="js/options.js?v=29970378"></script>
-    <script src="js/facelet-cube.js?v=29970378"></script>
-    <script src="js/random-state-scramble.js?v=29970378"></script>
-    <script src="js/scrambles.js?v=29970378"></script>
-    <script src="js/script.js?v=29970378"></script>
-    <script src="js/methods.js?v=29970378"></script>
-    <script src="js/hand.js?v=29970378"></script>
-    <script src="js/pace.js?v=29970378"></script>
-    <script src="js/hands.js?v=29970378"></script>
-    <script src="js/moves.js?v=29970378"></script>
-    <script src="js/segmented.js?v=29970378"></script>
-    <script src="js/step-names.js?v=29970378"></script>
-    <script src="js/move-pad.js?v=29970378"></script>
-    <script src="js/options-ui.js?v=29970378"></script>
-    <script src="js/solve-share.js?v=29970378"></script>
-    <script src="js/own-steps.js?v=29970378"></script>
-    <script src="js/profile-copy.js?v=29970378"></script>
-    <script src="js/offline-keep.js?v=29970378"></script>
-    <script src="js/onboarding.js?v=29970378"></script>
+    <script src="js/captions.js?v=29970453"></script>
+    <script src="js/info.js?v=29970453"></script>
+    <script src="js/skill-levels.js?v=29970453"></script>
+    <script src="js/options.js?v=29970453"></script>
+    <script src="js/facelet-cube.js?v=29970453"></script>
+    <script src="js/random-state-scramble.js?v=29970453"></script>
+    <script src="js/scrambles.js?v=29970453"></script>
+    <script src="js/script.js?v=29970453"></script>
+    <script src="js/methods.js?v=29970453"></script>
+    <script src="js/hand.js?v=29970453"></script>
+    <script src="js/pace.js?v=29970453"></script>
+    <script src="js/hands.js?v=29970453"></script>
+    <script src="js/moves.js?v=29970453"></script>
+    <script src="js/segmented.js?v=29970453"></script>
+    <script src="js/step-names.js?v=29970453"></script>
+    <script src="js/move-pad.js?v=29970453"></script>
+    <script src="js/options-ui.js?v=29970453"></script>
+    <script src="js/solve-share.js?v=29970453"></script>
+    <script src="js/own-steps.js?v=29970453"></script>
+    <script src="js/profile-copy.js?v=29970453"></script>
+    <script src="js/offline-keep.js?v=29970453"></script>
+    <script src="js/onboarding.js?v=29970453"></script>
 </body>
 
 </html>

@@ -310,7 +310,7 @@ const Records = (() => {
     // one sentence under the header, once a visit
     const say = (key) => {
       try { if (sessionStorage.getItem('cubetree.said')) return; sessionStorage.setItem('cubetree.said', '1'); } catch (e) { /* said again on the next page */ }
-      const put = () => { const p = document.createElement('p'), text = document.createElement('span'), b = document.createElement('button'); p.className = 'shared-note'; p.id = 'store-note'; p.setAttribute('role', 'status'); text.textContent = caption(key); b.type = 'button'; b.className = 'btn tiny'; b.textContent = caption('store.ok'); b.addEventListener('click', () => p.remove()); p.append(text, ' ', b); document.querySelector('.header').after(p); };
+      const put = () => { const p = document.createElement('p'), text = document.createElement('span'), b = document.createElement('button'); p.className = 'shared-note'; p.id = 'store-note'; p.setAttribute('role', 'status'); text.textContent = caption(key); b.type = 'button'; b.className = 'btn tiny'; b.textContent = caption('store.ok'); b.addEventListener('click', () => p.remove()); p.append(text, ' ', b); document.querySelector('.sheet').before(p); };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
     };
     let idb = null; try { idb = shared ? null : window.indexedDB; } catch (e) { /* blocked */ }

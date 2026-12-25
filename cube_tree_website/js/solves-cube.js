@@ -1,0 +1,44 @@
+/**
+ * The open solve on the cube of the Solves page: played, stepped, and step by step beside the cube.
+ */
+'use strict';
+
+const SolvesCube = (() => {
+  const $ = id => document.getElementById(id), cssVar = n => getComputedStyle($('solve-stage')).getPropertyValue(n).trim();
+  let cube = null, player = null, steps = [], shown = null;
+  const theme = () => cube.setTheme({ bg: cssVar('--field'), line: cssVar('--cube-line'), clear: true, floorShadow: true, shadow: cssVar('--shadow') || undefined });
+  function build() {
+    if (cube) return;
+    cube = new PixelCube($('solve-cube'), { resolution: 'smooth' }); theme();
+    player = new CubePlayer(cube, paint);
+    const speed = Number((((cubeProfiles && cubeProfiles.active()) || {}).prefs || {}).animSpeed); player.speed = speed || 1; player.animated = speed !== 0;
+    const on = (id, f) => $(id).addEventListener('click', () => { if (shown) f(); });
+    on('solve-start', () => player.seek(0)); on('solve-end', () => player.seek(player.length)); on('solve-prev', () => player.seek(Math.max(0, player.pos - 1))); on('solve-next', () => player.seek(Math.min(player.length, player.pos + 1)));
+    on('solve-play', () => { if (player.playing) player.pause(); else player.play(); });
+    $('solve-scrub').addEventListener('input', () => { if (shown) player.seek(+$('solve-scrub').value); });
+    $('solve-steps').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) player.seek(+b.dataset.to); });
+    new ResizeObserver(() => { if ($('solve-stage').offsetWidth) cube.resize(); }).observe($('solve-stage'));
+    addEventListener('themechange', () => { theme(); cube.draw(); });
+  }
+  function paint() {
+    if (!player) return;
+    const n = player.length, at = steps.findIndex(s => player.pos > s.from && player.pos <= s.to);
+    $('solve-scrub').max = n; $('solve-scrub').value = player.pos; $('solve-play').textContent = player.playing ? 'Pause' : 'Play';
+    $('solve-start').disabled = $('solve-prev').disabled = !player.pos; $('solve-end').disabled = $('solve-next').disabled = player.pos >= n;
+    [...$('solve-steps').children].forEach((b, i) => { if (i === at) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    $('solve-step').textContent = at < 0 ? '' : steps[at].name;
+  }
+  /** a solve of the list, or null */
+  function show(x) {
+    if (!$('solve-stage').offsetWidth) return;
+    const key = x && `${x.scramble}|${x.text}`; if (x && shown === key) return;
+    build(); player.pause(); shown = key; steps = [];
+    const moves = l => l.replace(/\/\/.*$/, '').replace(/[()[\],]/g, ' ').split(/\s+/).filter(Boolean), all = [];
+    for (const l of x ? x.text.split('\n') : []) { const m = moves(l); if (!m.length) continue; const from = all.length; all.push(...m); steps.push({ from, to: all.length, name: (l.split('//')[1] || '').trim() }); }
+    $('solve-steps').replaceChildren(...steps.filter(s => s.name).length ? steps.map((s) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.to = s.to; b.title = s.name; b.textContent = s.name.replace(/ (pair|block)$/, '').replace(/^(?!UL )([A-Z0-9]{2,}) .*/, '$1').slice(0, 14) || '·'; return b; }) : []);
+    // (what is no move leaves the cube as it was scrambled)
+    try { player.setSequence(all, [], 0, x ? applyAlgorithm(SOLVED_FACELETS, moves(x.scramble).join(' ')) : SOLVED_FACELETS, { instant: true }); player.stateAt(all.length); } catch (e) { steps = []; $('solve-steps').replaceChildren(); player.setSequence([], [], 0, SOLVED_FACELETS, { instant: true }); }
+    $('solve-playback').inert = !all.length; paint();
+  }
+  return { show };
+})();
