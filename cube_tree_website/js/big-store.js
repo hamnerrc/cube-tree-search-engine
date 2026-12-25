@@ -3,7 +3,8 @@
  *   solves   [profile, scramble] -> { p, o, s }: the solve s, o its place in the list (the newest has the highest)
  *   blocks   [profile, n] -> up to 500 repetitions in order, the older ones
  *   reps     [profile, time, one of a kind] -> the repetitions of one drill, written one at a time; now and then the oldest become a block
- *   parts    [profile, part, id] -> [part, id, value, when]: the memory of a case ('stats:2h', ...), 'mixed', 'prefs', the solves deleted ('gone'), 'meta'
+ *   parts    [profile, part, id] -> [part, id, value, when]: the memory of a case ('stats:2h', ...), 'mixed', 'prefs', the solves deleted ('gone'), 'meta',
+ *            'acts': the drills of this sitting, that can be taken out again (drill.js); the id is the key of their repetitions
  * Whatever is done here is one transaction: all of it or nothing. Who uses it, and what is read at once from memory: records.js.
  */
 'use strict';
@@ -63,11 +64,12 @@ const BigStore = (() => {
       const stats = { '2h': {}, oh: {}, look: {}, auf: {} }; for (const k of Object.keys(parts)) if (k.startsWith('stats:')) stats[k.slice(6)] = parts[k];
       return { gone: parts.gone || {}, meta: (parts.meta || {}).taken || null, drill: { v: 1, reps, stats, mixed: parts.mixed || {}, prefs: parts.prefs || {} } };
     }
+    const fillSolves = (S, p, list) => list.forEach((s, i) => S.solves.put({ p, o: list.length - i, s: plain(s) }, [p, s.scramble]));
     // in place of everything of a profile; meta: where it came from
     function fill(S, p, { list = [], gone = {}, drill = {} }, meta) {
       for (const s of STORES) S[s].delete(of(p));
-      const n = list.length, d = drill || {}, reps = d.reps || [];
-      list.forEach((s, i) => S.solves.put({ p, o: n - i, s: plain(s) }, [p, s.scramble]));
+      const d = drill || {}, reps = d.reps || [];
+      fillSolves(S, p, list);
       for (let i = 0; i < reps.length; i += BLOCK) S.blocks.put(reps.slice(i, i + BLOCK), [p, i / BLOCK]);
       for (const [h, l] of Object.entries(d.stats || {})) for (const [id, v] of Object.entries(l || {})) put(S, p, `stats:${h}`, id, v);
       for (const part of ['mixed', 'prefs']) for (const [id, v] of Object.entries(d[part] || {})) put(S, p, part, id, v);
@@ -93,10 +95,13 @@ const BigStore = (() => {
         put(S, p, 'gone', x.scramble, x.t);
         return { s: null };
       }
-      if (x.rows.length) S.reps.put(x.rows, [p, ...x.key]);
+      // (taken out, or changed, since)
+      const since = async key => again && (((await got(S.parts.get([p, 'acts', key.join('|')]))) || [])[3] || 0) > x.key[0];
+      if (x.rows.length && !await since(x.key)) S.reps.put(x.rows, [p, ...x.key]);
+      for (const [key, rows] of x.cut || []) if (!await since(key)) { if (rows.length) S.reps.put(rows, [p, ...key]); else S.reps.delete([p, ...key]); }
       for (const [part, id, v] of x.parts) {
         // (counted in every tab)
-        const was = part === 'prefs' && id === 'count' ? await got(S.parts.get([p, part, id])) : null;
+        const was = part === 'prefs' && id === 'count' && !x.cut ? await got(S.parts.get([p, part, id])) : null;
         if (again && ((await got(S.parts.get([p, part, id]))) || [])[3] > x.key[0] && !was) continue;
         put(S, p, part, id, was ? Math.max(was[2], v) : v, x.key[0]);
       }
@@ -117,6 +122,13 @@ const BigStore = (() => {
       apply: (ops, again = false) => work('readwrite', async (S) => { const out = []; for (const op of ops) out.push(await apply(S, op, again)); return out; }),     // (in order: they may be about the same solve)
       // in place of what is there; unless(meta): leave it when that says so. True when it was done
       replace: (p, data, meta, unless = null) => work('readwrite', async (S) => { if (unless && unless(((await got(S.parts.get([p, 'meta', 'taken']))) || [])[2] || null)) return false; fill(S, p, data, meta); return true; }),
+      // f({ list, gone }) -> the same in its place, or null; the drills stay as they are
+      changeSolves: (p, f) => work('readwrite', async (S) => {
+        const [rows, gone] = await Promise.all([inOrder(S, p), got(S.parts.getAll(of(p, 'gone')))]), to = f({ list: rows.map(x => x.s).reverse(), gone: partsOf(gone).gone || {} });
+        if (!to) return false;
+        S.solves.delete(of(p)); S.parts.delete(of(p, 'gone')); fillSolves(S, p, to.list); for (const [s, t] of Object.entries(to.gone)) put(S, p, 'gone', s, t);
+        return true;
+      }),
       // f(everything of a profile) -> { data, meta } in its place, or null
       change: (p, f) => work('readwrite', async (S) => { const to = f(await all(S, p)); if (to) fill(S, p, to.data, to.meta); return !!to; }),
       settle: (p, f) => work('readwrite', async (S) => { const to = f(((await got(S.parts.get([p, 'meta', 'taken']))) || [])[2] || null); if (to) put(S, p, 'meta', 'taken', to); return !!to; }),
@@ -127,11 +139,12 @@ const BigStore = (() => {
       drill: (p, n) => work('readonly', async (S) => {
         const [end, reps, rows] = await Promise.all([last(S.blocks, of(p)), got(S.reps.getAll(of(p))), got(S.parts.getAll(of(p)))]), late = reps.flat(), need = 2 * Math.ceil((n - late.length) / BLOCK);     // (some are not full)
         const blocks = end && need > 0 ? await got(S.blocks.getAll(Range.bound([p, Math.max(0, end[1] + 1 - need)], [p, []]))) : [];
-        return { ...shape(partsOf(rows), [...blocks.flat(), ...late].slice(-n)), singles: reps.length };
+        const parts = partsOf(rows);
+        return { ...shape(parts, [...blocks.flat(), ...late].slice(-n)), acts: parts.acts || {}, singles: reps.length };
       }),
-      // single repetitions into blocks (not the ones of the last minutes: another tab may still be writing them)
+      // single repetitions into blocks (not the ones of the last minutes: another tab may still be writing them; nor what can still be taken out)
       tidy: (p, now) => work('readwrite', async (S) => {
-        const range = Range.bound([p], [p, now - SETTLED]), keys = await got(S.reps.getAllKeys(range)), rows = await got(S.reps.getAll(range)), end = await last(S.blocks, of(p));
+        const acts = (await got(S.parts.getAll(of(p, 'acts')))).map(r => parseInt(r[1], 10)), range = Range.bound([p], [p, Math.min(now - SETTLED, ...acts)]), keys = await got(S.reps.getAllKeys(range)), rows = await got(S.reps.getAll(range)), end = await last(S.blocks, of(p));
         for (let i = 0; i < rows.length; i += BLOCK) S.blocks.put(rows.slice(i, i + BLOCK).flat(), [p, (end ? end[1] + 1 : 0) + i / BLOCK]);
         for (const k of keys) S.reps.delete(k);
         return rows.length;
@@ -139,6 +152,14 @@ const BigStore = (() => {
       close() { if (db) db.close(); db = null; },
     };
   }
-  return { NAME, SINGLES, open, edit, when, plain };
+  const row = r => r.slice(0, 4).join('|');
+  /** in a list of repetitions: `rows` in place of `was` (either may be empty), else where their time puts them */
+  function swap(reps, was, rows) {
+    let at = -1;
+    for (const r of was) { const k = row(r); let i = reps.length - 1; while (i >= 0 && row(reps[i]) !== k) i--; if (i >= 0) { reps.splice(i, 1); at = at < 0 ? i : Math.min(at, i); } }
+    if (at < 0 && rows.length) { at = reps.length; while (at && reps[at - 1][0] > rows[0][0]) at--; }
+    if (rows.length) reps.splice(at, 0, ...rows);
+  }
+  return { NAME, SINGLES, open, edit, when, plain, swap, row };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { BigStore };

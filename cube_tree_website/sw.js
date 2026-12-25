@@ -32,7 +32,7 @@ const lists = new Map();
 async function listOf(v) { if (!lists.has(v)) { const r = await caches.match(full('release.json'), { cacheName: RELEASE + v }); if (r) lists.set(v, await r.json()); } return lists.get(v) || null; }
 const inside = async (v, a) => (await caches.match(full(a), { cacheName: RELEASE + v })) || null;
 // (as in js/offline-keep.js)
-const wanted = (names, kept) => Object.keys(names).filter(a => /^mirror\.|\/names\./.test(a) || (kept.sets.includes(a.split('/')[0]) && kept.hands.some(h => a.includes(`.${h}.json`))));
+const wanted = (names, kept) => Object.keys(names).filter(a => /^(mirror\.|worth\/)|\/names\./.test(a) || (kept.sets.includes(a.split('/')[0]) && kept.hands.some(h => a.includes(`.${h}.json`))));
 
 const hash = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-1', bytes))].slice(0, 5).map(b => b.toString(16).padStart(2, '0')).join('');
 // (a request nobody answers must not hold up the ones after it)

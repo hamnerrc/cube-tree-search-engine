@@ -7,7 +7,7 @@ const SCR = "R U2 B2 D' B2 F2 D' F2 R2 F2 U2 L2 R' F2 U' B' R2 D U' B U' R' B'";
 const LIST = [{ hold: 'x2', moves: "U L' D2 L B L' F" }, { hold: 'x2', moves: "U F R2 B2 R B' L'" }].map((x, i) => ({ ...x, seconds: 1.5 + i / 20, score: 1.5 + i / 20, stm: 7 }));
 const STAND_IN = `(() => { const Real = Worker, L = ${JSON.stringify(LIST)}; window.Worker = class { constructor(url, o) { if (!/step-worker/.test(url)) return new Real(url, o); }
   postMessage({ id }) { setTimeout(() => this.onmessage({ data: { id, done: true, result: { capped: false, nodes: 0, list: L } } }), 20); } terminate() {} }; })()`;
-const PAGES = { 'solver.html': "document.querySelectorAll('.pick').length === 2", 'algs.html': "document.querySelectorAll('.case-tile').length > 1 && /s /.test(document.getElementById('subset-note').textContent)", 'train.html': "document.getElementById('drill-hint').textContent.length > 12", 'solves.html': "document.readyState === 'complete' && !!document.getElementById('settings-btn')", 'index.html?profiles': "!!document.querySelector('[aria-label=\"cross colors\"] .colour-chip, .colour-row')" };
+const PAGES = { 'solver.html': "document.querySelectorAll('.pick').length === 2", 'algs.html': "document.querySelectorAll('.case-tile').length > 1 && /s /.test(document.getElementById('subset-note').textContent)", 'train.html': "TrainFrame.state === 'stopped'", 'solves.html': "document.readyState === 'complete' && !!document.getElementById('settings-btn')", 'index.html?profiles': "!!document.querySelector('[aria-label=\"cross colors\"] .colour-chip, .colour-row')" };
 const COUNT = `(() => { const seen = e => { if (e.closest('dialog:not([open])')) return false; const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== 'hidden' && !(e.closest('details:not([open])') && !e.closest('summary')); };
   return [...document.querySelectorAll('a[href], button, input:not([type=hidden], [type=range]), select, textarea, summary')].filter(e => seen(e) && !e.matches('.logo')).map(e => e.id || e.textContent.trim().slice(0, 20)); })()`;
 require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
@@ -87,10 +87,10 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
     await click(`${sel} button`); await until("document.activeElement.id === 'pace-select'"); await pick('#pace-select', 'fastest'); await until(`${time} < ${slow}`, 5000); await until(`/fastest/.test(${q(sel)}.textContent)`); await pick('#pace-select', 'own'); await until(`/at your speed/.test(${q(sel)}.textContent)`);
     await close();
   }
-  // the Trainer's too; the answer they stand under counts before the drill starts again
-  await open('train.html#set/pll'); await ev("(()=>{const s=document.getElementById('drill-scope');s.value='every';if(!s.value)s.selectedIndex=s.options.length-1;s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()"); await sleep(300);
-  for (let i = 0; i < 12 && !await ev("!!document.querySelector('.drill-times')"); i++) { await ev("(document.getElementById('drill-field').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true})),1)"); await sleep(400); }
-  const answers = await ev('DrillPage.state.log.count'); await click('#drill-result .whose'); await until("document.activeElement.id === 'pace-select'"); await pick('#pace-select', '20'); assert.strictEqual(await ev('DrillPage.state.log.count'), answers + 1); await pick('#pace-select', 'own'); assert.strictEqual(await ev('DrillPage.state.log.count'), answers + 1); await close();
+  // the Trainer's too; the answer they stand under stays counted, once
+  await open('train.html#set/pll'); await click('[data-setting=which] [data-v=every]');
+  for (let i = 0; i < 12 && !await ev("!!document.querySelector('.drill-times')"); i++) { await ev("(document.getElementById('frame-go').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true})),1)"); await sleep(400); }
+  const answers = await ev('AlgsDrill.state.log.count'); await click('#frame-answer .whose'); await until("document.activeElement.id === 'pace-select'"); await pick('#pace-select', '20'); assert.strictEqual(await ev('AlgsDrill.state.log.count'), answers); await pick('#pace-select', 'own'); assert.strictEqual(await ev('AlgsDrill.state.log.count'), answers); await close();
   // a page that is open in another tab: the change is there when it is looked at again
   await open('algs.html'); 
   await ev("(()=>{const s=JSON.parse(localStorage.getItem('cubetree.profiles'));const p=s.profiles[cubeProfiles.active().id];p.prefs={...p.prefs,pace:'30',theme:'dark'};localStorage.setItem('cubetree.profiles',JSON.stringify(s));document.dispatchEvent(new Event('visibilitychange'));return 1})()");
@@ -105,7 +105,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await sign({ speed: 60, hands: 'both', method: { '2h': 'LBL', oh: 'LBL' }, colours: ['white'], llKnown: [], lastSlot: [] });
   await open('solver.html'); assert.strictEqual(await ev('document.documentElement.dataset.look'), 'simple');
   const n = await ev(COUNT); console.log(`simple Reconstruct: ${n.length} controls: ${n.join(', ')}`); assert.ok(n.length <= 15); await shot('simple-solver');
-  for (const page of ['algs.html', 'train.html']) { await open(page); const l = await ev(COUNT); console.log(`simple ${page}: ${l.length}`); assert.ok(!await seen('.hand-switch') && !await seen('#more-menu') && !await seen('#train-day')); await shot(`simple-${page.split('.')[0]}`); }
+  for (const page of ['algs.html', 'train.html']) { await open(page); const l = await ev(COUNT); console.log(`simple ${page}: ${l.length}`); assert.ok(!await seen('.hand-switch') && !await seen('#more-menu') && !await seen('[data-setting=scrambles]')); await shot(`simple-${page.split('.')[0]}`); }
   // tabs to come say in one place that they are not for the simple page
   await ev("document.querySelector('.tabs').insertAdjacentHTML('beforeend','<a class=\"tab\" href=\"comp.html\">Comp sim</a><a class=\"tab\" href=\"solves.html\">Solves</a>')"); assert.ok(!await seen('.tab[href^="comp"]') && !await seen('.tab[href^="solves"]'));
   // Full: all of it, at once

@@ -1,6 +1,6 @@
 /**
  * The alg drill's rules: how often a case comes up, what it costs the solver against the time its alg should take, which case
- * comes next, and the record of every repetition. No page here: drill-ui.js has that.
+ * comes next, and the record of every repetition. No page here: train-frame.js, drill-algs.js and drill-recog.js have that.
  */
 'use strict';
 
@@ -12,6 +12,7 @@ const Drill = (() => {
   const SLOW = 2 * MINUTE; // right but slow: soon again
   const BACK = 4;          // a missed one: after this many others
   const NEAR = 1.25;       // "went well": within this of the time it should take
+  const LATE = 1.8;        // much too slow: more than this
   // the tap itself: seeing and pressing takes about this long before a solver's own is known (ten repetitions)
   const TAP = 0.3, TAP_MAX = 0.7;
   const AUF_START = 2;     // a last turn, before ten were read
@@ -147,77 +148,188 @@ const Drill = (() => {
     return l.length < 10 ? TAP : Math.min(TAP_MAX, Math.max(0, l[Math.floor(l.length / 10)]));
   }
 
-  // (kept by records.js where there is a larger store: each repetition then goes there by itself, `data` has the last ones)
-  // one record a repetition: [time of day, case, hand, how, recognition, turning, right, alg, how far each was over what it should take]; per hand and case what the next choice needs
+  // ---- what one answer changes. s: { reps, stats, mixed, prefs: { count } }, changed in place; each gives the repetitions it adds:
+  // [time of day, case, hand, how, recognition, turning, right, alg, how far each was over what it should take]
+  const rows = (reps, how, hand) => reps.filter(r => r[3] === how && r[6] && (!hand || r[2] === hand));
+  // of the tap after recognition and the one after turning (on the cube the steps of a solve share its two taps)
+  function taps(reps, hand, how = 'screen') {
+    const l = rows(reps, how, hand).slice(-60);
+    if (how === 'cube') { const sum = {}; for (const r of l) sum[r[0]] = (sum[r[0]] || 0) + r[8] + r[9]; return { rec: 0, turn: reach(Object.values(sum)) }; }
+    return { rec: reach(l.map(r => r[8])), turn: reach(l.map(r => r[9])) };
+  }
+  const lookTap = reps => reach(rows(reps, 'look').map(r => r[8]).slice(-60));
+  // what a last turn should take this solver: the middle of their own right answers
+  const lastTurnPace = (reps, how = 'auf') => { const l = rows(reps, how).map(r => r[4]).slice(-40); return l.length < 10 ? AUF_START : middle(l); };
+  const two = x => +x.toFixed(2), counted = s => (s.prefs.count = (s.prefs.count || 0) + 1);
+  function done(s, r) {
+    const st = s.stats[r.hand];
+    st[r.id] = { ...after(st[r.id], { ok: r.ok, time: r.time, should: r.shouldRec + r.shouldTurn, now: r.now, count: counted(s) }), alg: r.alg };
+    return [r.now, r.id, r.hand, r.how, two(r.rec), two(r.turn), r.ok ? 1 : 0, r.alg, two(r.rec - r.shouldRec), two(r.turn - r.shouldTurn)];
+  }
+  const ANSWERS = {
+    // a case on screen, done with its alg
+    add(s, r) { const off = taps(s.reps, r.hand); return [done(s, { ...r, time: r.time !== undefined ? r.time : Math.max(0, r.rec - off.rec) + Math.max(0, r.turn - off.turn) })]; },
+    // a last layer on the solver's cube: { time, bad: the step that was missed or -1, parts: [{ id, alg, rec, turn: what it should take }] }. The time without the taps, shared out over the steps as they should take it
+    solve(s, r) {
+      const all = r.parts.reduce((n, x) => n + x.rec + x.turn, 0), off = taps(s.reps, r.hand, 'cube').turn, k = r.time / all;
+      // (after a miss only that step says something: the one before it was right, but how long it took nobody knows, and another case than planned came after it)
+      return r.parts.filter((x, i) => r.bad < 0 || i === r.bad).map(x => done(s, { now: r.now, hand: r.hand, how: 'cube', id: x.id, alg: x.alg, ok: r.bad < 0, rec: k * x.rec, turn: k * x.turn, shouldRec: x.rec, shouldTurn: x.turn, time: Math.max(0, r.time - off) * (x.rec + x.turn) / all }));
+    },
+    // an alg met with it in view: back from memory after a few others. Nothing was asked, so nothing is right or missed
+    meet(s, r) { s.stats[r.hand][r.id] = { n: 0, level: 0, due: r.now, back: counted(s) + BACK, times: [], oks: [], alg: r.alg }; return []; },
+    // a case told by its picture; pick: the one it was taken for, when that was wrong. The two come back together
+    look(s, { now, id, hand, rec, should, pick }) {
+      const st = s.stats.look, off = lookTap(s.reps), count = counted(s);
+      st[id] = after(st[id], { ok: !pick, time: Math.max(0, rec - off), should, now, count });
+      if (pick) {
+        for (const [a, b] of [[id, pick], [pick, id]]) (s.mixed[a] = s.mixed[a] || {})[b] = (s.mixed[a][b] || 0) + 1;
+        st[pick] = { ...(st[pick] || { n: 0, level: 0, due: now, times: [], oks: [] }), back: count + BACK + 1 };
+      } else for (const b of Object.keys(s.mixed[id] || {})) if (--s.mixed[id][b] <= 0) delete s.mixed[id][b];
+      return [[now, id, hand, 'look', two(rec), 0, pick ? 0 : 1, pick || '', two(rec - should), 0]];
+    },
+    // a part of a case from one angle; said: the case it was taken for
+    part(s, { now, id, hand, how, rec, ok, said }) {
+      const st = s.stats[how] = s.stats[how] || {}, should = lastTurnPace(s.reps, how), count = counted(s);
+      st[id] = after(st[id], { ok, time: rec, should, now, count });
+      return [[now, id, hand, how, two(rec), 0, ok ? 1 : 0, said || '', two(rec - should), 0]];
+    },
+    // the last turn of a case from one angle: said with the sticker marked (cued: nothing measured), or without
+    auf(s, { now, id, hand, alg, rec, ok, said, cued }) {
+      const st = s.stats.auf, should = lastTurnPace(s.reps), count = counted(s);
+      if (cued) { st[id] = { ...(st[id] || { n: 0, level: 0, times: [], oks: [] }), due: now, back: count + BACK, ring: ok ? 0 : 1, alg }; return []; }
+      st[id] = { ...after(st[id], { ok, time: rec, should, now, count }), ring: ok ? 0 : 1, alg };
+      return [[now, id, hand, 'auf', two(rec), 0, ok ? 1 : 0, said, two(rec - should), 0]];
+    },
+  };
+  // what is only looked at has a memory of its own, not one for each hand
+  const SIGHTS = ['look', 'auf', 'corners', 'edges'];
+  const howOf = a => (a.k === 'add' || a.k === 'part' ? a.how : a.k === 'solve' ? 'cube' : a.k === 'meet' ? 'screen' : a.k);
+  // the parts of the memory an answer may change
+  const partsOf = a => [['prefs', 'count'], ...(a.k === 'solve' ? a.parts.map(x => [`stats:${a.hand}`, x.id]) : a.k === 'look' ? [a.id, ...(a.pick ? [a.pick] : [])].flatMap(id => [['stats:look', id], ['mixed', id]]) : [[a.k === 'auf' ? 'stats:auf' : a.k === 'part' ? `stats:${a.how}` : `stats:${a.hand}`, a.id]])];
+  const idsOf = a => (a.k === 'solve' ? a.parts.map(x => x.id) : [a.id]);
+
+  // Kept by records.js where there is a larger store: each repetition then goes there by itself, `data` has the last ones.
+  // Every answer of this sitting is also kept as it was given (`acts`), with what the memory held before the first that changed it (`was`): one that is
+  // taken out is left out when all of them are counted again from there. A pause of SITTING ends it: what was done before stays.
+  const SITTING = 60 * MINUTE, MOST = 400, TRIES = 3;
   function store(storage, key) {
-    const here = typeof Records !== 'undefined' ? Records.here : null, large = here && here.drill(storage, key);
-    let d = null;
-    try { d = large ? large.data : JSON.parse(storage.getItem(key) || 'null'); } catch (e) { d = null; }
-    if (!large) d = { v: 1, reps: (d && d.reps) || [], stats: { '2h': {}, oh: {}, look: {}, auf: {}, ...(d && d.stats) }, mixed: (d && d.mixed) || {}, prefs: (d && d.prefs) || {} };
+    const { swap, row } = typeof BigStore !== 'undefined' ? BigStore : require('./big-store.js').BigStore, { actsText, actsOf } = typeof Records !== 'undefined' && Records.create ? Records : require('./records.js').Records;
+    const here = typeof Records !== 'undefined' ? Records.here : null, large = here && here.drill(storage, key), copy = x => (x === undefined ? null : JSON.parse(JSON.stringify(x))), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    let d = null, own = {}, text = null, sitting = null, last = 0;
+    const actsKey = key.replace('.drill', '.acts'), item = (k = key) => { try { return storage.getItem(k); } catch (e) { return null; } };
+    const read = (t) => { let x = null; try { x = JSON.parse(t || 'null'); } catch (e) { x = null; } x = { v: 1, reps: (x && x.reps) || [], stats: { '2h': {}, oh: {}, look: {}, auf: {}, ...(x && x.stats) }, mixed: (x && x.mixed) || {}, prefs: (x && x.prefs) || {} }; own = actsOf(sitting = item(actsKey), x); return x; };
+    if (large) d = large.data; else { text = item(); d = read(text); }
+    // (written by another tab meanwhile)
+    const fresh = () => { if (large) return false; const t = item(), a = item(actsKey); if (!t || (t === text && a === sitting)) return false; text = t; Object.assign(d, read(t)); return true; };
+    const acts = () => (large ? large.acts : own);
     // what changed: the new repetitions, and [part, id] of the memory
-    const save = (reps, ...parts) => { if (large) { large.write(reps, parts); return; } try { storage.setItem(key, JSON.stringify(d)); } catch (e) { if (here) here.lost('store.full'); /* kept until the page closes */ } };
-    const push = (r) => { d.reps.push(r); if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX); return [r]; }, COUNT = ['prefs', 'count'];
+    const save = (reps, parts, id = undefined, cut = undefined) => { if (large) { large.write(reps, parts, id, cut); return; } try { if (Object.keys(own).length || sitting) { try { const a = actsText(own, d); storage.setItem(actsKey, a); sitting = a; } catch (e) { /* they count, and cannot be taken out after a reload */ } } const t = JSON.stringify(d); storage.setItem(key, t); text = t; } catch (e) { if (here) here.lost('store.full'); /* kept until the page closes */ } };
+    const nextKey = () => (large ? large.key() : [last = Math.max(Date.now(), last + 1), Math.random().toString(36).slice(2, 8)]);
+    // [id, answer], the oldest first; an id is the key of its repetitions in the larger store
+    const all = () => Object.entries(acts()).sort(([a], [b]) => parseInt(a, 10) - parseInt(b, 10) || (a < b ? -1 : 1)), keyOf = (id) => { const i = id.indexOf('|'); return [Number(id.slice(0, i)), id.slice(i + 1)]; };
+    const partOf = (s, part) => (part.startsWith('stats:') ? (s.stats[part.slice(6)] = s.stats[part.slice(6)] || {}) : s[part]), name = p => p.join(' '), split = (n) => { const i = n.indexOf(' '); return [n.slice(0, i), n.slice(i + 1)]; };
+    const put = (s, [part, id], v) => { const of = partOf(s, part); if (v === null || v === undefined) delete of[id]; else of[id] = v; };
+    const before = (s, a, known) => { const was = {}; for (const p of partsOf(a)) if (!known.has(name(p)) && !(name(p) in was)) was[name(p)] = copy(partOf(s, p[0])[p[1]]); return was; };
+    const touched = list => new Set(list.flatMap(([, a]) => Object.keys(a.was)));
+    // the same answers counted again, without the ones that are out. each(state, i): before the one at i. The repetitions of each
+    function again(list, each = () => null) {
+      const mine = new Set(list.flatMap(([, a]) => idsOf(a).map(id => [a.now, id, a.hand, howOf(a)].join('|')))), since = Math.min(...list.map(([, a]) => a.now)), n = {};
+      const s = { reps: [], stats: {}, mixed: {}, prefs: {} };
+      // (the taps are measured on the last sixty)
+      for (let i = d.reps.length - 1; i >= 0; i--) { const r = d.reps[i], k = r[2] + r[3]; if (r[6] && (n[k] || 0) < 60 && !(r[0] >= since && mine.has(row(r)))) { n[k] = (n[k] || 0) + 1; s.reps.push(r); } }
+      s.reps.reverse();
+      for (const h of Object.keys(d.stats)) s.stats[h] = {};
+      for (const [, a] of list) for (const [p, v] of Object.entries(a.was)) if (v !== null) put(s, split(p), copy(v));
+      const out = list.map(([, a], i) => { each(s, i); if (a.out) return []; const l = ANSWERS[a.k](s, a); s.reps.push(...l); return l; });
+      return { s, out };
+    }
+    // after an answer of this sitting has changed: everything as if it had always been so
+    function recount(changed) {
+      const list = all(), { s, out } = again(list), parts = changed.map(id => ['acts', id]), cut = [];
+      for (const p of touched(list)) { const [part, id] = split(p), v = partOf(s, part)[id], now = partOf(d, part)[id]; if (!same(copy(v), copy(now))) { put(d, [part, id], v); parts.push([part, id]); } }
+      const have = new Map(d.reps.slice(-REPS_MAX).map(r => [row(r), r]));
+      list.forEach(([id, a], i) => {
+        const was = idsOf(a).map(x => have.get([a.now, x, a.hand, howOf(a)].join('|'))).filter(Boolean);
+        if (!same(was, out[i])) { swap(d.reps, was, out[i]); cut.push([keyOf(id), out[i], was]); }
+      });
+      save([], parts, undefined, cut);
+    }
+    // one answer. try: it is one of the first of its drill, and does not count
+    function answer(k, r) {
+      fresh();
+      const { try: tried, ...x } = r, a = { k, ...x, hand: r.hand.slice(0, 2) }, key = nextKey(), id = key.join('|'), parts = [];
+      let list = all();
+      const drop = (l) => { for (const [i] of l) { delete acts()[i]; parts.push(['acts', i]); } };
+      if (list.length && a.now - list[list.length - 1][1].now > SITTING) { drop(list); list = []; }
+      if (list.length >= MOST) {
+        // (the oldest stay as they are: the ones after them start from there)
+        const n = MOST / 4, rest = list.slice(n), known = new Set();
+        again(list, (s, i) => { if (i === n) for (const [j, y] of rest) { y.was = before(s, y, known); for (const p of Object.keys(y.was)) known.add(p); parts.push(['acts', j]); } });
+        drop(list.slice(0, n)); list = rest;
+      }
+      a.was = before(d, a, touched(list));
+      if (tried) { a.out = 1; a.try = 1; d.prefs.tries = { ...d.prefs.tries, [howOf(a)]: tried }; parts.push(['prefs', 'tries']); }
+      acts()[id] = a; parts.push(['acts', id]);
+      const reps = a.out ? [] : ANSWERS[k](d, a);
+      d.reps.push(...reps); if (d.reps.length > REPS_MAX) d.reps.splice(0, d.reps.length - REPS_MAX);
+      if (!a.out) parts.push(...partsOf(a));
+      save(reps, parts, key);
+      return id;
+    }
+    const change = (id, x) => { fresh(); const a = acts()[id]; if (!a) return false; Object.assign(a, x); for (const k of Object.keys(x)) if (a[k] === undefined) delete a[k]; recount([id]); return true; };
     return {
       data: d,
-      pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save([], ['prefs', k]); return v; },
-      stats: hand => d.stats[hand === 'look' || hand === 'auf' ? hand : hand.slice(0, 2)],
+      pref(k, v) { if (v === undefined) return d.prefs[k]; fresh(); d.prefs[k] = v; save([], [['prefs', k]]); return v; },
+      stats: hand => d.stats[SIGHTS.includes(hand) ? hand : hand.slice(0, 2)] || {},
       // the cases a case was taken for: { id: times }
       mixed: id => d.mixed[id] || {},
-      // of the tap after recognition and the one after turning
-      reach(hand, how = 'screen') {
-        const l = d.reps.filter(r => r[2] === hand.slice(0, 2) && r[3] === how && r[6]).slice(-60);
-        // (on the cube the steps of a solve share its two taps)
-        if (how === 'cube') { const sum = {}; for (const r of l) sum[r[0]] = (sum[r[0]] || 0) + r[8] + r[9]; return { rec: 0, turn: reach(Object.values(sum)) }; }
-        return { rec: reach(l.map(r => r[8])), turn: reach(l.map(r => r[9])) }; },
-      // r: { now, id, hand, how, rec, turn, ok, alg, shouldRec, shouldTurn, time: with the taps taken off, if the page did that }
-      add(r) {
-        const hand = r.hand.slice(0, 2), off = this.reach(hand);
-        const reps = push([r.now, r.id, hand, r.how, +r.rec.toFixed(2), +r.turn.toFixed(2), r.ok ? 1 : 0, r.alg, +(r.rec - r.shouldRec).toFixed(2), +(r.turn - r.shouldTurn).toFixed(2)]);
-        d.prefs.count = (d.prefs.count || 0) + 1;
-        d.stats[hand][r.id] = after(d.stats[hand][r.id], { ok: r.ok, time: r.time !== undefined ? r.time : Math.max(0, r.rec - off.rec) + Math.max(0, r.turn - off.turn), should: r.shouldRec + r.shouldTurn, now: r.now, count: d.prefs.count });
-        d.stats[hand][r.id].alg = r.alg;
-        save(reps, [`stats:${hand}`, r.id], COUNT);
-      },
-      // an alg met with it in view: back from memory after a few others. Nothing was asked, so nothing is right or missed
-      meet({ now, id, hand, alg }) {
-        const count = d.prefs.count = (d.prefs.count || 0) + 1;
-        d.stats[hand.slice(0, 2)][id] = { n: 0, level: 0, due: now, back: count + BACK, times: [], oks: [], alg };
-        save([], [`stats:${hand.slice(0, 2)}`, id], COUNT);
-      },
+      reach: (hand, how = 'screen') => taps(d.reps, hand.slice(0, 2), how),
+      // r: { now, id, hand, how, rec, turn, ok, alg, shouldRec, shouldTurn, time: with the taps taken off, if the page did that }, and `try`. Each gives the id of the answer
+      add: r => answer('add', r),
+      solve: r => answer('solve', r),
+      meet: r => answer('meet', r),
+      look: r => answer('look', r),
+      auf: r => answer('auf', r),
+      // one part of a case, how: 'corners' or 'edges'
+      part: r => answer('part', r),
       // whether this alg is new to the solver for the case (the case may have been done with another one)
       met(id, hand, alg) { const s = d.stats[hand.slice(0, 2)][id]; return !!s && (!s.alg || s.alg === alg); },
-      // a case told by its picture; pick: the one it was taken for, when that was wrong. The two come back together
-      look({ now, id, hand, rec, should, pick }) {
-        const l = d.reps.filter(r => r[3] === 'look' && r[6]).map(r => r[8]).slice(-60), ok = !pick;
-        const reps = push([now, id, hand.slice(0, 2), 'look', +rec.toFixed(2), 0, ok ? 1 : 0, pick || '', +(rec - should).toFixed(2), 0]);
-        const count = d.prefs.count = (d.prefs.count || 0) + 1, s = d.stats.look;
-        s[id] = after(s[id], { ok, time: Math.max(0, rec - reach(l)), should, now, count });
-        if (pick) {
-          for (const [a, b] of [[id, pick], [pick, id]]) (d.mixed[a] = d.mixed[a] || {})[b] = (d.mixed[a][b] || 0) + 1;
-          s[pick] = { ...(s[pick] || { n: 0, level: 0, due: now, times: [], oks: [] }), back: count + BACK + 1 };
-        } else for (const b of Object.keys(d.mixed[id] || {})) if (--d.mixed[id][b] <= 0) delete d.mixed[id][b];
-        save(reps, ['stats:look', id], ['mixed', id], ...(pick ? [['stats:look', pick], ['mixed', pick]] : []), COUNT);
-      },
-      // the last turn of a case from one angle: said with the sticker marked (cued: nothing measured), or without
-      auf({ now, id, hand, alg, rec, should, ok, said, cued }) {
-        const s = d.stats.auf, count = d.prefs.count = (d.prefs.count || 0) + 1;
-        let reps = [];
-        if (cued) s[id] = { ...(s[id] || { n: 0, level: 0, times: [], oks: [] }), due: now, back: count + BACK, ring: ok ? 0 : 1, alg };
-        else {
-          reps = push([now, id, hand.slice(0, 2), 'auf', +rec.toFixed(2), 0, ok ? 1 : 0, said, +(rec - should).toFixed(2), 0]);
-          s[id] = { ...after(s[id], { ok, time: rec, should, now, count }), ring: ok ? 0 : 1, alg };
-        }
-        save(reps, ['stats:auf', id], COUNT);
-      },
       // whether the sticker is to be marked: new, another alg than before, or missed the last time
       ring(id, alg) { const s = d.stats.auf[id]; return !s || s.alg !== alg || !!s.ring; },
-      // what a last turn should take this solver: the middle of their own right answers
-      aufPace: () => { const l = d.reps.filter(r => r[3] === 'auf' && r[6]).map(r => r[4]).slice(-40); return l.length < 10 ? AUF_START : middle(l); },
-      aufKnown: () => d.reps.filter(r => r[3] === 'auf' && r[6]).length >= 10,
-      lookReach: () => reach(d.reps.filter(r => r[3] === 'look' && r[6]).map(r => r[8]).slice(-60)),
+      aufPace: () => lastTurnPace(d.reps),
+      partPace: how => lastTurnPace(d.reps, how),
+      aufKnown: () => rows(d.reps, 'auf').length >= 10,
+      lookReach: () => lookTap(d.reps),
       get count() { return d.prefs.count || 0; },
+      // ---- this sitting: [{ id, ...the answer, out: it is out, try: as one of the first }], the newest first
+      session: (how, hand) => { fresh(); return all().filter(([, a]) => howOf(a) === how && (!hand || a.hand === hand.slice(0, 2))).map(([id, a]) => ({ ...a, id, case: a.id })).reverse(); },
+      takeOut: (...ids) => { fresh(); const l = ids.filter(id => acts()[id] && !acts()[id].out); for (const id of l) acts()[id].out = 1; if (l.length) recount(l); return l.length > 0; },
+      bringBack: id => change(id, { out: undefined, try: undefined }),
+      // the answer was another one than first said
+      amend: (id, x) => change(id, x),
+      // which of the first tries the next answer is (1 to 3), 0: they are over, or the drill was used before
+      trying(how) { const n = (d.prefs.tries || {})[how]; return n === undefined ? (d.reps.some(r => r[3] === how) ? 0 : 1) : n < TRIES ? n + 1 : 0; },
+      // a sitting that is long over is not offered any more
+      open(now = Date.now()) { fresh(); const l = all(); if (!l.length || now - l[l.length - 1][1].now <= SITTING) return; for (const [id] of l) delete acts()[id]; save([], l.map(([id]) => ['acts', id])); },
+      fresh,
     };
   }
-  return { chance, share, chains, solve, views, nearest, rivals, SEEN, lastTurn, loss, after, next, reach, store, middle, GAPS, BACK, NEAR };
+  /**
+   * Every alg once: { left: ids, the one not done for the longest first, back: missed or slow ones to do again, done, total }. Read off the
+   * repetitions since the start, so one that is taken out is asked again. off: what the taps themselves take
+   */
+  function once(cases, reps, { since, hand, how, off = 0 }) {
+    const of = new Map(cases.map(x => [x.id, x])), before = new Map(), run = new Map(), mix = id => { let h = since % 65521; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 65521; return h; };
+    for (const r of reps) {
+      if (!of.has(r[1]) || r[2] !== hand) continue;
+      if (r[0] < since) before.set(r[1], Math.max(r[0], before.get(r[1]) || 0)); else if (r[3] === how) { if (!run.has(r[1])) run.set(r[1], []); run.get(r[1]).push(r); }
+    }
+    const left = cases.filter(x => !run.has(x.id)).map(x => x.id).sort((a, b) => (before.get(a) || 0) - (before.get(b) || 0) || mix(a) - mix(b));
+    // missed: until it is right; slow: once more
+    const again = (l, x) => { const r = l[l.length - 1]; return !r[6] || (l.length === 1 && r[4] + r[5] - off > LATE * x.should); };
+    const back = [...run].filter(([id, l]) => again(l, of.get(id))).sort((a, b) => a[1][a[1].length - 1][0] - b[1][b[1].length - 1][0]).map(([id]) => id);
+    return { left, back, done: run.size, total: cases.length };
+  }
+  return { once, LATE, chance, share, chains, solve, views, nearest, rivals, SEEN, lastTurn, loss, after, next, reach, store, middle, GAPS, BACK, NEAR, TRIES, SIGHTS };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Drill };

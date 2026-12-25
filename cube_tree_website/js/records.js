@@ -10,7 +10,7 @@
 
 const Records = (() => {
   const B = typeof BigStore !== 'undefined' ? BigStore : require('./big-store.js').BigStore;
-  const HISTORY = 'cubetree.history', GONE = 'cubetree.gone', DRILL = 'cubetree.drill', KEYS = [HISTORY, GONE, DRILL], LINE = 'cubetree.new.', MOVED = 'cubetree.moved';
+  const HISTORY = 'cubetree.history', GONE = 'cubetree.gone', DRILL = 'cubetree.drill', KEYS = [HISTORY, GONE, DRILL], LINE = 'cubetree.new.', MOVED = 'cubetree.moved', ACTS = 'cubetree.acts';
   const SOLVES = 2000, REPS = 8000, PATIENCE = 3000;
   const at = (key, p) => (p ? `${key}:${p}` : key), parse = (t, none) => { try { return JSON.parse(t) || none; } catch (e) { return none; } }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -25,7 +25,7 @@ const Records = (() => {
   /** every repetition once; the memory of a case is that of the copy it was done on last: { drill, more: repetitions that are new }. most: kept at most */
   function mergeDrills(dA, dB, most = Infinity) {
     const key = r => r.slice(0, 4).join('|'), have = new Set((dA.reps || []).map(key)), more = (dB.reps || []).filter(r => !have.has(key(r))), reps = [...(dA.reps || []), ...more].sort((p, q) => p[0] - q[0]);
-    const last = (d) => { const m = new Map(); for (const r of d.reps || []) m.set(`${['look', 'auf'].includes(r[3]) ? r[3] : r[2]}|${r[1]}`, r[0]); return m; }, lA = last(dA), lB = last(dB), stats = {}, nA = (dA.prefs || {}).count || 0, nB = (dB.prefs || {}).count || 0, n = Math.max(nA, nB);
+    const last = (d) => { const m = new Map(); for (const r of d.reps || []) m.set(`${['look', 'auf', 'corners', 'edges'].includes(r[3]) ? r[3] : r[2]}|${r[1]}`, r[0]); return m; }, lA = last(dA), lB = last(dB), stats = {}, nA = (dA.prefs || {}).count || 0, nB = (dB.prefs || {}).count || 0, n = Math.max(nA, nB);
     for (const h of new Set([...Object.keys(dA.stats || {}), ...Object.keys(dB.stats || {})])) {
       const p = (dA.stats || {})[h] || {}, q = (dB.stats || {})[h] || {}; stats[h] = {};
       for (const c of new Set([...Object.keys(p), ...Object.keys(q)])) {
@@ -43,6 +43,9 @@ const Records = (() => {
     for (const s of Array.isArray(l) ? l : []) if (s && typeof s.scramble === 'string' && s.scramble && !once.has(s.scramble)) once.set(s.scramble, s);
     return { list: [...once.values()], gone: o(g), drill: { v: 1, reps: Array.isArray(d.reps) ? d.reps.filter(Array.isArray) : [], stats: Object.fromEntries(Object.entries(o(d.stats)).map(([k, v]) => [k, o(v)])), mixed: o(d.mixed), prefs: o(d.prefs) } };
   }
+  // In localStorage the drills of this sitting (drill.js) stand beside the list, with what tells that they belong to it as it is now
+  const listOf = d => [(d.prefs || {}).count || 0, d.reps.length, (d.reps[d.reps.length - 1] || [0])[0]].join();
+  const actsText = (acts, d) => JSON.stringify({ of: listOf(d), acts }), actsOf = (text, d) => { const x = parse(text, {}); return x.acts && x.of === listOf(d) ? x.acts : {}; };
   // tells whether a text is the one from before
   function print(texts) {
     let h = 0x811c9dc5, n = 0;
@@ -61,7 +64,7 @@ const Records = (() => {
     const uid = Math.random().toString(36).slice(2, 8);
     let how = big ? 'opening' : 'old', opened = null, count = 0, highest = 0, stuck = [];
     const get = k => { try { return small.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { small.setItem(k, v); return true; } catch (e) { return false; } }, unset = (k) => { try { small.removeItem(k); } catch (e) { /* blocked */ } };
-    const texts = p => Object.fromEntries(KEYS.map(k => [k, get(at(k, p))])), mem = (p) => { if (!held.has(p)) held.set(p, { map: new Map(), list: null, whole: false, solves: null, drill: null, d: null, gone: {} }); return held.get(p); };
+    const texts = p => Object.fromEntries(KEYS.map(k => [k, get(at(k, p))])), mem = (p) => { if (!held.has(p)) held.set(p, { map: new Map(), list: null, whole: false, solves: null, drill: null, d: null, acts: {}, gone: {} }); return held.get(p); };
     // (higher than any before it, also within a millisecond)
     const next = () => (highest = Math.max(now(), highest + 1));
 
@@ -91,12 +94,14 @@ const Records = (() => {
         m.map.set(op.scramble, { s: s && (was && s === was.s ? s : B.plain(s)), o: was && was.s ? was.o : op.o, t: op.t }); m.list = null;
         if (!s && was && was.s) m.gone[op.scramble] = op.t;
       } else if (op.k === 'gone') { m.map.set(op.scramble, { s: null, t: op.t, o: (m.map.get(op.scramble) || {}).o }); m.list = null; m.gone[op.scramble] = op.t; } else if (op.k === 'drill' && m.d) {
+        for (const [, rows, was] of op.cut || []) B.swap(m.d.reps, was, rows);
         m.d.reps.push(...op.rows);
         if (m.d.reps.length > REPS) m.d.reps.splice(0, m.d.reps.length - REPS);
         for (const [part, id, v] of op.parts) {
-          const of = part.startsWith('stats:') ? (m.d.stats[part.slice(6)] = m.d.stats[part.slice(6)] || {}) : m.d[part];
-          if (v === undefined || v === null) delete of[id]; else of[id] = part === 'prefs' && id === 'count' ? Math.max(of[id] || 0, v) : v;
+          const of = part === 'acts' ? m.acts : part.startsWith('stats:') ? (m.d.stats[part.slice(6)] = m.d.stats[part.slice(6)] || {}) : m.d[part];
+          if (v === undefined || v === null) delete of[id]; else of[id] = part === 'prefs' && id === 'count' && !op.cut ? Math.max(of[id] || 0, v) : v;
         }
+        for (const f of drilled) f();
       }
     }
     // (what was read while it was being written is behind)
@@ -114,9 +119,10 @@ const Records = (() => {
     function intoOld(op) {
       const t = read(texts(op.p));
       if (op.k === 'drill') {
-        const d = t.drill, r = d.reps; r.push(...op.rows.filter(x => !r.some(y => same(x, y))));
-        for (const [part, id, v] of op.parts) { const of = part.startsWith('stats:') ? (d.stats[part.slice(6)] = d.stats[part.slice(6)] || {}) : d[part]; if (v === undefined || v === null) delete of[id]; else of[id] = v; }
-        return set(at(DRILL, op.p), JSON.stringify({ ...d, reps: r.slice(-REPS) }));
+        const d = t.drill, r = d.reps, acts = actsOf(get(at(ACTS, op.p)), d); for (const [, rows, was] of op.cut || []) B.swap(r, was, rows); r.push(...op.rows.filter(x => !r.some(y => same(x, y))));
+        for (const [part, id, v] of op.parts) { const of = part === 'acts' ? acts : part.startsWith('stats:') ? (d.stats[part.slice(6)] = d.stats[part.slice(6)] || {}) : d[part]; if (v === undefined || v === null) delete of[id]; else of[id] = v; }
+        d.reps = r.slice(-REPS); set(at(ACTS, op.p), actsText(acts, d));
+        return set(at(DRILL, op.p), JSON.stringify(d));
       }
       const i = t.list.findIndex(s => s.scramble === op.scramble), was = t.list[i], s = op.k === 'solve' ? B.edit(was, op, op.scramble) : null;
       if ((was && B.when(was) > op.t) || (t.gone[op.scramble] || 0) > op.t) return true;
@@ -180,7 +186,8 @@ const Records = (() => {
       if (rows.length) keepSafe();
     }
     async function loadDrill(p, m) {
-      const { drill, singles } = await big.drill(p, REPS);
+      const { drill, acts, singles } = await big.drill(p, REPS);
+      m.acts = acts;
       if (m.d) { m.d.reps.splice(0, Infinity, ...drill.reps); Object.assign(m.d, { stats: { ...m.d.stats, ...drill.stats }, mixed: drill.mixed, prefs: drill.prefs }); } else m.d = drill;
       if (drill.reps.length) keepSafe();
       if (singles >= B.SINGLES) setTimeout(() => big.tidy(p, now()).catch(() => null), 2000);
@@ -219,23 +226,23 @@ const Records = (() => {
       await need('solves', p); await flush();
       if (how !== 'big') return null;
       let n = 0;
-      await big.change(p, (all) => {
+      await big.changeSolves(p, (all) => {
         const have = new Set(all.list.map(s => s.scramble)), more = [], gone = { ...all.gone };
         for (const s of list) if (s.scramble && !have.has(s.scramble)) { have.add(s.scramble); delete gone[s.scramble]; more.push(s); }
         n = more.length;
-        return n ? { data: { ...all, list: [...all.list, ...more].sort((a, b) => (b.t || 0) - (a.t || 0)), gone }, meta: all.meta } : null;
+        return n ? { list: [...all.list, ...more].sort((a, b) => (b.t || 0) - (a.t || 0)), gone } : null;
       });
       if (n) { tell(p); await whole(p); }
       return n;
     }
-    /** the drills of a profile: { data, write(repetitions, [part, id] of what changed) }, or null */
+    /** the drills of a profile: { data, acts, key(): one for the next repetitions, write(repetitions, [part, id] of what changed, key, [key, repetitions, the ones before] of changed ones) }, or null */
     function drill(storage, key) {
       const p = scopeOf(key, DRILL), m = p !== null && held.get(p);
       if (storage !== small || how !== 'big' || !m || !m.d) return null;
-      const of = part => (part.startsWith('stats:') ? m.d.stats[part.slice(6)] : m.d[part]);
+      const of = part => (part === 'acts' ? m.acts : part.startsWith('stats:') ? m.d.stats[part.slice(6)] : m.d[part]);
       // (it is in the memory already: only written)
-      return { data: m.d, write(rows, parts) {
-        const op = { p, k: 'drill', key: [next(), uid], rows, parts: parts.map(([part, id]) => [part, id, of(part)[id]]) }, line = keyOf(op);
+      return { data: m.d, get acts() { return m.acts; }, key: () => [next(), uid], write(rows, parts, key = [next(), uid], cut = undefined) {
+        const op = { p, k: 'drill', key, rows, parts: parts.map(([part, id]) => [part, id, of(part)[id]]), cut }, line = keyOf(op);
         stuck.push({ op, line: set(line, JSON.stringify(op)) ? line : null });
         flush();
       } };
@@ -250,7 +257,7 @@ const Records = (() => {
       if (!m || how !== 'big') return;
       m.map.clear(); m.list = null; m.whole = false; m.gone = {};
       if (m.solves) m.solves = loadSolves(op.p, m).catch(() => null);
-      if (m.drill) m.drill = loadDrill(op.p, m).catch(() => null);
+      if (m.drill) m.drill = loadDrill(op.p, m).then(() => { for (const f of drilled) f(); }, () => null);
     }
     function tell(p) { const k = keyOf(), m = held.get(p); if (set(k, JSON.stringify({ p, k: 'all' }))) unset(k); if (m) heard(LINE, JSON.stringify({ p, k: 'all' })); }
 
@@ -280,19 +287,20 @@ const Records = (() => {
       } catch (e) { if (was) profiles.restore(was, into, KEYS); else profiles.remove(p.id); return null; }
     }
     async function remove(id) {
-      profiles.remove(id); unset(at(MOVED, id));
+      profiles.remove(id); unset(at(MOVED, id)); unset(at(ACTS, id));
       if (await start() === 'big') await big.drop(id).catch(() => null);
       held.delete(id);
     }
 
     // asked for once there is something to lose; not where the browser would put a question on the screen for it
+    const drilled = [];
     let asked = false;
     function keepSafe() {
       if (asked || typeof navigator === 'undefined' || !navigator.storage || !navigator.storage.persist || /Firefox\//.test(navigator.userAgent)) return;
       asked = true;
       navigator.storage.persisted().then(is => is || navigator.storage.persist()).catch(() => null);
     }
-    return { start, need, whole, solves, add, drill, heard, bundle, restore, remove, lost: say, get how() { return how; }, most: () => (how === 'big' ? Infinity : REPS), settled: () => (how === 'big' ? flush() : Promise.resolve()), close: () => big && big.close() };
+    return { start, need, whole, solves, add, drill, onDrill: f => drilled.push(f), heard, bundle, restore, remove, lost: say, get how() { return how; }, most: () => (how === 'big' ? Infinity : REPS), settled: () => (how === 'big' ? flush() : Promise.resolve()), close: () => big && big.close() };
   }
 
   // ---- on a page ----
@@ -309,6 +317,6 @@ const Records = (() => {
     here = create({ small: siteStorage, idb, Range: window.IDBKeyRange, say: shared ? () => null : say, profiles: cubeProfiles });
     if (!shared) { window.addEventListener('storage', (e) => { if (e.storageArea === localStorage) here.heard(e.key, e.newValue); }); here.need({ 'solver.html': 'solves', 'solves.html': 'solves', 'train.html': 'drill' }[window.location.pathname.split('/').pop()]); }
   }
-  return { create, mergeSolves, mergeDrills, KEYS, REPS, get here() { return here; } };
+  return { create, mergeSolves, mergeDrills, actsText, actsOf, KEYS, REPS, get here() { return here; } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Records };

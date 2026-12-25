@@ -7,7 +7,7 @@
 
 const OfflineKeep = (() => {
   // the lists a choice needs; every set's names and the pairs for the other hand always, the algs page asks for them (as in sw.js)
-  const wanted = (names, kept) => Object.keys(names).filter(a => /^mirror\.|\/names\./.test(a) || (kept.sets.includes(a.split('/')[0]) && kept.hands.some(h => a.includes(`.${h}.json`))));
+  const wanted = (names, kept) => Object.keys(names).filter(a => /^(mirror\.|worth\/)|\/names\./.test(a) || (kept.sets.includes(a.split('/')[0]) && kept.hands.some(h => a.includes(`.${h}.json`))));
 
   // the sets and hands of a profile: those of its methods, the ones it knows, and what Reconstruct offers at the last pair
   function choice(profile, methodOf) {

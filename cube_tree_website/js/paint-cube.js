@@ -81,6 +81,8 @@ const PaintCube = (() => {
   }
   const known = (face) => { const l = new Float64Array(324); for (let i = 0; i < 54; i++) for (let c = 0; c < 6; c++) l[i * 6 + c] = face[i] === 'X' || face[i] === COLORS[c] ? 1 : 0; return l; };
 
+  /** All cubes together, each counted as much as its stickers are likely. */
+  const weight = (likes) => { const [a, b] = KINDS.map(K => count(K, weights(K, likes)).total); return a[0] * b[0] + a[1] * b[1]; };
   /** The chance of every color on every sticker, [sticker * 6 + color], among all cubes, each counted as much as its stickers are likely; null: no cube fits. */
   function chances(likes) {
     const w = KINDS.map(K => weights(K, likes)), c = KINDS.map((K, i) => count(K, w[i])), all = [0, 1].reduce((a, q) => a + c[0].total[q] * c[1].total[q], 0);
@@ -185,6 +187,6 @@ const PaintCube = (() => {
     return out.join('');
   }
 
-  return { SOLVED, EMPTY, COLORS, OPPOSITE, CENTERS, CORNERS, EDGES, PLACES, placeOf, read, wrong, fill, chances };
+  return { SOLVED, EMPTY, COLORS, OPPOSITE, CENTERS, CORNERS, EDGES, PLACES, placeOf, read, wrong, fill, chances, weight };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { PaintCube };

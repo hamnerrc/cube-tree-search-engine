@@ -9,7 +9,7 @@ const Rhythm = (() => {
   let loading = null;
   const model = () => (typeof TimeModel !== 'undefined' ? Promise.resolve() : loading || (loading = new Promise((ok, no) => {
     const s = document.createElement('script');
-    s.src = 'js/time-model.js?v=29969769';
+    s.src = 'js/time-model.js?v=29969846';
     s.onload = ok;
     s.onerror = () => { loading = null; s.remove(); no(new Error('time model')); };
     document.head.appendChild(s);

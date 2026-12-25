@@ -65,4 +65,7 @@ again.add({ ...rep, id: 'coll/a', hand: '2h', alg: 'A', ok: true }); assert.deep
   const L = Drill.store({ getItem: () => null, setItem() {} }, 'x'), r = { id: 'pll/t@0', hand: '2h', alg: 'A', rec: 1, should: 2, ok: true, said: 'U' }; assert.ok(L.ring(r.id, 'A')); L.auf({ ...r, now: T, cued: true }); assert.ok(!L.ring(r.id, 'A') && L.ring(r.id, 'B')); assert.strictEqual(L.data.reps.length, 0); L.auf({ ...r, now: T, ok: false }); assert.ok(L.ring(r.id, 'A')); assert.strictEqual(L.data.reps.length, 1);
 }
 
+// on a cube: after a miss only that step is noted, the one before it was right
+{ const m = { x: {}, getItem(k) { return this.x[k] ?? null; }, setItem(k, v) { this.x[k] = v; } }, d = Drill.store(m, 'd'), parts = [{ id: 'oll/1', alg: 'R', rec: 0.4, turn: 1 }, { id: 'pll/2', alg: 'U', rec: 0.5, turn: 1.5 }], done = bad => { const n = d.data.reps.length; d.solve({ now: 1.7e12 + n * 1e4, hand: '2h', time: 4, bad, parts }); return d.data.reps.slice(n).map(r => [r[1], r[6]]); };
+  assert.deepStrictEqual([done(-1), done(1), done(0)], [[['oll/1', 1], ['pll/2', 1]], [['pll/2', 0]], [['oll/1', 0]]]); }
 console.log(`drill passes: PLL and OLL odds right; in 300 repetitions the missed case came ${n('c5')} times, the slow one ${n('c9')}, others ${Math.min(...often)} to ${Math.max(...often)}`);

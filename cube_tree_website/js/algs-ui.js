@@ -17,7 +17,7 @@
   const loadNames = async (set) => { if (!NAMES[set]) NAMES[set] = await AlgData.names(set); return NAMES[set]; };
   const loadAllNames = () => Promise.all(MAN.sets.map(s => loadNames(s.id)));
   let view = { set: 'oll', sub: {}, show: 'all', look: 'cases' };   // look: 'cases' (pictures) or 'review' (each case with its best algs)
-  let learnMode = false;
+  let learnMode = false, worth = false;      // (worth: the list of what to learn next stands in place of a set)
   let marks = { known: {}, learning: {}, main: {}, own: {}, sets: [] };
 
   // developer mode: algs.html?dev=1 turns it on in this browser, ?dev=0 off
@@ -145,7 +145,8 @@
     document.querySelector('.tab[href^="train.html"]').href = `train.html#set/${view.set}`;
     if (!box.children.length) {
       let list = null, menu = null;
-      const mine = mySets();
+      const mine = mySets(), next = worthPlan() && el('button', 'set-item worth-item', caption('worth.title'));
+      if (next) { next.type = 'button'; next.addEventListener('click', () => { $('alg-search').value = ''; if (!worth) pushHash('worth'); leavePlace(); worth = true; updateSearch(); window.scrollTo(0, 0); }); box.appendChild(next); }
       const order = [...MAN.sets.filter(s => mine.includes(s.id)).sort((a, b) => mine.indexOf(a.id) - mine.indexOf(b.id)).map(s => ({ ...s, menu: 'Chosen method' })), ...MAN.sets.filter(s => !mine.includes(s.id))];
       for (const s of order) {
         if (s.menu !== menu) {
@@ -160,28 +161,29 @@
         b.dataset.set = s.id;
         b.title = CAPTIONS[`algs.subset.${s.id}`] || s.title;
         b.append(el('span', 'set-name', s.name), el('span', 'set-count'));
-        b.addEventListener('click', () => { $('alg-search').value = ''; if (s.id !== view.set) pushHash(s.id); if (sel) sel.linked = false; leavePlace(); openSet(s.id); if (wide.matches) toPlace(); });
+        b.addEventListener('click', () => { $('alg-search').value = ''; if (worth || s.id !== view.set) pushHash(s.id); if (sel) sel.linked = false; leavePlace(); openSet(s.id); if (wide.matches) toPlace(); });
         // (its cases are on their way before the click)
         b.addEventListener('pointerenter', () => { loadNames(s.id).catch(() => null); const S = AlgData.set(s.id); if (S.whole) AlgData.subset(s.id, 0, hand()).catch(() => null); });
         list.appendChild(el('li')).appendChild(b);
       }
       // the simple page starts with the sets of the method alone
       if (mine.length && simpleLook(profile()) && mine.includes(view.set)) {
-        const rest = [...box.children].slice(1), all = el('button', 'link-btn all-sets', caption('algs.allSets'));
+        const rest = [...box.querySelectorAll('.menu-group')].slice(1), all = el('button', 'link-btn all-sets', caption('algs.allSets'));
         for (const x of rest) x.hidden = true;
         all.type = 'button';
         all.addEventListener('click', () => { for (const x of rest) x.hidden = false; all.remove(); });
         box.appendChild(all);
       }
     }
-    box.querySelectorAll('.set-item').forEach((b) => {
+    box.querySelectorAll('.worth-item').forEach((b) => { if (worth) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    box.querySelectorAll('.set-item[data-set]').forEach((b) => {
       const s = AlgData.set(b.dataset.set), n = knownCount(s.id);
-      if (b.dataset.set === view.set) { b.setAttribute('aria-current', 'true'); b.closest('details').open = true; } else b.removeAttribute('aria-current');
+      if (b.dataset.set === view.set && !worth) { b.setAttribute('aria-current', 'true'); b.closest('details').open = true; } else b.removeAttribute('aria-current');
       b.lastChild.textContent = n ? `${n}/${s.n}` : String(s.n);
     });
     // (on a phone the sets stand in one row, which starts at the one that is open)
     const now = box.querySelector('[aria-current]');
-    if (now && tabAt !== view.set) { tabAt = view.set; const r = now.getBoundingClientRect(), w = box.getBoundingClientRect(); if (r.left < w.left || r.right > w.right) box.scrollLeft += r.left - w.left - (w.width - r.width) / 2; }
+    if (now && tabAt !== (worth ? 'worth' : view.set)) { tabAt = worth ? 'worth' : view.set; const r = now.getBoundingClientRect(), w = box.getBoundingClientRect(); if (r.left < w.left || r.right > w.right) box.scrollLeft += r.left - w.left - (w.width - r.width) / 2; }
   }
   function knownCount(set) {
     if (marks.sets.includes(set)) return AlgData.set(set).n;
@@ -194,7 +196,7 @@
   const places = new Map();
   let placeOf = null;
   const placeKey = () => [view.set, currentSubs().length > 1 ? '' : currentSubs()[0], view.show, view.look, view.order].join('|');
-  function leavePlace() { if (wide.matches && !$('alg-search').value) places.set(placeKey(), window.scrollY); }
+  function leavePlace() { if (wide.matches && !worth && !$('alg-search').value) places.set(placeKey(), window.scrollY); }
   function toPlace() { placeOf = { key: placeKey(), y: places.get(placeKey()) || 0 }; if (!placeOf.y) { placeOf = null; window.scrollTo(0, 0); } }
   // (once the cases down to there are drawn)
   function atPlace(all) {
@@ -203,7 +205,7 @@
     window.scrollTo(0, placeOf.y); placeOf = null;
   }
   function openSet(set) {
-    view.set = set;
+    view.set = set; worth = false;
     saveView();
     updateSearch();
   }
@@ -589,7 +591,20 @@
     document.querySelectorAll('#grid-tools [data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === view.look)));
     $('learn-mode').hidden = view.look === 'review';
   }
+  const worthPlan = () => { const p = profile(), m = p && p.answers && p.answers.method && methodById(p.answers.method[Hand.get()]); return !!(MAN && MAN.worth && m) && AlgWorth.planOf(m, set => marks.sets.includes(set)); };
+  async function renderWorth() {
+    searchView(); const mine = turn, grid = $('case-grid'); closePanel(); list = [];
+    $('match-list').hidden = true; grid.hidden = false; grid.className = 'case-grid'; $('set-name').textContent = caption('worth.title'); renderMenu(); message('algs.loading');
+    let data; try { [data] = await Promise.all([AlgData.getJSON(`worth/worth.json?v=${MAN.worth.worth}`), loadAllNames()]); } catch (e) { if (mine === turn) message('algs.loadFailed'); return; }
+    if (mine !== turn) return;
+    const p = profile(), show = () => AlgWorth.draw({ box: grid, note: $('subset-note'), data, hand: hand(), method: methodById(p.answers.method[Hand.get()]), names: set => NAMES[set], set: id => AlgData.set(id), mark: markOf, nick: name => NICKNAMES[`oll/${name.toLowerCase().replace(' ', '-')}`],
+      setMark: (set, ids, mark) => setMark(set, ids, mark), load: (set, k) => AlgData.subset(set, k, hand()), picture: (c, set, state) => picture(c, set, state),
+      open: (set, k, i) => { view.sub[set] = AlgData.set(set).subs[k][0]; view.show = 'all'; pushHash(NAMES[set][k][i][0]); sel = last[set] = { set, k, i, linked: true }; openSet(set); openCase(set, k, i); } });
+    show();
+  }
   async function renderSet() {
+    if (worth && worthPlan()) return renderWorth();
+    worth = false;
     const mine = ++turn, S = AlgData.set(view.set), h = hand();
     $('match-list').hidden = true;
     $('search-note').textContent = '';
@@ -705,7 +720,7 @@
   let sheet = null;    // the pasted sheet the worker is reading: { id, got }
   function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29969769');
+      worker = new Worker('js/alg-search-worker.js?v=29969846');
       worker.onmessage = (e) => {
         if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
@@ -1306,7 +1321,7 @@
     changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
     left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
   });
-  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29969769', 'js/solve-share.js?v=29969769', 'js/alg-paste.js?v=29969769'].map(script));
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29969846', 'js/solve-share.js?v=29969846', 'js/alg-paste.js?v=29969846'].map(script));
   async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
   // a link's algs; false: it holds none for a set there is
   async function openAlgLink() {
@@ -1364,7 +1379,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29969769');
+        await script('js/sheet.js?v=29969846');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -1403,6 +1418,7 @@
   }
   // #set, or #set/case; old links name a case by the set its id belongs to
   async function openHash() {
+    if (location.hash === '#worth') { clearTimeout(hashTimer); $('alg-search').value = ''; worth = true; updateSearch(); return true; }
     if (/^#algs=/.test(location.hash)) { if (!await openAlgLink()) { setHash(view.set); updateSearch(); $('search-note').textContent = caption('algs.share.bad'); } return true; }
     const m = /^#([a-z0-9-]+)(?:\/(.+))?$/.exec(location.hash || '');
     if (!m || !AlgData.set(m[1])) return false;

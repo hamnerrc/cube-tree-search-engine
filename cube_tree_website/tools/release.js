@@ -47,6 +47,7 @@ function release(site) {
   // (the index of the typed algs)
   const under = d => fs.readdirSync(at(`data/algs/${d}`), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? under(`${d}/${e.name}`) : [`${d}/${e.name}`]));
   if (man.index) for (const f of under('index')) { const h = man.index[f.split('/')[1].replace('.json', '')]; if (h && f.endsWith('.json')) list(`${f}?v=${h}`); }
+  if (man.worth) list(`worth/worth.json?v=${man.worth.worth}`);
   if (man.mirror) list(`mirror.json?v=${man.mirror}`);
   return { v, pages, late: late.map(add), files, lists };
 }

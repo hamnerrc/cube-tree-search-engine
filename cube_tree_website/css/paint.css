@@ -6,8 +6,8 @@
 }
 @media (max-width: 900px) { .scramble-nav { justify-content: flex-start; } }
 .paint {
-    --cell: clamp(22px, min((100vw - 51px) / 12, (100vh - 356px) / 9), 38px);
-    --cell: clamp(22px, min((100vw - 51px) / 12, (100dvh - 356px) / 9), 38px);
+    --cell: clamp(22px, min((100vw - 51px) / 12, (100vh - 412px) / 9), 38px);
+    --cell: clamp(22px, min((100vw - 51px) / 12, (100dvh - 412px) / 9), 38px);
     width: min(520px, calc(100vw - 16px)); max-width: none;
     max-height: calc(100vh - 16px);
     /* (its top stays where it is: the colors do not move under the finger when a sentence gets longer) */
@@ -66,3 +66,30 @@ button.sticker { cursor: pointer; }
 .paint-foot .btn { min-height: 34px; }
 .paint-foot .primary { margin-left: auto; }
 .paint-foot .primary:disabled { opacity: 0.4; }
+
+.paint-photos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.paint-photos .btn { min-height: 34px; }
+.paint-photos .hint { flex: 1 1 200px; margin: 0; }
+.paint .photo-foot, .paint-photo { display: none; }
+.with-photo .photo-foot { display: flex; }
+.with-photo .paint-photo { display: block; }
+.with-photo :is(.paint-photos, .paint-net, .paint-hold, #paint-random, .paint-foot:not(.photo-foot)) { display: none; }
+.paint-colors.idle { opacity: 0.35; pointer-events: none; }
+.photo-stage { position: relative; display: grid; place-items: center; height: clamp(180px, min(100vw - 40px, 100vh - 290px), 440px); }
+.photo-view { display: block; width: min(100%, var(--shape, 1) * clamp(180px, min(100vw - 40px, 100vh - 290px), 440px)); aspect-ratio: var(--shape, 1); border-radius: 4px; background: #161616; touch-action: none; user-select: none; -webkit-user-select: none; }
+.photo-view.busy > g, .photo-view.busy > path { visibility: hidden; }
+.photo-lines { fill: none; stroke: #ffffff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; filter: drop-shadow(0 0 1px #000000); }
+.photo-cell polygon { fill: transparent; cursor: pointer; }
+.photo-cell.chosen polygon { stroke: var(--link); stroke-width: 4px; vector-effect: non-scaling-stroke; }
+.photo-mark { pointer-events: none; }
+.photo-mark[data-color=""] { display: none; }
+.photo-mark circle { fill: var(--fill); stroke: #161616; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.photo-mark text { fill: var(--mark); font-weight: 700; font-family: var(--sans); text-anchor: middle; dominant-baseline: central; }
+.photo-point { cursor: grab; }
+.photo-point:focus { outline: none; }
+.photo-point .reach { fill: transparent; }
+.photo-point .ring { fill: rgba(255, 255, 255, 0.35); stroke: #d628d6; stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.photo-point:focus-visible .ring { fill: #ffffff; }
+.photo-loupe { position: absolute; top: 6px; left: 6px; width: 96px; height: 96px; border: 2px solid #ffffff; border-radius: 50%; background: #161616; pointer-events: none; }
+.photo-loupe[hidden] { display: none; }
+.photo-loupe.right { left: auto; right: 6px; }

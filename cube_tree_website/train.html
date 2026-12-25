@@ -5,10 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree · Trainer</title>
-    <link rel="stylesheet" href="styles.css?v=29969769">
-    <script src="js/profile.js?v=29969769"></script>
-    <script src="js/big-store.js?v=29969769"></script>
-    <script src="js/records.js?v=29969769"></script>
+    <link rel="stylesheet" href="styles.css?v=29969846">
+    <link rel="stylesheet" href="css/trainer.css?v=29969846">
+    <script src="js/profile.js?v=29969846"></script>
+    <script src="js/big-store.js?v=29969846"></script>
+    <script src="js/records.js?v=29969846"></script>
 </head>
 
 <body>
@@ -31,91 +32,79 @@
     </header>
 
     <main class="algs-main train-main">
-        <nav class="set-menu" id="train-menu" aria-label="what to train"></nav>
-        <section class="set-window train-window" aria-labelledby="train-title">
-            <div class="train-head">
-                <h2 id="train-title"></h2>
-                <label id="train-level-box" title="By how long the best solution takes">Difficulty <select class="select" id="train-level"></select></label>
-                <div class="seg" id="drill-how" role="group" aria-label="how" hidden><button type="button" class="chip" data-how="screen" aria-pressed="true" title="The case on screen, any cube in your hands">On screen</button><button type="button" class="chip" data-how="cube" aria-pressed="false" title="A scramble, then the last layer in one go">On a cube</button><button type="button" class="chip" data-how="look" aria-pressed="false" title="Recognition only: tell a case from the ones most like it">Look-alikes</button><button type="button" class="chip" data-how="auf" aria-pressed="false" title="Which turn is left after the alg, read off one sticker before you do it">AUF</button></div>
-                <label id="drill-scope-box" hidden>Cases <select class="select" id="drill-scope"></select></label>
-                <label id="train-clock-box"><input type="checkbox" id="train-inspect"> Inspection</label>
-                <button type="button" class="btn" id="train-day">Daily challenge</button>
+        <nav class="drill-menu" id="train-menu" aria-label="drills">
+            <button type="button" class="btn" id="train-menu-open" aria-expanded="false" aria-controls="train-menu-list"></button>
+            <ul class="set-list" id="train-menu-list"></ul>
+        </nav>
+        <section class="frame" id="frame" data-state="stopped" aria-labelledby="train-title">
+            <div class="frame-head">
+                <h2 id="train-title"></h2><span class="frame-of" id="frame-of"></span>
+                <button type="button" class="btn" id="frame-stop" hidden><span data-caption="frame.stop"></span> <kbd>esc</kbd></button>
             </div>
-            <div class="drill" id="drill" hidden>
-                <div class="drill-field" id="drill-field" data-phase="start">
-                    <canvas id="drill-cube" class="drill-cube" role="img" aria-label="the case"></canvas>
-                    <p class="drill-scramble" id="drill-scramble"></p>
-                    <span class="drill-clock" id="drill-clock" role="timer"></span>
-                    <p class="drill-hint" id="drill-hint" role="status" aria-live="polite"></p>
-                    <div class="drill-result" id="drill-result" hidden></div>
-                </div>
-                <div class="drill-lists" id="drill-lists"></div>
+            <div class="frame-setup" id="frame-setup">
+                <p class="frame-said" id="frame-said" role="status" hidden></p>
+                <p class="frame-intro" id="frame-intro"></p>
+                <div class="settings-rows" id="frame-settings"></div>
+                <div class="frame-lists" id="frame-lists"></div>
             </div>
-            <div class="drill" id="ahead" hidden>
-                <div class="drill-field" id="ahead-field" data-phase="start">
-                    <canvas id="ahead-cube" class="drill-cube" role="img" aria-label="the cube"></canvas>
-                    <p class="ahead-moves" id="ahead-moves"></p>
-                    <p class="drill-hint" id="ahead-hint" role="status" aria-live="polite"></p>
-                    <div class="drill-result" id="ahead-result" hidden></div>
-                </div>
-                <div class="drill-lists" id="ahead-lists"></div>
+            <div class="case-picker" id="case-picker" hidden></div>
+            <div class="frame-field" id="frame-field" hidden>
+                <div class="frame-question" id="frame-question" role="status" aria-live="polite"></div>
+                <div class="frame-cubebox"><canvas class="frame-cube" id="frame-cube" role="img" aria-label="the cube"></canvas><span class="frame-clock" id="frame-clock" role="timer" hidden></span></div>
+                <p class="frame-hint" id="frame-hint" role="status" aria-live="polite"></p>
+                <div class="frame-answer" id="frame-answer"></div>
             </div>
-            <div class="train-body" id="train-body">
-                <div class="train-left">
-                    <canvas id="train-cube" class="train-cube" aria-label="the cube"></canvas>
-                    <span class="train-clock" id="train-clock" role="timer" hidden></span>
-                </div>
-                <div class="train-right">
-                    <p class="train-kind" id="train-kind"></p>
-                    <p class="train-problem" id="train-problem"></p>
-                    <div class="train-form">
-                        <span class="train-buttons"><button type="button" class="btn primary" id="train-go"></button>
-                        <kbd>space</kbd> <button type="button" class="btn" id="train-show" data-caption="train.show"></button></span>
-                    </div>
-                    <div class="train-answer" id="train-answer" aria-live="polite"></div>
-                    <details class="own-add" id="train-other" hidden><summary data-caption="train.other"></summary>
-                        <form class="own-form" id="train-form"><input type="text" class="input" id="train-own" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Your solution" aria-label="your solution" aria-describedby="train-note"><button type="submit" class="btn" data-caption="train.grade"></button></form>
-                    </details>
-                    <p class="own-note" id="train-note" role="status" aria-live="polite"></p>
-                </div>
+            <div class="frame-foot">
+                <button type="button" class="btn primary" id="frame-go" disabled><span data-caption="frame.start"></span> <kbd>space</kbd></button>
+                <span id="frame-more"></span>
             </div>
-            <details class="train-history" id="train-history" hidden>
-                <summary id="train-history-title"></summary>
-                <div id="train-history-body"></div>
-            </details>
+            <section class="session" id="session" aria-labelledby="session-title" hidden>
+                <div class="session-head"><h3 id="session-title" data-caption="session.title"></h3><span class="session-sum" id="session-sum" role="status"></span></div>
+                <button type="button" class="btn session-toggle" id="session-toggle" aria-expanded="false" aria-controls="session-list"></button>
+                <p class="session-none" data-caption="session.none"></p>
+                <ol class="session-list" id="session-list"></ol>
+                <p class="session-note" id="session-tries" data-caption="session.tries" hidden></p>
+                <div class="session-foot" id="session-foot" hidden><span class="session-keys"><kbd>backspace</kbd> <span data-caption="session.keys"></span> <kbd>Z</kbd> <span data-caption="session.keys.back"></span></span><button type="button" class="btn" id="session-all" data-caption="session.all"></button></div>
+            </section>
         </section>
     </main>
 
-    <script src="js/methods.js?v=29969769"></script>
-    <script src="js/hand.js?v=29969769"></script>
-    <script src="js/offline-keep.js?v=29969769"></script>
-    <script src="js/pace.js?v=29969769"></script>
-    <script src="js/captions.js?v=29969769"></script>
-    <script src="js/info.js?v=29969769"></script>
-    <script src="js/segmented.js?v=29969769"></script>
-    <script src="js/skill-levels.js?v=29969769"></script>
-    <script src="js/options.js?v=29969769"></script>
-    <script src="js/moves.js?v=29969769"></script>
-    <script src="js/step-names.js?v=29969769"></script>
-    <script src="js/move-pad.js?v=29969769"></script>
-    <script src="js/options-ui.js?v=29969769"></script>
-    <script src="js/facelet-cube.js?v=29969769"></script>
-    <script src="js/pixel-cube.js?v=29969769"></script>
-    <script src="js/rhythm.js?v=29969769"></script>
-    <script src="js/alg-tools.js?v=29969769"></script>
-    <script src="js/case-diagram.js?v=29969769"></script>
-    <script src="js/alg-data.js?v=29969769"></script>
-    <script src="js/random-state-scramble.js?v=29969769"></script>
-    <script src="js/scrambles.js?v=29969769"></script>
-    <script src="js/step-search.js?v=29969769"></script>
-    <script src="js/method-guide.js?v=29969769"></script>
-    <script src="js/train.js?v=29969769"></script>
-    <script src="js/drill.js?v=29969769"></script>
-    <script src="js/stay-awake.js?v=29969769"></script>
-    <script src="js/drill-ui.js?v=29969769"></script>
-    <script src="js/ahead.js?v=29969769"></script>
-    <script src="js/ahead-ui.js?v=29969769"></script>
-    <script src="js/train-ui.js?v=29969769"></script>
+    <script src="js/methods.js?v=29969846"></script>
+    <script src="js/hand.js?v=29969846"></script>
+    <script src="js/offline-keep.js?v=29969846"></script>
+    <script src="js/pace.js?v=29969846"></script>
+    <script src="js/captions.js?v=29969846"></script>
+    <script src="js/info.js?v=29969846"></script>
+    <script src="js/segmented.js?v=29969846"></script>
+    <script src="js/skill-levels.js?v=29969846"></script>
+    <script src="js/options.js?v=29969846"></script>
+    <script src="js/moves.js?v=29969846"></script>
+    <script src="js/step-names.js?v=29969846"></script>
+    <script src="js/move-pad.js?v=29969846"></script>
+    <script src="js/options-ui.js?v=29969846"></script>
+    <script src="js/facelet-cube.js?v=29969846"></script>
+    <script src="js/pixel-cube.js?v=29969846"></script>
+    <script src="js/rhythm.js?v=29969846"></script>
+    <script src="js/alg-tools.js?v=29969846"></script>
+    <script src="js/case-diagram.js?v=29969846"></script>
+    <script src="js/alg-data.js?v=29969846"></script>
+    <script src="js/random-state-scramble.js?v=29969846"></script>
+    <script src="js/scrambles.js?v=29969846"></script>
+    <script src="js/step-search.js?v=29969846"></script>
+    <script src="js/method-guide.js?v=29969846"></script>
+    <script src="js/train.js?v=29969846"></script>
+    <script src="js/drill.js?v=29969846"></script>
+    <script src="js/stay-awake.js?v=29969846"></script>
+    <script src="js/ahead.js?v=29969846"></script>
+    <script src="js/train-session.js?v=29969846"></script>
+    <script src="js/train-frame.js?v=29969846"></script>
+    <script src="js/case-picker.js?v=29969846"></script>
+    <script src="js/drill-cases.js?v=29969846"></script>
+    <script src="js/drill-algs.js?v=29969846"></script>
+    <script src="js/recog-parts.js?v=29969846"></script>
+    <script src="js/drill-recog.js?v=29969846"></script>
+    <script src="js/drill-steps.js?v=29969846"></script>
+    <script src="js/drill-ahead.js?v=29969846"></script>
 </body>
 
 </html>

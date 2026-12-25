@@ -1,6 +1,6 @@
 /**
  * Look-ahead practice, the rules: which pairs a cube has, where the next one goes while this one is turned, and three places to tell that from.
- * No page here: ahead-ui.js has that. Cubes are 54 letters, each the face its colour belongs to when the solve starts (U R F D L B).
+ * No page here: drill-ahead.js has that. Cubes are 54 letters, each the face its colour belongs to when the solve starts (U R F D L B).
  */
 'use strict';
 

@@ -66,7 +66,10 @@ pair at once, a multislot two pairs at once).
   with W Y G B R O. What the known ones force is filled in and marked, an
   impossible piece is ringed and named, and what stays grey may be filled in
   at random, which the button and the title of the solve say. The result is
-  a scramble like any other.
+  a scramble like any other. A photo (`js/paint-photo-ui.js`,
+  `js/paint-photo.js`) of three sides fills in what is clear in it, a second
+  one from the opposite corner the rest; both are read on the device, and a
+  sticker that is not sure stays grey.
 - **Setup** asks speed, inspection, goals, cross colours, the last
   layer they use (2-look, full OLL/PLL, COLL, ZBLL) and their last-slot
   sets (each switches its set on).
@@ -274,6 +277,10 @@ meant to replace an alg database: **OLL** (57 cases), **PLL** (21),
   `localStorage` as before. Each new one is first a line in `localStorage` (`cubetree.new.*`), so that a page closed
   at once loses nothing. The lists from before were copied and compared, and stay in `localStorage` as they were
   (`cubetree.moved` says when). Tests: `test/records.test.js`, `old-copies.test.js`, `store-browser.js`.
+- **Trainer**: one frame (`js/train-frame.js`) for every drill, each a file of its own; settings only while stopped.
+  Every answer of a sitting can be taken out of the session and brought back, and then nothing of it is left in any
+  number. Tests: `test/session.test.js`, `case-picker.test.js`, `drill.test.js`, `session-browser.js`,
+  `drill-browser.js`, `ahead-browser.js`, `train-steps-browser.js`; with searches `train-browser.js`.
 - **Every alg is verified** before it ships: start state and end goal, on two
   separate cubes (`research/tools/test.sh export`).
 - **On the solving screen**: once the F2L is solved, lines typed after it

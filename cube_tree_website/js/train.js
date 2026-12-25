@@ -1,6 +1,6 @@
 /**
  * The problems of the Train page: scrambles (random, of a chosen difficulty, or the day's), which holds a solver's cross colours
- * allow, what a typed solution says, which case comes next, and the history. No page here: train-ui.js has that.
+ * allow, what a typed solution says, which case comes next, and the history. No page here: drill-steps.js has that.
  */
 'use strict';
 
@@ -85,17 +85,62 @@ const Train = (() => {
     while (n < toks.length && /^[xyz]/.test(toks[n])) n++;
     return { hold: toks.slice(0, n).join(' '), moves: toks.slice(n).join(' ') };
   }
+  // What was trained: { steps, prefs }. What was taken out of this sitting is kept beside it (`out`) until the sitting is over: a pause of an hour.
+  // Look-ahead keeps its level in prefs, and the answers of the sitting with the level before them (`ahead`, for each hand)
+  const SITTING = 3600e3, TRIES = 3, idOf = r => [r.t, r.step, r.hand].join('|');
   function store(storage, key) {
-    let d = null;
-    try { d = JSON.parse(storage.getItem(key) || 'null'); } catch (e) { d = null; }
-    if (!d || typeof d !== 'object') d = {};
-    d = { steps: d.steps || [], prefs: d.prefs || {} };
-    const save = () => { try { storage.setItem(key, JSON.stringify(d)); } catch (e) { if (typeof Records !== 'undefined' && Records.here) Records.here.lost('store.full'); /* kept until the page closes */ } };
+    let d = null, text = null;
+    const read = (t) => { let x = null; try { x = JSON.parse(t || 'null'); } catch (e) { x = null; } if (!x || typeof x !== 'object') x = {}; return { steps: x.steps || [], prefs: x.prefs || {}, out: x.out || [], ahead: x.ahead || {} }; };
+    const item = () => { try { return storage.getItem(key); } catch (e) { return null; } };
+    d = read(text = item());
+    // (written by another tab meanwhile)
+    const fresh = () => { const t = item(); if (t === text || !t) return false; text = t; Object.assign(d, read(t)); return true; };
+    const save = () => { try { const { out, ahead, ...x } = d, t = JSON.stringify({ ...x, ...(out.length ? { out } : {}), ...(Object.keys(ahead).length ? { ahead } : {}) }); storage.setItem(key, t); text = t; } catch (e) { if (typeof Records !== 'undefined' && Records.here) Records.here.lost('store.full'); /* kept until the page closes */ } };
+    const byTime = (a, b) => a.t - b.t, tried = (k, n) => { if (n) d.prefs.tries = { ...d.prefs.tries, [k]: n }; };
+    // the end of a list of { t }, back to the last long pause
+    function sitting(l, now) { let i = l.length, t = now; while (i && t - l[i - 1].t <= SITTING) t = l[--i].t; return l.slice(i); }
+    const steps = () => { const l = [...d.steps.slice(-500), ...d.out].sort(byTime); return sitting(l, l.length ? l[l.length - 1].t : 0); };
+    const tidy = (now) => { const l = steps(); if (d.out.length && (!l.length || now - l[l.length - 1].t > SITTING)) { d.out = []; return true; } const left = d.out.filter(r => l.includes(r)), less = left.length < d.out.length; d.out = left; return less; };
+    const level = hand => (d.prefs.ahead || {})[hand] || { dark: 0, last: [] }, setLevel = (hand, x) => { d.prefs.ahead = { ...d.prefs.ahead, [hand]: x }; }, answers = hand => (d.ahead[hand] || { acts: [] }).acts;
+    const again = (hand) => { const { from, acts } = d.ahead[hand]; setLevel(hand, acts.reduce((x, a) => (a.out ? x : Ahead.next(x, a.ok)), from)); };
+    const change = (hand, ids, x) => { fresh(); const l = answers(hand).filter(a => ids.includes(String(a.t))); if (!l.length) return false; for (const a of l) { delete a.out; delete a.try; Object.assign(a, x); } again(hand); save(); return true; };
     return {
       data: d,
-      pref(k, v) { if (v === undefined) return d.prefs[k]; d.prefs[k] = v; save(); return v; },
-      save,
-      addStep(r) { d.steps.push(r); if (d.steps.length > HISTORY_MAX) d.steps.splice(0, d.steps.length - HISTORY_MAX); save(); },
+      pref(k, v) { if (v === undefined) return d.prefs[k]; fresh(); d.prefs[k] = v; save(); return v; },
+      fresh,
+      // which of the first tries the next one is (1 to 3), 0: they are over, or the drill was used before
+      trying(k) { const n = (d.prefs.tries || {})[k]; return n === undefined ? ((k === 'ahead' ? Object.keys(d.prefs.ahead || {}).length : d.steps.length) ? 0 : 1) : n < TRIES ? n + 1 : 0; },
+      // a step that was turned or answered, also once more when the answer changed: found by its time. try: one of the first, it does not count
+      addStep(r, n = 0) {
+        fresh(); tidy(r.t);
+        const at = l => (r.t ? l.findIndex(x => idOf(x) === idOf(r)) : -1), i = at(d.steps), k = at(d.out);
+        if (i >= 0) d.steps[i] = r; else if (k >= 0) d.out[k] = { ...r, ...(d.out[k].try ? { try: 1 } : {}) }; else if (n) { d.out.push({ ...r, try: 1 }); tried('steps', n); } else { d.steps.push(r); if (d.steps.length > HISTORY_MAX) d.steps.splice(0, d.steps.length - HISTORY_MAX); }
+        save();
+        return idOf(r);
+      },
+      // ---- this sitting, the newest first: [{ id, ...the record, out, try }]
+      session: hand => { const l = steps(); return l.filter(r => r.hand === hand).map(r => ({ ...r, id: idOf(r), out: d.out.includes(r) ? 1 : undefined })).reverse(); },
+      takeOut(...ids) { fresh(); const l = d.steps.filter(r => ids.includes(idOf(r))); if (!l.length) return false; d.steps = d.steps.filter(r => !l.includes(r)); d.out.push(...l); d.out.sort(byTime); save(); return true; },
+      bringBack(id) { fresh(); const r = d.out.find(x => idOf(x) === id); if (!r) return false; d.out.splice(d.out.indexOf(r), 1); const { try: t, ...x } = r; let i = d.steps.length; while (i && d.steps[i - 1].t > r.t) i--; d.steps.splice(i, 0, x); save(); return true; },
+      // a sitting that is long over is not offered any more
+      open(now = Date.now()) { fresh(); let less = tidy(now); for (const h of Object.keys(d.ahead)) { const l = answers(h); if (!l.length || now - l[l.length - 1].t > SITTING) { delete d.ahead[h]; less = true; } } if (less) save(); },
+      // the level of look-ahead ({ dark, last }), and its answers: { t, ok, pair }
+      ahead: {
+        level,
+        add(hand, a, n = 0) {
+          fresh();
+          let l = answers(hand); if (!l.length || a.t - l[l.length - 1].t > SITTING) d.ahead[hand] = { from: level(hand), acts: l = [] };
+          if (l.length >= 500) { const from = l.splice(0, 100).reduce((x, y) => (y.out ? x : Ahead.next(x, y.ok)), d.ahead[hand].from); d.ahead[hand].from = from; }
+          while (l.length && l[l.length - 1].t >= a.t) a.t++;      // (found by its time)
+          l.push(n ? { ...a, out: 1, try: 1 } : a); tried('ahead', n);
+          setLevel(hand, n ? level(hand) : Ahead.next(level(hand), a.ok));
+          save();
+          return String(a.t);
+        },
+        session: hand => answers(hand).map(a => ({ ...a, id: String(a.t) })).reverse(),
+        takeOut: (hand, ...ids) => change(hand, ids, { out: 1 }),
+        bringBack: (hand, id) => change(hand, [id], {}),
+      },
     };
   }
   // seconds lost against the best, the last n answers of a step
