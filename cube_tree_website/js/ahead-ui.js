@@ -104,7 +104,8 @@ const AheadPage = (() => {
     f.dataset.look = '1';
     $('ahead-moves').textContent = phase === 'see' ? it.q.moves : '';
     const text = caption(`ahead.hint.${phase === 'again' ? 'turn' : phase}`, it ? pairName(it.q.pair) : {});
-    $('ahead-hint').textContent = phase === 'see' && said ? `${said} ${text}` : text;
+    if (phase === 'start') $('ahead-hint').replaceChildren(...Pace.words('ahead.hint.start', {}, Hand.get()));
+    else $('ahead-hint').textContent = phase === 'see' && said ? `${said} ${text}` : text;
     r.hidden = phase !== 'pick' && phase !== 'done';
     r.replaceChildren();
     if (phase === 'pick') {

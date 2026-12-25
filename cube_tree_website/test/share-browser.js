@@ -47,7 +47,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send, base }) => 
   assert.deepStrictEqual(seen[ONE], [ROUX, '2h', 'Roux 9.87', '9.87']); assert.deepStrictEqual([seen[TWO][0].trim(), ...seen[TWO].slice(1)], [SHORT, 'oh', '', '']);
   await click('#scramble-prev'); await sleep(400); assert.strictEqual(await ev('Hand.get()'), seen[await ev(`${q('#scramble-display')}.textContent`)][1]);
   await click('#shared-note button'); assert.strictEqual(await ev("document.querySelectorAll('.history-solve').length"), 2); await click('#history-close');
-  await type('solution-input', 'R U R'); await click('#new-scramble-btn'); await sleep(400); await ev("(()=>{const s=document.querySelector('#theme-select');s.value='dark';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()"); await sleep(400);
+  await type('solution-input', 'R U R'); await click('#new-scramble-btn'); await sleep(400); await ev("(()=>{OptionsDrawer.open();document.getElementById('settings').close();const s=document.querySelector('#theme-select');s.value='dark';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()"); await sleep(400);
   assert.strictEqual(await saved(), mine);
   // back to one's own
   await ev(`${q('#shared-note a')}.click()`); await sleep(1200); await until("document.readyState === 'complete'"); assert.strictEqual(await ev('location.hash'), ''); assert.ok(await ev(`${q('#shared-note')}.hidden`)); assert.strictEqual(await ev(`${q('#scramble-pos')}.textContent.split('/')[1]`), '2');

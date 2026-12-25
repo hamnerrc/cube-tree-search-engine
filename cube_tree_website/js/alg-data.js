@@ -31,7 +31,10 @@ const AlgData = (() => {
   const chunks = new Map(); // "set/sub.hand" -> cases
   const chunkKey = (set, k, hand) => `${set}/${byId[set].subs[k][0]}.${hand}`;
   const stm = alg => alg.split(' ').filter(t => !/^[xyz]/.test(t)).length;
-  const expandAlg = ([alg, pre, post, cs, cost, , ...src]) => ({ alg, pre: AUF[pre], post: typeof post === 'string' ? post : AUF[post], cs, cost, src, stm: stm(alg) });
+  // open: the slots an alg of a pair needs open besides its own (OPEN's bits), 0 for one that keeps them
+  const OPEN = ['FR', 'FL', 'BL', 'BR'];
+  const expandAlg = ([alg, pre, post, cs, cost, flags, ...src]) => ({ alg, pre: AUF[pre], post: typeof post === 'string' ? post : AUF[post], cs, cost, open: flags >> 2, src, stm: stm(alg) });
+  const openSlots = a => OPEN.filter((_, i) => a.open >> i & 1);
   // a case's algs are unpacked when first read: a grid of cases needs only the top one's time
   class Case {
     constructor([sub, state, algs, proven = 0]) { this.sub = sub; this.state = state; this.raw = algs; this.proven = !!proven; }
@@ -52,11 +55,14 @@ const AlgData = (() => {
     const f = n && 'URFDLB'[[0, 1, 2, 3, 4, 5].find(k => applyAlgorithm(SOLVED_FACELETS, alg)[9 * k + 4] === SOLVED_FACELETS[4])];
     return !n || f === 'U' ? n : f + ['', '', '2', "'"][n];
   }
+  // (an open slot becomes the one across)
+  const across = f => (f & 3) | (f >> 2 & 5) << 3 | (f >> 2 & 10) << 1;
+  const mirrorRow = ([alg, pre, post, ...rest], u, b, last) => [AlgTools.mirrorAlg(alg), (4 - pre + u) % 4, typeof post === 'string' ? after(AlgTools.mirrorAlg(post), b) : last ? lastTurn(AlgTools.mirrorAlg(alg), (4 - post + b) % 4) : 0, rest[0], rest[1], across(rest[2]), ...rest.slice(3)];
   class MirrorCase extends Case {
     constructor(own, from, u = 0, b = 0) { super([own.sub, own.state, null, from.proven]); this.from = from; this.u = u; this.b = b; }
     get raw() {
       if (!this.turned) {
-        this.turned = this.from.raw.map(([alg, pre, post, ...rest]) => [AlgTools.mirrorAlg(alg), (4 - pre + this.u) % 4, typeof post === 'string' ? after(AlgTools.mirrorAlg(post), this.b) : this.last ? lastTurn(AlgTools.mirrorAlg(alg), (4 - post + this.b) % 4) : 0, ...rest]);
+        this.turned = this.from.raw.map(r => mirrorRow(r, this.u, this.b, this.last));
       }
       return this.turned;
     }
@@ -65,10 +71,11 @@ const AlgData = (() => {
   const base2 = hand => hand.slice(0, 2), other = hand => hand.endsWith('m');
   const pairsOf = async (set) => (await getJSON(`mirror.json?v=${man.mirror || byId[set].v.names}`))[set] || null;
   async function mirrored(set, k, hand) {
-    const h = base2(hand), own = await subset(set, k, h), pairs = await pairsOf(set);
+    // (the mirror image of a front right pair is in the set of the front left one)
+    const h = base2(hand), own = await subset(set, k, h), found = await pairsOf(set), there = (found && found.set) || set, pairs = found && found.set ? found.pairs : found;
     const last = byId[set].last, alone = c => Object.assign(new MirrorCase({ sub: c.sub, state: AlgTools.mirrorState(c.state) }, c), { last });
     if (!pairs) return own.map(alone);
-    const need = [...new Set(pairs[k].filter(Boolean).map(p => p[0]))], from = Object.fromEntries(await Promise.all(need.map(async j => [j, await subset(set, j, h)])));
+    const need = [...new Set(pairs[k].filter(Boolean).map(p => p[0]))], from = Object.fromEntries(await Promise.all(need.map(async j => [j, await subset(there, j, h)])));
     return own.map((c, i) => { if (!pairs[k][i]) return alone(c); const [j, x, u, b] = pairs[k][i]; return Object.assign(new MirrorCase(c, from[j][x], u, b), { last }); });
   }
   // the cases of subset k of a set, in the order of names(set)[k]
@@ -93,5 +100,5 @@ const AlgData = (() => {
   const rec = (set, hand) => byId[set].rec[base2(hand)];
   const seconds = (set, a, hand) => rec(set, hand) + a.cs / 100;
 
-  return { manifest, names, subset, whole, loaded, seconds, rec, set: id => byId[id], sets: () => (man ? man.sets : []), stm, sources: a => a.src.map(i => man.sources[i]), AUF, getJSON };
+  return { manifest, names, subset, whole, loaded, seconds, rec, set: id => byId[id], sets: () => (man ? man.sets : []), stm, sources: a => a.src.map(i => man.sources[i]), openSlots, mirrorRow, AUF, getJSON };
 })();

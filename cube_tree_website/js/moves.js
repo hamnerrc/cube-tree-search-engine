@@ -24,11 +24,6 @@ const Moves = (() => {
     return algs.map((a, i) => ({ a, i, no: allowed(a.alg, l) ? 0 : 1, c: cost(a) + m * count(a.alg, 'M') })).sort((x, y) => x.no - y.no || x.c - y.c || x.i - y.i).map(x => x.a);
   }
   const key = () => `${letters()}${avoidM() ? '+m' : ''}`;
-  function set(patch) {
-    const p = cubeProfiles && cubeProfiles.active();
-    if (p) cubeProfiles.update(p.id, { prefs: patch });
-    listeners.forEach(f => f());
-  }
-  return { TYPES, never, avoidM, any, allowed, order, key, letters, count, set, onChange: f => listeners.push(f) };
+  return { TYPES, never, avoidM, any, allowed, order, key, letters, count, refresh: () => listeners.forEach(f => f()), onChange: f => listeners.push(f) };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Moves };

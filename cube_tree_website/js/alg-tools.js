@@ -100,6 +100,20 @@ const AlgTools = (() => {
     return null;
   }
 
+  // An alg of a pair may need other slots open: the fit with as few of them as possible, open: their bits (FR, FL, BL, BR).
+  const FEWEST = [...Array(16).keys()].sort((a, b) => a.toString(2).replace(/0/g, '').length - b.toString(2).replace(/0/g, '').length || a - b);
+  function fitPair(roles, state, toks) {
+    for (const open of FEWEST) {
+      const slots = [0, 1, 2, 3].filter(i => open >> i & 1);
+      if (slots.some(i => roles[4 + i] !== 'P')) continue;      // (the case's own)
+      const free = [...roles], left = [...state];
+      for (const i of slots) { free[4 + i] = free[16 + i] = 'F'; for (const x of [...CORNERS[4 + i], ...EDGES[8 + i]]) left[x] = '.'; }
+      const f = fit(free.join(''), left.join(''), toks);
+      if (f) return { ...f, open };
+    }
+    return null;
+  }
+
   // Sets with several finished states (EOLR; Mehta's, where the D layer may be off): the states the listed
   // algs leave. algs: [[state, pre, alg, post], ...] of the set's cases; the answer holds each in every hold.
   function finishedStates(algs) {
@@ -194,6 +208,6 @@ const AlgTools = (() => {
     for (let i = toks.length; i > 0; i = best[i][2][0]) out.unshift([toks.slice(best[i][2][0], i), best[i][2][2]]);
     return out;
   }
-  return { short, mirrorAlg, mirrorState, recolour, act, inverse, clean, merged, solvedView, endHold, ends, fit, finishedStates, fitFinished, faceTurns, sameTurnsKey, triggers, U_OF, NAME };
+  return { short, mirrorAlg, mirrorState, recolour, act, inverse, clean, merged, solvedView, endHold, ends, fit, fitPair, finishedStates, fitFinished, faceTurns, sameTurnsKey, triggers, U_OF, NAME };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { AlgTools };

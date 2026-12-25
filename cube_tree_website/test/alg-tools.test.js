@@ -31,14 +31,16 @@ for (const S of MAN.sets.filter(OPEN)) {
   S.half = new Set(cs.filter((_, i) => i % 2).map(c => c[1]));
   FINISHED[S.id] = T.finishedStates(cs.filter((_, i) => i % 2).flatMap(c => c[2].map(a => [c[1], AUF[a[1]], a[0], POST(a[2])])));
 }
-const fits = (S, state, toks) => (OPEN(S) ? T.fitFinished(state, toks, FINISHED[S.id], S.menu === 'Mehta') : T.fit(S.roles, state, toks));
+const fits = (S, state, toks) => (S.menu === 'F2L' ? T.fitPair(S.roles, state, toks) : OPEN(S) ? T.fitFinished(state, toks, FINISHED[S.id], S.menu === 'Mehta') : T.fit(S.roles, state, toks));
 test('every listed alg fits its case, with U turns that solve it', () => {
   let same = 0, n = 0; const bad = {};
   for (const [S, c, a] of SAMPLE) {
     if (OPEN(S) && S.half.has(c[1])) continue;
     const toks = a[0].split(' '), f = fits(S, c[1], toks);
     if (!f) { (bad[S.id] = bad[S.id] || []).push(a[0]); continue; }
-    assert.strictEqual(T.act([...c[1]], [f.pre, ...toks, ...f.post.split(' ')]).join(''), f.end, `${S.id} ${a[0]}`);
+    const left = T.act([...c[1]], [f.pre, ...toks, ...f.post.split(' ')]);      // (a slot left open is not part of the end)
+    assert.strictEqual((f.open ? left.map((x, i) => (f.end[i] === '.' ? '.' : x)) : left).join(''), f.end, `${S.id} ${a[0]}`);
+    if (S.menu === 'F2L') assert.strictEqual(f.open, a[5] >> 2, `${S.id} ${a[0]}: the slots it needs open`);
     n++; if (f.pre === AUF[a[1]]) same++;
   }
   console.log(`  ${n} algs; the same first U turn as in the list for ${same}`);

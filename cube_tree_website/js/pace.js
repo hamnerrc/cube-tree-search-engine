@@ -33,22 +33,19 @@ const Pace = (() => {
     if (!of) return f;
     return f * Math.max(of.set ? ofSet(of.set, h) : 1, of.method ? ofMethod(of.method, h) : 1) / (chosen() === 'own' ? ofMethod((a.method || {})[h], h) : 1);
   }
-  function set(v) {
-    const p = profile();
-    if (p) cubeProfiles.update(p.id, { prefs: { pace: v } });
-    bind();
-    listeners.forEach(f => f());
+  // whose times these are, in words: 'at your speed', 'at a 12 s average'
+  function who(hand) {
+    const v = chosen(), h = (hand || '2h').slice(0, 2);
+    if (v !== 'own' && v !== 'fastest') return caption('pace.average', { s: v });
+    return caption(v === 'own' && factorOf('own', (profile() || {}).answers, h) > 1 ? 'pace.own' : 'pace.fastest');
   }
-  function bind() {
-    document.querySelectorAll('select.pace-select').forEach((s) => {
-      if (!s.options.length) {
-        for (const [v, name] of CHOICES) s.add(new Option(name, v));
-        s.addEventListener('change', () => set(s.value));
-      }
-      s.value = chosen();
-    });
+  // a sentence with {who} in it, as nodes: those words open Options where the speed is chosen
+  function words(key, vars, hand, link = true) {
+    const [before, after = ''] = caption(key, { ...vars, who: '\u0000' }).split('\u0000'), can = link && !!profile() && typeof OptionsDrawer !== 'undefined', b = document.createElement(can ? 'button' : 'span');
+    b.textContent = who(hand);
+    if (can) { b.type = 'button'; b.className = 'link-btn whose'; b.title = caption('pace.title'); b.addEventListener('click', () => OptionsDrawer.open('pace', b)); }
+    return [before, b, after];
   }
-  if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind(); }
-  return { among, factor, factorOf, FASTEST, onChange: f => listeners.push(f), text: (s, hand, of) => `${(s * factor(hand, of)).toFixed(2)} s` };
+  return { among, factor, factorOf, FASTEST, CHOICES, chosen, who, words, refresh: () => listeners.forEach(f => f()), onChange: f => listeners.push(f), text: (s, hand, of) => `${(s * factor(hand, of)).toFixed(2)} s` };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Pace };

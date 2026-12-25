@@ -34,7 +34,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await ev("(()=>{document.getElementById('train-own').value=TrainPage.state.now.list[0].moves+\" R R'\";document.getElementById('train-form').requestSubmit();return 1})()"); await until("document.querySelector('.train-row.own')", 5000);
   assert.match(await txt('#train-answer h3'), /^Yours is 0\.\d\d s slower than the best$/); assert.strictEqual(await txt('.train-row.own .n'), '–'); assert.strictEqual((await past()).length, 2);
   // only looked at: no record; the clock while turning also without the inspection clock
-  await key(' '); await until("TrainPage.state.now && !TrainPage.state.now.shown && TrainPage.state.now.done", 8000); await click('#train-show'); assert.strictEqual(await txt('#train-answer h3'), 'Best solutions'); await click('#train-inspect'); await key(' ');
+  await key(' '); await until("TrainPage.state.now && !TrainPage.state.now.shown && TrainPage.state.now.done", 8000); await click('#train-show'); assert.strictEqual(await txt('#train-answer h3'), 'Best solutions at your speed'); await click('#train-inspect'); await key(' ');
   await until("TrainPage.state.now && !TrainPage.state.now.shown && TrainPage.state.now.done", 8000); assert.strictEqual((await past()).length, 2); assert.ok(await hid('#train-clock')); await key(' '); assert.ok(!await hid('#train-clock')); await key(' ');
   // turned, not said which: kept all the same when the next one comes
   await key(' '); await sleep(200); l = await past(); assert.ok(l.length === 3 && l[2].own === null && l[2].turn >= 0);

@@ -1,23 +1,9 @@
 const FACES = ['U', 'D', 'R', 'L', 'F', 'B'];
 const TURN_MODIFIERS = ['', "'", '2'];
 const OPPOSITES = { U: 'D', D: 'U', R: 'L', L: 'R', F: 'B', B: 'F' };
-const STORAGE_KEY = 'cubetree.criteria';
 const SESSION_STATE_KEY = 'cubetree.session';
-
-
-// Always on (no checkbox): the pro move set and cross optimisation.
-const ALWAYS_ON_OPTIONS = ['cross_opt', 'pro_moves'];
-// Results-page view settings (multislot, wide moves, filters,
-// filter, page size).
-const VIEW_PREFS_KEY = 'cubetree.view';
-const RETIRED_OPTIONS = ['simplified_pseudo', 'multislotting'];
-// Saved-criteria format; 2: the time limit is null for none (was 60 by default).
-const CRITERIA_VERSION = 4;
-// Every saved setting is kept per profile (profile.js;
-// unscoped where profile.js is not loaded, e.g. Node tests).
-// (where a profile's things are kept: profile.js)
-const siteStore = () => (typeof siteStorage !== 'undefined' ? siteStorage : localStorage);
-const scopedKey = (base) => (typeof profileKey === 'function' ? profileKey(base) : base);
+// (what Options keeps, and where: options.js)
+if (typeof module !== 'undefined' && module.exports) Object.assign(globalThis, require('./options.js'));
 
 const sample = (array) => array[Math.floor(Math.random() * array.length)];
 const isRedundantMove = (curr, prev) => curr === prev || OPPOSITES[curr] === prev;
@@ -80,53 +66,9 @@ function persistAndNavigate() {
         ? rawContent.split('\n').map(line => line.trim()).filter(Boolean)
         : [typeof Scrambles !== 'undefined' ? Scrambles.now() : generateScramble()];
 
-    const getCheckedValues = (selector) =>
-        Array.from(document.querySelectorAll(selector), cb => cb.value);
-
-    const searchCriteria = {
-        colors: getCheckedValues('#colors-group input[type="checkbox"]:checked'),
-        advanced: getCheckedValues('[data-group="advanced"] input[type="checkbox"]:checked'),
-        scrambles
-    };
-
-    siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...searchCriteria, version: CRITERIA_VERSION })));
+    const { colors, advanced } = SiteOptions.criteria();
+    siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ colors, advanced, scrambles, version: CRITERIA_VERSION })));
     window.location.href = 'solver.html';
-}
-
-function restoreCheckboxState() {
-    const rawState = siteStore().getItem(scopedKey(STORAGE_KEY));
-    if (!rawState) return;
-
-    const { colors = [], advanced = [] } = normalizeCriteria(JSON.parse(rawState));
-
-    const checkMatching = (selector, values) => {
-        document.querySelectorAll(selector).forEach(cb => {
-            cb.checked = values.includes(cb.value);
-        });
-    };
-
-    // no colour saved: the search uses white (solver-ui.js getCheckedColors), and so does the form
-    checkMatching('#colors-group input[type="checkbox"]', colors.length ? colors : ['white']);
-    checkMatching('[data-group="advanced"] input[type="checkbox"]', advanced);
-}
-
-function normalizeCriteria(criteria) {
-    const advanced = (criteria.advanced || []).filter(o => !RETIRED_OPTIONS.includes(o) && !ALWAYS_ON_OPTIONS.includes(o));
-    const out = { ...criteria, advanced: [...advanced, ...ALWAYS_ON_OPTIONS] };
-    const legacy = {};
-    if ((criteria.advanced || []).includes('multislotting')) legacy.multislot = true;
-    delete out.maxSolutions;
-    delete out.timeLimit;
-    delete out.searchConfig;
-    delete out.lookaheadDepth;
-    delete out.lookaheadBreadth;
-    if (Object.keys(legacy).length) out.legacyView = legacy;
-    return out;
-}
-
-function loadSearchCriteria() {
-    const rawState = siteStore().getItem(scopedKey(STORAGE_KEY));
-    return rawState ? normalizeCriteria(JSON.parse(rawState)) : null;
 }
 
 // scrambles: of the solves in a shared link
@@ -1514,7 +1456,6 @@ if (typeof document !== 'undefined') {
             // A corrupt saved blob only loses the restored values, not the page.
             try {
                 restoreTextareaState();
-                restoreCheckboxState();
             } catch (err) {
                 console.warn('Saved settings could not be restored', err);
             }
@@ -1537,7 +1478,6 @@ if (typeof document !== 'undefined') {
             window.sharedSolves = shared.solves;
             criteria = criteriaFromProfile({ colors: shared.colours }, shared.solves.map(x => x.scramble));
             restoreTextareaState();
-            restoreCheckboxState();
         }
         try {
             criteria = criteria || loadSearchCriteria();
@@ -1546,7 +1486,6 @@ if (typeof document !== 'undefined') {
         }
         if (!criteria || !criteria.scrambles?.length) {
             criteria = criteriaFromProfile(criteria);
-            if (criteria) restoreCheckboxState(); // the form shows the search just saved
         }
         if (!criteria) {
             const display = document.getElementById('scramble-display');

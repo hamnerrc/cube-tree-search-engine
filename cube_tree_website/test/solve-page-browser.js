@@ -19,12 +19,12 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   // whose times
   const set = (sel, v) => ev(`(()=>{const s=document.querySelector('${sel}');s.value='${v}';s.dispatchEvent(new Event('change',{bubbles:true}));return 1})()`);
   // (the same alg in both: the search may still be finding better ones)
-  P = await picks(); await set('.pace-select', 'fastest'); const fast = await picks(), same = P.map(p => [p, fast.find(f => f.alg === p.alg)]).filter(x => x[1]);
+  await ev("(OptionsDrawer.open(),document.getElementById('settings').close(),1)"); P = await picks(); await set('#pace-select', 'fastest'); const fast = await picks(), same = P.map(p => [p, fast.find(f => f.alg === p.alg)]).filter(x => x[1]);
   const K = await ev("cubeProfiles.active().answers.speed / Pace.FASTEST['2h']");
   assert.ok(same.length); for (const [p, f] of same) assert.ok(Math.abs(parseFloat(p.time) - K * parseFloat(f.time)) < 0.018, `${p.time} is not ${K.toFixed(2)} x ${f.time}`);
   await set('#metric-select', 'etm'); assert.ok((await picks()).every(p => /ETM$/.test(p.count)));
   await set('#theme-select', 'system'); assert.strictEqual(await ev('document.documentElement.dataset.theme'), await ev("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'")); await set('#theme-select', 'light');
-  for (const t of ['display', 'steps', 'll', 'advanced']) { await ev(`(()=>{const d=document.getElementById('settings');if(!d.open)document.getElementById('settings-btn').click();document.querySelector('[data-tab=${t}]').click();return 1})()`); await sleep(120); await shot(`options-${t}`); }
+  for (const t of ['display', 'steps', 'hands', 'll']) { await ev(`(()=>{const d=document.getElementById('settings');if(!d.open)document.getElementById('settings-btn').click();document.querySelector('[data-tab=${t}]').click();return 1})()`); await sleep(120); await shot(`options-${t}`); }
   // one step in, then a colour more: the solution stays, the search starts again
   await ev("document.getElementById('settings').close()");
   await ev("document.querySelector('#picks .pick').click()"); console.log(`first pair after ${await until(done, 60000)} ms`);
@@ -54,7 +54,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   const link = await ev('window.copied'), shared = await ev(`SolveShare.unpack(${JSON.stringify(link.slice(link.indexOf('#')))})`);
   assert.ok(link.includes('solver.html#share=')); assert.strictEqual(shared.solves[0].scramble, SCRAMBLE); assert.strictEqual(shared.solves[0].text, solution.trim());
   // the history: a new scramble with a step under the solver's own names, then the first solve opened again
-  await ev("(()=>{const i=document.querySelector('[aria-label=\"name for cross\"]');i.value='Cross!';i.dispatchEvent(new Event('change'));return 1})()");
+  await ev("(()=>{const i=document.querySelector('[aria-label=\"name for cross\"]');i.value='Cross!';i.dispatchEvent(new Event('change',{bubbles:true}));return 1})()");
   await ev("document.getElementById('new-scramble-btn').click()"); await sleep(300); assert.strictEqual(await ev("document.getElementById('solution-input').value"), '');
   await until(done, 60000); const kind = await ev("document.querySelector('#picks .pick').click(), document.getElementById('solution-input').value"); assert.match(kind, /\/\/ (Cross!|x+cross)/); await sleep(400);
   await ev("document.getElementById('history-btn').click()"); assert.strictEqual(await ev("document.querySelectorAll('.history-solve').length"), 2); await shot('history');

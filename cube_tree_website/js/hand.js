@@ -27,6 +27,8 @@ const Hand = (() => {
   }
   // the lists' name for the hand: '2h', 'oh', and '2hm', 'ohm' mirrored
   const key = () => get() + (mirrored() ? 'm' : '');
+  // the switch was used on this profile, or an average for one hand is known: the simple page has it only then
+  function used() { let kept = null; try { kept = store().getItem(storeKey()); } catch (e) { /* blocked */ } const p = typeof cubeProfiles !== 'undefined' && cubeProfiles && cubeProfiles.active(); return !!kept || get() === 'oh' || Number(p && p.answers && p.answers.speedOh) > 0; }
   // the profile's hands changed
   function refresh() { render(); listeners.forEach(f => f(get())); }
   function set(h) {
@@ -39,6 +41,7 @@ const Hand = (() => {
   function render() {
     document.querySelectorAll('.hand-switch').forEach((box) => {
       box.hidden = !!only();
+      box.classList.toggle('in-use', used());
       box.setAttribute('role', 'group');
       box.setAttribute('aria-label', 'two-handed or one-handed');
       if (!box.children.length) {
@@ -56,15 +59,18 @@ const Hand = (() => {
       [...box.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hand === get())));
     });
   }
-  window.addEventListener('storage', (e) => {
-    if (store() !== localStorage || e.key !== storeKey() || !e.newValue || e.newValue === hand) return;
-    hand = e.newValue;
+  // changed in another tab
+  function reread() {
+    const was = get();
+    hand = null;
+    if (get() === was) return;
     render();
     listeners.forEach(f => f(hand));
-  });
+  }
+  window.addEventListener('storage', (e) => { if (store() === localStorage && e.key === storeKey() && e.newValue) reread(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
-  return { get, set, mirrored, key, refresh, onChange: f => listeners.push(f) };
+  return { get, set, mirrored, key, refresh, reread, onChange: f => listeners.push(f) };
 })();
 
 // sw.js keeps what was opened. Not on a local copy, where files change without a new version

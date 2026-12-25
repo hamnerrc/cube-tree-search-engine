@@ -12,8 +12,7 @@ require('./browser-page')(async ({ ev, until, shot, go }) => {
   const pairs = "/pair/.test(document.getElementById('picks').textContent) && document.querySelectorAll('#picks .pick').length > 1";   // (the search for them goes on for minutes after the first ones are shown)
   await until(done, 90000); assert.strictEqual(await loaded(), 0, 'the older search is not loaded'); assert.strictEqual(await ev("typeof SpellingSearch"), 'undefined');
   const first = await picks();
-  assert.ok(await ev("document.getElementById('simple-pseudo-wrap').hidden"));
-  await press('#settings-btn'); await press('[data-tab=advanced]'); await press('input[value=full_pseudo]');
+  await press('#settings-btn'); await press('[data-tab=steps]'); assert.ok(await ev("document.getElementById('simple-pseudo-wrap').hidden")); await press('input[value=full_pseudo]');
   await until("!document.getElementById('simple-pseudo-wrap').hidden"); assert.ok(await ev("document.getElementById('simple-pseudo').checked"), 'simple pseudo is on by itself');
   await shot('pseudo-options'); await ev("document.getElementById('settings').close()");
   await until("typeof PseudoSolverHelper !== 'undefined'", 20000); assert.strictEqual(await loaded(), OLD.length);
@@ -21,6 +20,6 @@ require('./browser-page')(async ({ ev, until, shot, go }) => {
   await press('#picks .pick'); console.log(`a pair after ${await until(pairs, 120000)} ms`, (await picks()).slice(0, 3)); await shot('pseudo-pair');
   const simple = await picks(); await press('#simple-pseudo'); await until(pairs, 120000); const all = await picks();
   assert.ok(await ev("!document.getElementById('simple-pseudo').checked")); console.log('every pseudo pair:', all.slice(0, 3)); assert.ok(simple.length && all.length);
-  await go('solver.html'); assert.ok(await ev("!document.getElementById('simple-pseudo').checked"), 'the choice is kept');
+  await go('solver.html'); await ev("(OptionsDrawer.open(),document.getElementById('settings').close(),1)"); assert.ok(await ev("!document.getElementById('simple-pseudo').checked"), 'the choice is kept');
   console.log('pseudo passes');
 });

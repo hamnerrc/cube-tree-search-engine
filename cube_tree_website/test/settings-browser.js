@@ -5,7 +5,7 @@ const assert = require('assert');
 require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   const set = (label, v) => ev(`(()=>{const s=document.querySelector('[aria-label="${label}"]');s.value='${v}';if(s.value!=='${v}')throw new Error('${label}: no ${v}');s.dispatchEvent(new Event(s.tagName==='SELECT'?'change':'input',{bubbles:true}));return 1})()`);
   const next = async () => { await ev("document.getElementById('onboard-next').click()"); await sleep(300); await until("location.pathname.endsWith('solver.html') && document.readyState==='complete' && !!window.treeFor"); };
-  const options = () => ev("[...document.querySelectorAll('[data-group=advanced] input, #multislot, #pair-planning')].filter(x=>x.checked).map(x=>x.id||x.value).sort()");
+  const options = () => ev("(OptionsDrawer.open(),document.getElementById('settings').close(),1) && [...document.querySelectorAll('[data-group=advanced] input, #multislot, #pair-planning')].filter(x=>x.checked).map(x=>x.id||x.value).sort()");
   const edit = async (average) => { await go('index.html?profiles'); await until("!!document.querySelector('[aria-label=average]')"); await set('average', average); await next(); return options(); };
   await go('index.html'); await until("!!document.getElementById('welcome-start')"); await shot('welcome'); assert.strictEqual(await ev("document.querySelectorAll('.welcome-list li').length"), 3);
   await ev("document.getElementById('welcome-start').click()"); await until("!!document.querySelector('[aria-label=average]')");
@@ -26,7 +26,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   assert.strictEqual(await ev('cubeLook().key'), 'stickerless-blind'); await ev("document.getElementById('info-btn').click()"); assert.match(await ev("document.querySelector('.info-body').innerText"), /^Shortcuts\s+←/); await shot('help'); await ev("document.querySelector('.info-dialog .close-btn').click()"); await ev("(()=>{cubeProfiles.update(cubeProfiles.active().id,{prefs:{stickers:'usual',plastic:'black'}});return 1})()"); console.log('colour-blind stickers, white and stickerless cubes');
   // the algs page: the method's sets first, for each hand; recognition and execution
   await go('algs.html#oll'); const first = () => ev("[...document.querySelectorAll('#set-tabs .set-list')][0].innerText.replace(/\\s+/g,' ')");
-  await until("document.querySelectorAll('.set-item').length > 30"); assert.match(await first(), /^OLL 57\S* PLL 21/);
+  await until("document.querySelectorAll('.set-item').length > 30"); assert.match(await first(), /^F2L front right 41 OLL 57\S* PLL 21/);
   await ev("document.querySelector('[data-hand=oh]').click()"); await sleep(500); assert.match(await first(), /^CMLL 42/); console.log('OH with Roux: CMLL first');
   await until("document.querySelectorAll('.case-tile').length > 50"); await ev("document.querySelector('.case-tile').click()"); await until("document.querySelectorAll('.alg-move').length > 3"); await sleep(400); await shot('case');
   assert.ok(await ev("document.querySelector('.alg-move').scrollWidth <= document.querySelector('.alg-move').clientWidth"));

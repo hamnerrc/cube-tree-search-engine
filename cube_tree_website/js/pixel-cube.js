@@ -195,7 +195,9 @@ class PixelCube {
     if (shadow) this.theme.shadow = hexToRgb(shadow);
     this.draw();
   }
-  resetView() { this.yaw = PixelCube.DEFAULT_YAW; this.pitch = PixelCube.DEFAULT_PITCH; this.zoom = 1; this.draw(); }
+  // which side it is seen from: the turn of the whole cube that would bring that side to the front ('', y, y2, y')
+  setSide(turn = '') { if (turn === (this.side || '')) return; this.side = turn; this.resetView(); }
+  resetView() { this.yaw = PixelCube.DEFAULT_YAW + ({ y: -1, y2: 2, "y'": 1 }[this.side] || 0) * Math.PI / 2; this.pitch = PixelCube.DEFAULT_PITCH; this.zoom = 1; this.draw(); }
   zoomBy(factor) {
     if (!Number.isFinite(factor) || factor <= 0) return;
     this.zoom = Math.max(PC_ZOOM[0], Math.min(PC_ZOOM[1], this.zoom * factor));
@@ -283,7 +285,48 @@ class PixelCube {
   draw() { if (!this._due) this._due = requestAnimationFrame(() => { this._due = 0; this._draw(); }); }
   // (a frame of an animation, or a picture to be read)
   drawNow() { if (this._due) cancelAnimationFrame(this._due); this._due = 0; this._draw(); }
-  _draw() { if (this.img) this._pixels(); else if (this.W) this._shapes(); }
+  _draw() { if (this.img) this._pixels(); else if (this.W) this._shapes(); if (this.arrow && !this.anim && this.W) this._arrow(); }
+
+  // an arrow over the layer a move turns ('' or null: none)
+  setArrow(token = '') { if ((token || '') === (this.arrow || '')) return; this.arrow = token || ''; this.draw(); }
+  // along the sides in view, the way the layer goes: points on the cube. Seen from straight ahead: an arc on the face itself. null: nothing of it in view
+  arrowPath(token) {
+    const g = moveGeometry(token);
+    if (!g) return null;
+    const way = Math.sign(g.quarters), at = g.layers.reduce((a, b) => a + b, 0) / g.layers.length, away = this._viewDirWorld(), sides = [[0, 0, 0]];
+    sides[0][(g.axis + 1) % 3] = 1;
+    while (sides.length < 4) sides.push(rotateVec(sides[sides.length - 1], g.axis, way * Math.PI / 2));
+    const seen = sides.map(n => -(n[0] * away[0] + n[1] * away[1] + n[2] * away[2])), next = k => (k + 1) % 4;
+    let from = -1;
+    for (let k = 0; k < 4; k++) if (seen[k] > 0.25 && seen[next(k)] > 0.25 && (from < 0 || seen[k] + seen[next(k)] > seen[from] + seen[next(from)])) from = k;
+    const two = from >= 0; if (!two) from = seen.indexOf(Math.max(...seen));
+    if (seen[from] < 0.3) {
+      const front = away[g.axis] < 0 ? 1 : -1;
+      if (g.layers.includes(front)) return Array.from({ length: 13 }, (_, k) => { const a = way * (k / 12 - 0.5) * 1.5 * Math.PI, p = rotateVec(sides[0], g.axis, a); p[g.axis] = front * 1.54; return p; });
+      if (seen[from] <= 0.05) return null;
+    }
+    const point = (k, t) => { const p = [0, 1, 2].map(d => sides[k][d] * 1.54 + sides[next(k)][d] * t); p[g.axis] = at; return p; };
+    return two ? [point(from, -0.9), point(from, 1.54), point(next(from), -1.54 + 0.01), point(next(from), 0.75)] : [point(from, -1), point(from, 1)];
+  }
+  _arrow() {
+    const path = this.arrowPath(this.arrow);
+    if (!path) return;
+    const { ctx } = this, p = path.map(x => this._project(this._view(x))), end = p[p.length - 1], back = p[p.length - 2], l = Math.hypot(end[0] - back[0], end[1] - back[1]) || 1, u = [(end[0] - back[0]) / l, (end[1] - back[1]) / l];
+    const w = Math.max(2.4, Math.min(this.W, this.H) * 0.017 * this.zoom), tip = d => { const x = end[0] + u[0] * d, y = end[1] + u[1] * d; return [[x + u[0] * w * 2.6, y + u[1] * w * 2.6], [x - u[1] * w * 2.1, y + u[0] * w * 2.1], [x + u[1] * w * 2.1, y - u[0] * w * 2.1]]; };
+    const heads = /2/.test(this.arrow) ? [tip(0), tip(-w * 3)] : [tip(0)];
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const [ink, more] of [['#111111', w * 0.9], ['#ffffff', 0]]) {
+      ctx.strokeStyle = ctx.fillStyle = ink;
+      ctx.beginPath(); p.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.lineWidth = w + more; ctx.stroke();
+      for (const h of heads) { ctx.beginPath(); h.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill(); if (more) { ctx.lineWidth = more; ctx.stroke(); } }
+    }
+    // its letter beside the tail, away from the cube
+    const [x, y] = p[0], cx = this.W / 2, cy = this.H / 2, d = Math.hypot(x - cx, y - cy) || 1, out = w * 5.5;
+    ctx.font = `bold ${Math.round(w * 6.5)}px ui-monospace, Menlo, Consolas, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const at = [Math.max(w * 5, Math.min(this.W - w * 5, x + (x - cx) / d * out)), Math.max(w * 4, Math.min(this.H - w * 4, y + (y - cy) / d * out))];
+    ctx.lineWidth = w * 1.8; ctx.strokeStyle = '#111111'; ctx.strokeText(this.arrow, ...at); ctx.fillStyle = '#ffffff'; ctx.fillText(this.arrow, ...at);
+    ctx.restore();
+  }
 
   // The smooth picture, in shapes that the canvas fills. The cube, or a layer of it, has no hollows, so what faces away is all that is hidden;
   // the layers of a turn are drawn from the far one to the near one.
@@ -518,7 +561,8 @@ const pcInvert = t => (t.endsWith('2') ? t : t.endsWith("'") ? t.slice(0, -1) : 
 class CubePlayer {
   constructor(cube, onChange = () => {}) {
     this.cube = cube;
-    this.onChange = onChange;
+    this.onChange = () => { this._point(); onChange(this); };
+    this.arrows = false;  // an arrow for the turn that comes next, while the cube stands still
     this.tokens = [];
     this.marks = [];   // [{ at, label }] step starts, for the scrub bar
     this.pos = 0;      // the position the cube shows (or is gliding to)
@@ -530,6 +574,7 @@ class CubePlayer {
     this.playing = false;
     this.speed = 1;
     this.animated = true; // false: every change is drawn at once (animation off)
+    this.rhythm = null;   // () => [{ wait, ms }] a move: play as hands turn (js/rhythm.js); without it, or when it has no answer, every move alike
     this._run = 0;
   }
 
@@ -585,7 +630,7 @@ class CubePlayer {
     this.pos = k;
     this.cube.anim = null;
     this.cube.setFacelets(this.atState);
-    this.onChange(this);
+    this.onChange();
   }
 
   _stopGlide() {
@@ -643,13 +688,13 @@ class CubePlayer {
         this.cube.setFacelets(this.atState);
         this.cube.drawNow();
         if (p >= 1) {
-          this.onChange(this);
+          this.onChange();
           resolve();
           return;
         }
         glide.raf = requestAnimationFrame(frame);
       };
-      this.onChange(this);
+      this.onChange();
       glide.raf = requestAnimationFrame(frame);
     });
   }
@@ -670,7 +715,7 @@ class CubePlayer {
     if (geo) this.glide = { route: [{ tok: this.tokens[k], back: false }], done: 0, frac, resolve() {}, raf: 0 };
     this.cube.anim = geo ? { axis: geo.axis, layers: geo.layers, angle: geo.quarters * Math.PI / 2 * frac } : null;
     this.cube.setFacelets(this.atState);
-    if (pos !== this.pos) { this.pos = pos; this.onChange(this); }
+    if (pos !== this.pos) { this.pos = pos; this.onChange(); }
   }
 
   step(d) { return this.seek(this.pos + d, true); }
@@ -685,26 +730,47 @@ class CubePlayer {
     if (this.playing) { this.pause(); return; }
     const run = ++this._run;
     this.playing = true;
-    this.onChange(this);
+    this.onChange();
     // from the end: back to the start, held a moment so the start can be seen
     if (this.pos >= this.tokens.length) {
       await this.goTo(0);
       if (run === this._run) await new Promise(r => setTimeout(r, PLAY_HOLD_MS));
     }
-    while (this.playing && run === this._run && this.pos < this.tokens.length) {
+    const rhythm = this.animated && this.rhythm ? this.rhythm() : null;
+    if (rhythm && rhythm.length === this.tokens.length) await this._inRhythm(run, rhythm);
+    else while (this.playing && run === this._run && this.pos < this.tokens.length) {
       await this.goTo(this.pos + 1, { ms: PLAY_MS });
       if (run !== this._run) break;
       await new Promise(r => setTimeout(r, 30 / this.speed));
     }
     if (run === this._run) this.playing = false;
-    this.onChange(this);
+    this.onChange();
   }
+
+  // each move ends when its hand would be done, however long the drawing takes: what is late is caught up with
+  async _inRhythm(run, rhythm) {
+    let due = performance.now(), first = true;
+    while (this.playing && run === this._run && this.pos < this.tokens.length) {
+      const { wait, ms } = rhythm[this.pos];
+      // (whoever pressed Play waits for nothing)
+      if (!first) due += wait / this.speed;
+      first = false;
+      if (due - performance.now() > 4) await new Promise(r => setTimeout(r, due - performance.now()));
+      if (run !== this._run) break;
+      due += ms / this.speed;
+      const left = due - performance.now();
+      await this.goTo(this.pos + 1, left > 10 ? { ms: left * this.speed } : { instant: true });
+    }
+  }
+
+  _point() { if (this.cube.setArrow) this.cube.setArrow(this.arrows && !this.playing && !this.glide ? this.tokens[this.pos] : ''); }
+  setArrows(on) { this.arrows = !!on; this._point(); }
 
   _stopPlay() { this.playing = false; this._run++; }
 
-  pause() { this._stopPlay(); this.onChange(this); }
+  pause() { this._stopPlay(); this.onChange(); }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { PC_STICKERS, PC_FACES, moveGeometry, geometryPerm, rotateVec, playbackTokens, PC_RESOLUTIONS, CubePlayer, GLIDE_MS };
+  module.exports = { PixelCube, PC_STICKERS, PC_FACES, moveGeometry, geometryPerm, rotateVec, playbackTokens, PC_RESOLUTIONS, CubePlayer, GLIDE_MS };
 }

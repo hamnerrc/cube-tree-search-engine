@@ -562,6 +562,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const tps = $('solve-tps'); if (tps) tps.textContent = any && session._result ? caption('solve.tps', { tps: (countMoves(wholeAlg(session), 'stm') / session._result).toFixed(2) }) : '';
     const time = $('solve-time'), t = any ? solutionTime(session) : null;
     if (video) video.sync();
+    FixLine.sync(reading && editorSession === session && !session._asAlg && !writing ? { scramble: cleanScramble(session.scramble), text: editor.value, lines: reading.parsed } : null);
     if (time) { time.textContent = t ? caption(isSolved() ? 'solve.time' : 'solve.time.sofar', { t: Pace.text(t.seconds, hand()) }) : ''; time.classList.toggle('done', isSolved()); time.title = t ? caption('solve.time.title') : ''; }
   }
 
@@ -581,6 +582,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   function bindSolutionActions() {
+    // (a wrong move in the scramble: the right one joins the list, with the solve)
+    FixLine.bind({ box: $('fix-line'), name: caseName, use: ({ scramble, text }) => { const s = sessions.get(activeIndex); if (scramble === cleanScramble(s.scramble)) setEditorText(text); else openSolve({ scramble, text, method: s._method, title: s._title, result: s._result, hand: s._hand }); } });
     const copy = $('copy-btn');
     if (copy) copy.addEventListener('click', () => {
       const session = sessions.get(activeIndex);
@@ -611,6 +614,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (title && document.activeElement !== title) title.value = s._title || '';
     if (result && document.activeElement !== result) result.value = s._result ? String(s._result) : '';
     if ($('as-alg')) $('as-alg').checked = !!s._asAlg;
+    showInUse();
   }
   // '9.87', '9,87' or '1:02.45' in seconds
   function secondsOf(text) { const m = String(text).trim().replace(',', '.').match(/^(?:(\d{1,2}):)?(\d{1,4}(?:\.\d{0,3})?)$/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : 0; }
@@ -773,13 +777,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (sessions.get(activeIndex) === session) renderScrambleStatus();
   }
 
-  const view = {
-    multislot: false, freePseudo: false, planning: true,
-    llSets: null, // of coll, zbll, 1lll
-    lsSets: null, // last-slot sets; with any on, the last two pairs are solved one at a time
-  };
-  const LS_SET_IDS = ['zbls', 'wv', 'sv', 'vls', 'hls', 'ols'];
-  const lastSlotOn = () => !!view.lsSets && LS_SET_IDS.some(k => view.lsSets[k]);
+  // multislot, freePseudo, planning, llSets, and lsSets (with any on, the last two pairs are solved one at a time)
+  const view = SiteOptions.view();
+  const lastSlotOn = () => SiteOptions.LAST_SLOT.some(k => view.lsSets[k]);
   let shownResults = null; // the current step's list (complete or partial)
   // the scramble and step the list belongs to, so a stale pick can't be committed elsewhere
   let shownOwner = null;
@@ -790,38 +790,6 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return s ? `${activeIndex}|${s.rotation}|${s.stepAlgs.join(' | ')}` : null;
   }
   const currentList = () => (shownResults && shownOwner === activeStepKey() ? shownResults : null);
-
-  function loadViewPrefs(crit) {
-    let saved = null;
-    try { saved = JSON.parse(siteStore().getItem(scopedKey(VIEW_PREFS_KEY)) || 'null'); } catch (err) { saved = null; }
-    // nothing saved yet: what the solver's average suggests
-    Object.assign(view, saved ? {} : settingsFromAnswers(answers()).view, (crit && crit.legacyView) || {}, saved || {});
-    // keys saved by older versions
-    delete view.lookaheadDepth;
-    delete view.lookaheadBreadth;
-    delete view.noR2L2;
-    delete view.pageSize;
-    delete view.wideMoves;
-    delete view.hideUnorthodox;
-    delete view.hideAwkwardAlgs;
-    view.freePseudo = !!view.freePseudo;
-    view.multislot = !!view.multislot;
-    view.planning = view.planning !== false;
-    // (saved before the sets could be combined: one method)
-    view.llSets = LL_SETS.filter(k => (Array.isArray(view.llSets) ? view.llSets.includes(k) : view.llMethod === k));
-    delete view.llMethod;
-    // the last-slot sets: saved, else the setup answer, else WV and SV (plus ZBLS with ZBLL)
-    const a = answers();
-    if (!view.lsSets || typeof view.lsSets !== 'object') {
-      const fromAnswers = Array.isArray(a.lastSlot) ? a.lastSlot : null;
-      const old = view.lastSlot;
-      view.lsSets = Object.fromEntries(LS_SET_IDS.map(k => [k, fromAnswers ? fromAnswers.includes(k)
-        : old === false ? false : (k === 'wv' || k === 'sv' || (k === 'zbls' && view.llSets.includes('zbll')))]));
-    }
-    for (const k of LS_SET_IDS) view.lsSets[k] = !!view.lsSets[k];
-    delete view.lastSlot;
-    syncLastLayerPrefs();
-  }
 
   function syncLastLayerPrefs() {
     if (typeof LastLayer === 'undefined') return;
@@ -834,57 +802,43 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     });
   }
 
-  function saveViewPrefs() {
-    try { siteStore().setItem(scopedKey(VIEW_PREFS_KEY), JSON.stringify(view)); } catch (err) { /* private mode: not remembered */ }
-  }
-
   const pseudoOn = () => !!(criteria && (criteria.advanced || []).includes('full_pseudo'));
 
-  function syncViewControls() {
-    const set = (id, prop, value) => { const el = $(id); if (el) el[prop] = value; };
-    const wrap = $('simple-pseudo-wrap');
-    if (wrap) wrap.hidden = !pseudoOn();
-    const plan = $('pair-planning');
-    if (plan) plan.closest('label').hidden = !pseudoOn();
-    set('multislot', 'checked', view.multislot);
-    set('simple-pseudo', 'checked', !view.freePseudo);
-    set('pair-planning', 'checked', view.planning);
-    for (const k of LL_SETS) set(`ll-${k}`, 'checked', view.llSets.includes(k));
-    for (const k of LS_SET_IDS) set(`ls-${k}`, 'checked', !!(view.lsSets && view.lsSets[k]));
-  }
-
-  function bindViewControls() {
-    const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
-    const research = () => { saveViewPrefs(); syncViewControls(); runSearch(); };
-    const refine = () => { saveViewPrefs(); syncViewControls(); runSearch({ keepRows: true }); };
-    on('simple-pseudo', 'change', (e) => { view.freePseudo = !e.target.checked; refine(); });
-    on('multislot', 'change', (e) => { view.multislot = e.target.checked; refine(); });
+  // changed in Options: here, on another page or in another tab
+  function bindOptions() {
     let applyTimer = 0;
-    document.querySelectorAll('#colors-group input, [data-group="advanced"] input').forEach(x => x.addEventListener('change', () => { clearTimeout(applyTimer); applyTimer = setTimeout(applyCriteria, 500); }));
-    on('pair-planning', 'change', (e) => { view.planning = e.target.checked; research(); });
-    const relist = () => { saveViewPrefs(); syncViewControls(); syncLastLayerPrefs(); lastSlotMemo.clear(); renderSuggestions(); renderSearcher(); };
-    for (const k of LL_SETS) on(`ll-${k}`, 'change', (e) => {
-      view.llSets = LL_SETS.filter(x => (x === k ? e.target.checked : view.llSets.includes(x)));
-      if (k === '1lll' && e.target.checked && llAvailable() && !LastLayer.LOADED['1lll'] && !guideOf(getOrCreateSession(activeIndex))) LastLayer.load('1lll').then(() => { renderSuggestions(); renderSearcher(); }).catch(() => null);
-      relist();
+    StepNames.set(prefs().stepNames);
+    const again = () => { renderEditor(); renderSearcher(); renderPath(getOrCreateSession(activeIndex)); };
+    SiteOptions.onChange((what) => {
+      const any = (...l) => l.some(k => what.has(k));
+      if (any('theme', 'look', 'animSpeed')) applyLook();
+      if (any('stickers', 'plastic') && pixelCube) pixelCube.refreshLook();
+      if (what.has('arrow') && player) { learning = null; player.setArrows(prefs().arrow === true); }
+      if (what.has('stepNames')) StepNames.set(prefs().stepNames);
+      if (any('metric', 'ghost', 'stepNames', 'look')) again();
+      if (any('colors', 'advanced')) { clearTimeout(applyTimer); applyTimer = setTimeout(applyCriteria, 500); }
+      if (any('multislot', 'freePseudo', 'planning', 'llSets', 'lsSets')) followView(what);
     });
-    for (const k of LS_SET_IDS) {
-      on(`ls-${k}`, 'change', (e) => {
-        view.lsSets[k] = e.target.checked;
-        syncLastLayerPrefs();
-        lastSlotMemo.clear();
-        if (k === 'ols' && e.target.checked && llAvailable()) LastLayer.loadOlsMore().then(() => { lastSlotMemo.clear(); renderSuggestions(); renderSearcher(); });
-        refine();
-      });
-    }
+    Pace.onChange(again);
+    Hand.onChange(() => { const s = sessions.get(activeIndex); if (s && s._hand) { s._hand = hand(); persistSessionState(); } again(); searchForHands(); });
+    Moves.onChange(() => { lastSlotMemo.clear(); again(); searchForHands(); });
+    window.addEventListener('themechange', cubeTheme);
+  }
+  function followView(what) {
+    const had = { ll: view.llSets, ols: view.lsSets.ols }, relist = () => { lastSlotMemo.clear(); renderSuggestions(); renderSearcher(); };
+    Object.assign(view, SiteOptions.view());
+    syncLastLayerPrefs();
+    if (view.llSets.includes('1lll') && !had.ll.includes('1lll') && llAvailable() && !LastLayer.LOADED['1lll'] && !guideOf(getOrCreateSession(activeIndex))) LastLayer.load('1lll').then(relist).catch(() => null);
+    if (view.lsSets.ols && !had.ols && llAvailable()) LastLayer.loadOlsMore().then(relist);
+    if (what.has('llSets') || what.has('lsSets')) lastSlotMemo.clear();
+    if (what.has('planning')) runSearch();
+    else if (['multislot', 'freePseudo', 'lsSets'].some(k => what.has(k))) runSearch({ keepRows: true });
+    if (what.has('llSets')) relist();
   }
 
   // Colours and first steps change the tree itself: a new one, with every scramble's text read again on it
   function applyCriteria() {
-    const ticked = sel => Array.from(document.querySelectorAll(sel), x => x.value);
-    const colors = ticked('#colors-group input:checked');
-    if (!colors.length) { restoreCheckboxState(); return; } // one colour at least
-    const next = normalizeCriteria({ ...criteria, colors, advanced: ticked('[data-group="advanced"] input:checked'), version: CRITERIA_VERSION });
+    const next = normalizeCriteria({ ...criteria, ...SiteOptions.criteria(), version: CRITERIA_VERSION });
     if (sameList(next.colors, criteria.colors) && sameList(next.advanced, criteria.advanced)) return;
     stopWriting();
     if (editorSession && editor) editorSession._text = editor.value;
@@ -894,14 +848,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       s.resultsCache = null; // stops its search
     }
     criteria = next;
-    try { siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(criteria)); } catch (err) { /* not remembered */ }
     prunedTree = window.treeFor(criteria);
     sessions.clear();
     lastSlotMemo.clear();
     editorSession = null;
     for (const [i, x] of kept) if (x._method !== undefined || x._title || x._result || x._hand) Object.assign(getOrCreateSession(i), x);
     for (const [i, text] of texts) if (text) getOrCreateSession(i)._text = text;
-    syncViewControls();
     window.onActiveScrambleChanged(activeIndex);
   }
 
@@ -1360,6 +1312,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const committable = r => !!r && ((currentList() || []).includes(r) || !!(continuation && continuation.list && continuation.list.includes(r))
     || lastSlotRows().includes(r));
 
+  // with the arrow, a step that was pressed is gone through turn by turn: the cube waits before it
+  function followTurns(before) {
+    if (!player || !player.arrows || caretInBar()) return false;
+    endPreview();
+    learning = { index: activeIndex, at: playbackTokens(before).length };
+    return true;
+  }
+
   function commitSuggestion(r) {
     const session = getOrCreateSession(activeIndex);
     if (!committable(r)) return;
@@ -1370,9 +1330,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const lines = session.isAtRoot && r.rotation
       ? `${r.rotation} // inspection\n${r.coreAlg} // ${label}${end}`
       : `${r.coreAlg} // ${label}${end}`;
-    const before = textBeforeTail();
+    const before = textBeforeTail(), follow = followTurns(before);
     setEditorText(before + lines);
-    editor.focus();
+    if (!follow) editor.focus();
   }
 
   function acceptSuggestion() {
@@ -1394,12 +1354,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   function commitLastLayer(s) {
-    const before = textBeforeTail();
+    const before = textBeforeTail(), follow = followTurns(before);
     let solved = false;
     try { solved = isStage(readerOf(sessions.get(activeIndex)).stageOf(applyAlgorithm(llRead.cube, s.toks.join(' '))), 'done'); } catch (e) { solved = false; }
     tabbedLL.add(s.toks.join(' '));
     setEditorText(`${before}${stepLines(s.toks, s.label, llRead.whole && !llRead.steps.length).join('\n')}${solved ? '' : '\n'}`);
-    editor.focus();
+    if (!follow) editor.focus();
   }
 
   const lastLineOf = text => text.slice(text.lastIndexOf('\n') + 1);
@@ -1674,7 +1634,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     for (const ev of ['click', 'keyup', 'focus', 'select']) editor.addEventListener(ev, followCaret);
     document.addEventListener('selectionchange', () => { if (document.activeElement === editor) followCaret(); });
     editor.addEventListener('focus', () => { manualPlayback = false; });
-    editor.addEventListener('input', endPreview);
+    editor.addEventListener('input', () => { learning = null; endPreview(); });
     editor.addEventListener('blur', () => {
       if (manualPlayback || !player || previewing) return;
       player.seek(restPos(player.length));
@@ -1684,6 +1644,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   let pixelCube = null;
   let player = null;
   let previewing = false;
+  let learning = null; // { index, at }: with the arrow, the turn of a picked step the solver has come to
   let previewEl = null; // the button whose preview the cube shows
   let manualPlayback = false; // the playback controls or the cube were used since the bar lost the caret
   const scrambledMemo = new Map();
@@ -1734,7 +1695,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const caretInBar = () => !!editor && document.activeElement === editor;
 
   function followCaret() {
-    if (!player || previewing || player.playing || !caretInBar()) return;
+    if (!player || previewing || learning || player.playing || !caretInBar()) return;
     const k = Math.min(player.length, caretMoveIndex());
     if (k !== player.pos) player.goTo(k);
   }
@@ -1746,12 +1707,14 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const sol = solutionTokens(session);
     const tail = reading ? reading.tail.tokens.filter(t => isMoveToken(t)) : [];
     const tokens = [...sol, ...tail];
-    const target = caretInBar() ? Math.min(tokens.length, caretMoveIndex()) : restPos(tokens.length);
+    if (learning && (learning.index !== activeIndex || learning.at >= tokens.length)) learning = null;
+    const target = learning ? learning.at : caretInBar() ? Math.min(tokens.length, caretMoveIndex()) : restPos(tokens.length);
     player.setSequence(tokens, [], target, startOf(session, tokens));
   }
 
   let scrubbing = false, litStep = null;   // a hand is on the slider; the step that is lit in the solution
   function renderPlayback() {
+    if (learning && !previewing && player) learning.at = player.pos;
     const scrub = $('scrub');
     if (scrub && player) {
       scrub.max = String(player.length);
@@ -1771,8 +1734,18 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     litStep = lit;
   }
 
+  // the moves on the cube at the speed of the times shown, with the stops between the steps
+  function playRhythm() {
+    if (typeof Rhythm === 'undefined' || previewing) return null;
+    const part = (from, to, label) => ({ moves: player.tokens.slice(from, to).join(' '), label }), steps = [];
+    let at = 0;
+    for (const g of stepGroups()) { if (g.from > at) steps.push(part(at, g.from, '')); steps.push(part(g.from, g.to, g.label || '')); at = Math.max(at, g.to); }
+    if (at < player.length) steps.push(part(at, player.length, ''));
+    try { return Rhythm.solve(steps, AlgData.sets(), Hand.key(), Pace.factor(hand())); } catch (e) { return null; }
+  }
+
   function previewCandidate(r, el = null, after = null) {
-    if (!player || !pixelCube || matchMedia('(hover: none)').matches) return;
+    if (!player || !pixelCube || matchMedia('(hover: none)').matches || (learning && player.pos < player.length)) return;
     const session = sessions.get(activeIndex);
     if (!session) return;
     previewing = true;
@@ -1799,18 +1772,21 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     pixelCube = new PixelCube(canvas, { resolution: 'smooth' });
     cubeTheme();
     player = new CubePlayer(pixelCube, renderPlayback);
+    player.rhythm = playRhythm;
+    player.setArrows(p.arrow === true);
     player.speed = p.animSpeed > 0 ? p.animSpeed : 1;
     player.animated = p.animSpeed > 0;
     const stage = $('cube-stage');
     const panel = stage.closest('.cube-panel') || stage;
     panel.addEventListener('pointerdown', () => { manualPlayback = true; });
     const pointers = new Map();
-    let pinch = 0;
-    const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    let pinch = 0, way = 0;
+    const TAP = 6, spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     stage.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button')) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       stage.setPointerCapture(e.pointerId);
+      way = pointers.size === 1 ? 0 : TAP;
       if (pointers.size === 2) pinch = spread();
     });
     stage.addEventListener('pointermove', (e) => {
@@ -1824,21 +1800,26 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         pinch = d;
         return;
       }
+      way += Math.abs(now.x - last.x) + Math.abs(now.y - last.y);
+      if (player.arrows && way < TAP) return;
       pixelCube.orbit((now.x - last.x) * 0.012, (now.y - last.y) * 0.012);
     });
     const end = (e) => { pointers.delete(e.pointerId); pinch = 0; };
-    stage.addEventListener('pointerup', end);
+    // with the arrow: a tap once the hands have made the turn
+    const turned = () => { if (previewing) endPreview(); if (player.pos >= player.length) return false; player.step(1); return true; };
+    stage.addEventListener('pointerup', (e) => { if (pointers.has(e.pointerId) && pointers.size === 1 && player.arrows && way < TAP) turned(); end(e); });
+    document.addEventListener('keydown', (e) => { if (e.key === ' ' && player.arrows && !e.defaultPrevented && (e.target === document.body || (e.target.classList && e.target.classList.contains('pick'))) && turned()) e.preventDefault(); });
     stage.addEventListener('pointercancel', end);
     stage.addEventListener('wheel', (e) => {
       e.preventDefault();
       pixelCube.zoomBy(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
     }, { passive: false });
-    stage.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) pixelCube.resetView(); });
+    stage.addEventListener('dblclick', (e) => { if (!e.target.closest('button') && !player.arrows) pixelCube.resetView(); });
     const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', (e) => { if (previewing && /^pb-/.test(id)) endPreview(); fn(e); }); };
     on('zoom-in', () => pixelCube.zoomBy(1.2));
     const part = $('stickers-shown');
     part.value = MoveTools.PARTS.includes(view.shown) ? view.shown : 'all';
-    part.addEventListener('change', () => { view.shown = part.value; saveViewPrefs(); endPreview(); updatePlayer(); });
+    part.addEventListener('change', () => { view.shown = part.value; SiteOptions.setView({ shown: view.shown }); showInUse(); endPreview(); updatePlayer(); });
     const full = $('full-screen');
     full.hidden = !document.fullscreenEnabled;
     on('full-screen', () => { if (document.fullscreenElement) document.exitFullscreen(); else panel.requestFullscreen().catch(() => null); });
@@ -1905,8 +1886,16 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     box.textContent = text;
   }
 
+  // whose times the suggestions have
+  function showWhose() {
+    const box = $('suggest-whose'), link = !simpleLook(profile()), key = `${Pace.who(hand())} ${link}`;
+    if (box.dataset.is === key) return;
+    box.dataset.is = key;
+    box.replaceChildren(...Pace.words('suggest.whose', {}, hand(), link));
+  }
   function renderSearcher() {
     showHint('');
+    showWhose();
     renderSearcherInner();
     if (!previewing || !previewEl) return;
     if (previewEl.isConnected) return;
@@ -2235,113 +2224,23 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     drawProfileChip();
   }
 
-  const ANIM_SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 0]; // 0: straight to the end
-  function bindSettings() {
-    document.querySelectorAll('[data-caption]').forEach((el) => { el.textContent = caption(el.dataset.caption); });
-    const dialog = $('settings');
-    const btn = $('settings-btn');
-    if (!dialog || !btn || typeof dialog.showModal !== 'function') return;
-    btn.addEventListener('click', () => { syncLookControls(); dialog.showModal(); });
-    const tabs = [...dialog.querySelectorAll('[data-tab]')];
-    for (const t of tabs) {
-      t.addEventListener('click', () => {
-        for (const o of tabs) o.setAttribute('aria-selected', String(o === t));
-        dialog.querySelectorAll('[data-page]').forEach((pg) => { pg.hidden = pg.dataset.page !== t.dataset.tab; });
-      });
-    }
-    $('settings-close').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-    const theme = $('theme-select');
-    if (theme) theme.addEventListener('change', () => setPref({ theme: theme.value }));
-    $('look-select').addEventListener('change', (e) => { setPref({ look: e.target.value }); applyLook(); renderSearcher(); });
-    // the solver's own step names
-    StepNames.set(prefs().stepNames);
-    for (const [k, usual] of Object.entries(StepNames.USUAL)) {
-      const i = document.createElement('input');
-      i.className = 'input';
-      i.placeholder = usual;
-      i.maxLength = 30;
-      i.setAttribute('aria-label', `name for ${usual}`);
-      i.value = (prefs().stepNames || {})[k] || '';
-      i.addEventListener('change', () => { setPref({ stepNames: StepNames.set({ ...prefs().stepNames, [k]: i.value }) }); again(); });
-      document.querySelector('#step-names .row').append(i);
-    }
-    for (const [id, key] of [['stickers-select', 'stickers'], ['plastic-select', 'plastic']]) $(id).addEventListener('change', (e) => { setPref({ [key]: e.target.value }); if (pixelCube) pixelCube.refreshLook(); });
-    const speed = $('anim-speed');
-    if (speed) speed.addEventListener('input', () => { setPref({ animSpeed: ANIM_SPEEDS[Number(speed.value)] }); syncLookControls(); });
-    const again = () => { renderEditor(); renderSearcher(); renderPath(getOrCreateSession(activeIndex)); };
-    const metricSelect = $('metric-select');
-    if (metricSelect) metricSelect.addEventListener('change', () => { setPref({ metric: metricSelect.value }); again(); });
-    const ghost = $('ghost-text');
-    if (ghost) ghost.addEventListener('change', () => { setPref({ ghost: ghost.checked }); again(); });
-    Pace.onChange(again);
-    Hand.onChange(() => { const s = sessions.get(activeIndex); if (s && s._hand) { s._hand = hand(); persistSessionState(); } again(); searchForHands(); });
-    Moves.onChange(() => { lastSlotMemo.clear(); again(); searchForHands(); });
-    bindHands();
-    window.addEventListener('themechange', cubeTheme);
-    const signOut = $('sign-out');
-    if (signOut) signOut.addEventListener('click', () => { cubeProfiles.signOut(); location.href = 'index.html'; });
-    if (location.hash === '#settings') {
-      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* file: */ }
-      setTimeout(() => { syncLookControls(); if (!dialog.open) dialog.showModal(); }, 0);
-    }
-  }
-
   // the turning hand or the allowed moves changed: the steps on screen are searched again
   function searchForHands() {
     for (const s of sessions.values()) s.mirrored = Hand.mirrored();
     if (prunedTree) { showMethod(); if (editor && editorSession) syncEditor(); runSearch({ keepRows: true }); }
   }
-  const showMethod = () => { $('method-select').value = methodOf(getOrCreateSession(activeIndex)); };
-  function bindHands() {
-    const saveAnswers = (patch) => { const p = profile(); if (p) cubeProfiles.update(p.id, { answers: patch }); Hand.refresh(); };
-    const left = $('left-handed'), oh = $('oh-hand'), avoid = $('avoid-m'), box = $('never-moves');
-    left.addEventListener('change', () => saveAnswers({ leftHanded: left.checked }));
-    oh.addEventListener('change', () => saveAnswers({ ohHand: oh.value }));
-    avoid.addEventListener('change', () => Moves.set({ avoidM: avoid.value === 'avoid' }));
-    for (const [id, , name] of Moves.TYPES) {
-      const l = box.appendChild(document.createElement('label')), i = l.appendChild(document.createElement('input'));
-      l.className = 'check';
-      i.type = 'checkbox';
-      i.value = id;
-      l.append(` ${name}`);
-    }
-    box.addEventListener('change', () => { Moves.set({ never: [...box.querySelectorAll('input:checked')].map(i => i.value) }); syncHands(); });
-    syncHands();
-  }
-  function syncHands() {
-    const a = answers(), never = Moves.never();
-    $('left-handed').checked = !!a.leftHanded;
-    $('oh-hand').value = a.ohHand === 'right' ? 'right' : 'left';
-    $('left-handed-row').hidden = a.hands === 'oh';
-    $('oh-hand-row').hidden = a.hands === '2h';
-    $('avoid-m').value = Moves.avoidM() ? 'avoid' : 'rank';
-    $('avoid-m').disabled = never.includes('M');
-    $('never-moves').querySelectorAll('input').forEach((i) => { i.checked = never.includes(i.value); });
-  }
-
-  function syncLookControls() {
-    const p = prefs();
-    const theme = $('theme-select');
-    if (theme) theme.value = document.documentElement.dataset.themeChoice;
-    const metricSelect = $('metric-select');
-    if (metricSelect) metricSelect.value = metric();
-    $('look-select').value = ['simple', 'full'].includes(p.look) ? p.look : 'auto';
-    $('stickers-select').value = p.stickers === 'blind' ? 'blind' : 'usual';
-    $('plastic-select').value = PC_PLASTIC[p.plastic] ? p.plastic : 'black';
-    const ghost = $('ghost-text');
-    if (ghost) ghost.checked = ghostOn();
-    const speed = $('anim-speed');
-    const at = ANIM_SPEEDS.indexOf(p.animSpeed === undefined ? 1 : p.animSpeed);
-    if (speed) speed.value = String(at < 0 ? ANIM_SPEEDS.indexOf(1) : at);
-    const shown = ANIM_SPEEDS[Number(speed ? speed.value : 3)];
-    if ($('anim-readout')) $('anim-readout').textContent = shown ? `${shown}×` : 'no animation';
-  }
-
-  function setPref(patch) {
-    const p = profile();
-    if (p) cubeProfiles.update(p.id, { prefs: patch });
-    applyLook();
+  const showMethod = () => { const m = methodOf(getOrCreateSession(activeIndex)); $('method-select').value = m; showInUse(); };
+  // what the simple page leaves out stays where it is in use (styles.css: the simple page)
+  function showInUse() {
+    const s = sessions.get(activeIndex) || {}, mark = (on, ...ids) => ids.forEach(id => $(id).classList.toggle('in-use', !!on));
+    const saved = new Set(history_().list().map(x => x.scramble)), others = scrambleController.sequenceList.map(cleanScramble).filter((x, i) => i !== activeIndex);
+    mark(s._title, 'solve-title');
+    mark(s._result, 'result-box');
+    mark(s._asAlg, 'tools');
+    mark(s._method && methodOf(s) !== methodOf({}), 'method-select');
+    mark(view.shown && view.shown !== 'all', 'stickers-shown');
+    mark(others.some(x => !saved.has(x)), 'scramble-prev', 'scramble-next', 'scramble-pos');
+    mark([...saved].some(x => x !== s.scramble), 'history-btn');
   }
 
   function bindScrambleList() {
@@ -2376,7 +2275,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     scrambleController.sequenceList.push(scr);
     if (criteria) {
       criteria.scrambles = scrambleController.sequenceList.slice();
-      try { siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...criteria, version: CRITERIA_VERSION }))); } catch (err) { /* not remembered */ }
+      try { siteStore().setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ ...criteria, ...SiteOptions.criteria(), version: CRITERIA_VERSION }))); } catch (err) { /* not remembered */ }
       const ta = $('scramble-input');
       if (ta) ta.value = criteria.scrambles.join('\n');
     }
@@ -2478,17 +2377,16 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
   }
 
-  // saved progress only loads onto the tree it was made on (same criteria)
+  // saved progress belongs to its scrambles
   function loadPersistedState(crit) {
     let raw;
     try { raw = siteStore().getItem(scopedKey(SESSION_STATE_KEY)); } catch (err) { return null; }
     if (!raw) return null;
     let saved;
     try { saved = JSON.parse(raw); } catch (err) { return null; }
-    if (!crit || !sameList(saved.scrambles, crit.scrambles)
-      || !sameList(saved.colors, crit.colors) || !sameList(saved.advanced, crit.advanced)) {
-      return null;
-    }
+    if (!crit || !sameList(saved.scrambles, crit.scrambles)) return null;
+    // (picked steps are places on the tree of their colors: on another tree only what is written stays)
+    if (!sameList(saved.colors, crit.colors) || !sameList(saved.advanced, crit.advanced)) saved.sessions = {};
     return saved;
   }
 
@@ -2524,9 +2422,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     prunedTree = tree;
     criteria = crit;
     sessions.clear();
-    loadViewPrefs(crit);
-    syncViewControls();
-    bindViewControls();
+    Object.assign(view, SiteOptions.view());
+    syncLastLayerPrefs();
     bindSolutionActions();
     bindEditor();
     bindTools();
@@ -2534,7 +2431,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     followLayout();
     bindCube();
     bindSearcher();
-    bindSettings();
+    bindOptions();
     bindNewScramble();
     bindMethod();
     const saved = loadPersistedState(crit);
@@ -2544,6 +2441,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       scrambleController.activeIndex = clampIndex(saved.activeIndex, scrambleController.sequenceList.length);
     }
     scrambleController.render();
+    applyCriteria();     // (changed while the page was loading)
   };
 
   window.onActiveScrambleChanged = function (index) {

@@ -11,7 +11,7 @@
 const assert = require('assert');
 const path = require('path');
 const { MOVE_TABLE, applyAlgorithm, SOLVED_FACELETS } = require(path.join(__dirname, '..', 'js', 'facelet-cube.js'));
-const { geometryPerm, moveGeometry, PC_STICKERS, playbackTokens, CubePlayer } = require(path.join(__dirname, '..', 'js', 'pixel-cube.js'));
+const { PixelCube, rotateVec, geometryPerm, moveGeometry, PC_STICKERS, playbackTokens, CubePlayer } = require(path.join(__dirname, '..', 'js', 'pixel-cube.js'));
 
 let failures = 0;
 const test = (name, fn) => {
@@ -113,6 +113,30 @@ test('CubePlayer glides: every frame shows a real path; retargets mid-turn settl
   run(300); assert.strictEqual(cube.f, applyAlgorithm(SOLVED_FACELETS, "R U R2 F")); assert.strictEqual(cube.anim, null);
   player.scrub(3.25); player.goTo(player.pos); run(300); assert.strictEqual(player.pos, 3); assert.strictEqual(cube.f, applyAlgorithm(SOLVED_FACELETS, 'R U R2')); assert.strictEqual(cube.anim, null);
   player.scrub(99); assert.strictEqual(player.pos, 8); player.scrub(-1); assert.strictEqual(player.pos, 0); assert.strictEqual(cube.anim, null);
+});
+
+test('the arrow of a move lies on its layer, on sides in view, and points where the stickers go', () => {
+  const none = new Set();
+  for (const [yaw, pitch] of [[PixelCube.DEFAULT_YAW, PixelCube.DEFAULT_PITCH], [0.7, 0.5], [2.4, -0.4], [0, 0], [-0.62, 1.3]]) {
+    const cube = Object.assign(Object.create(PixelCube.prototype), { yaw, pitch }), away = cube._viewDirWorld();
+    for (const t of [...'URFDLBurfdlbMESxyz'].flatMap(f => [f, `${f}'`, `${f}2`])) {
+      const g = moveGeometry(t), path = cube.arrowPath(t);
+      if (!path) { none.add(t); continue; }
+      const mid = g.layers.reduce((a, b) => a + b, 0) / g.layers.length;
+      path.forEach((p, i) => {
+        const arc = Math.abs(p[g.axis]) === 1.54;
+        assert.ok(arc ? g.layers.includes(Math.sign(p[g.axis])) : Math.abs(p[g.axis] - mid) < 1e-9, `${t} leaves its layer`);
+        if (!i) return;
+        const q = path[i - 1], way = p.map((v, d) => v - q[d]), l = Math.hypot(...way), c = p.map((v, d) => (v + q[d]) / 2), on = rotateVec(c, g.axis, 0.01 * Math.sign(g.quarters)).map((v, d) => v - c[d]);
+        if (l > 0.1) assert.ok(way.reduce((s, v, d) => s + v * on[d], 0) > 0, `${t} points the wrong way`);
+        const face = c.map((v, d) => (d !== g.axis && Math.abs(v) > 1.53 ? Math.sign(v) : 0));
+        if (arc) { face.fill(0); face[g.axis] = Math.sign(p[g.axis]); }
+        if (l > 0.1) assert.ok(face.reduce((s, v, d) => s + v * away[d], 0) < 0, `${t} on a side out of view`);
+      });
+    }
+  }
+  // (from straight ahead the far layer and the one between cannot be seen)
+  assert.deepStrictEqual([...none].sort(), ["B", "B'", 'B2', 'S', "S'", 'S2', 'b', "b'", 'b2']);
 });
 
 if (failures) { console.error(`\n${failures} test(s) failed.`); process.exit(1); }

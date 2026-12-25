@@ -9,6 +9,7 @@ const TrainPage = (() => {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const profile = () => (cubeProfiles ? cubeProfiles.active() : null), answers = () => (profile() || {}).answers || {};
+  const colors = () => SiteOptions.criteria().colors;     // (the cross colors of Options)
   const method = () => methodById((answers().method || {})[Hand.get()]) || methodById('CFOP');
   const LEVELS = [['any', 'Any'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
   const INSPECT = 15;
@@ -35,7 +36,7 @@ const TrainPage = (() => {
     return more ? { ...r, list: StepSearch.join(r.list, more.list) } : r;
   }
   function solve(step, scramble, { topN = 10, ...opts }, onUpdate) {
-    const s = STEPS.find(x => x.id === step), holds = Train.holdsFor(s.holds, answers().colours).map(M), R = ranked(step, { scramble }, topN), back = R.list;
+    const s = STEPS.find(x => x.id === step), holds = Train.holdsFor(s.holds, colors()).map(M), R = ranked(step, { scramble }, topN), back = R.list;
     const mine = era, job = chain.then(() => mine === era && searched({ step, hand: Hand.get(), scramble: M(scramble), holds, topN: R.topN, ...opts }, onUpdate && (l => onUpdate(back(l)))));
     chain = job.catch(() => null);
     return job.then(r => (r ? back(r.list) : []));
@@ -61,7 +62,7 @@ const TrainPage = (() => {
   const stepName = id => (STEPS.find(s => s.id === id) || (DATA.later || []).find(s => s.id === id)).name;
   const laterOf = m => { const f = DATA.flows.find(x => x.id === m.id); return f ? afterFirst(f) : []; };
   function position(id, rand = Math.random) {
-    const { path, k, first } = laterStep(id), holds = Train.holdsFor(first.holds, answers().colours);
+    const { path, k, first } = laterStep(id), holds = Train.holdsFor(first.holds, colors());
     return Train.positionLater(path[k - 1].goals, path[k].goals, holds[Math.floor(rand() * holds.length)], rand);
   }
   const problem = step => (STEPS.some(s => s.id === step) ? Scrambles.next().then(scramble => ({ scramble })) : position(step));
@@ -86,7 +87,7 @@ const TrainPage = (() => {
   }
   // another drill: what the last one still had to search is dropped (the running search stops at its next part)
   function drop() { era++; chain = Promise.resolve(); ahead = null; }
-  const keyOf = () => [drill.id, Hand.key(), level(), (answers().colours || []).join()].join('|');
+  const keyOf = () => [drill.id, Hand.key(), level(), colors().join()].join('|');
   const level = () => log.pref('level') || 'any';
   async function makeStep(step, lv) {
     const n = Train.DRAWS[lv] || 1, list = [];
@@ -101,6 +102,8 @@ const TrainPage = (() => {
     cube = new PixelCube($('train-cube'), { resolution: 'smooth' });
     cube.setTheme({ bg: cssVar('--field') || '#161618', line: cssVar('--cube-line') || '#f1f1ee', clear: true, floorShadow: true, shadow: cssVar('--shadow') || undefined });
     player = new CubePlayer(cube, () => {});
+    player.rhythm = () => Rhythm.turns([{ moves: player.tokens.join(' '), found: true }], Hand.key(), Pace.factor(Hand.get()));
+    Rhythm.model().catch(() => {});
     const speed = Number((((profile() || {}).prefs) || {}).animSpeed);
     player.speed = speed || 1;
     player.animated = !(speed === 0);
@@ -245,9 +248,9 @@ const TrainPage = (() => {
       if (!l.slice(0, 10).some(x => same(x, it.own))) box.appendChild(el('ol', 'train-list')).append(row(it, it.own, at < 0 ? '–' : String(at + 1)));
     } else if (it.turned && l.length) box.append(el('h3', '', caption('train.which')));
     const best = l[0], own = it.own || best;
-    if (it.turned && best) box.append(el('p', 'train-took', caption(it.own ? 'train.turned.own' : 'train.turned', { p: it.took.toFixed(1), t: it.turned.toFixed(2), b: (own.seconds * f).toFixed(2) })));
+    if (it.turned && best) { const p = box.appendChild(el('p', 'train-took')); p.append(...Pace.words(it.own ? 'train.turned.own' : 'train.turned', { p: it.took.toFixed(1), t: it.turned.toFixed(2), b: (own.seconds * f).toFixed(2) }, it.hand)); }
     if (!l.length) { box.append(el('p', 'train-wait', caption(it.done ? 'train.none' : 'train.searching'))); return; }
-    if (!it.turned || !it.done) box.append(el('h3', '', caption(it.done ? 'train.best' : 'train.best.sofar')));
+    if (!it.turned || !it.done) box.appendChild(el('h3')).append(...Pace.words(it.done ? 'train.best' : 'train.best.sofar', {}, it.hand));
     const ol = box.appendChild(el('ol', 'train-list'));
     l.slice(0, 10).forEach((x, i) => ol.append(row(it, x, String(i + 1))));
   }
@@ -282,6 +285,7 @@ const TrainPage = (() => {
       if (!items.length) return;
       const g = box.appendChild(el('details', 'menu-group'));
       g.append(el('summary', 'menu-head', title));
+      g.toggleAttribute('data-own', open);
       g.open = open || !matchMedia('(min-width: 861px)').matches;
       const ul = g.appendChild(el('ul', 'set-list'));
       for (const [kind, id, name, n] of items) {
@@ -301,6 +305,14 @@ const TrainPage = (() => {
     group(caption('train.menu.otherSteps'), STEPS.filter(s => !own.includes(s)).map(step));
     const others = MAN.sets.filter(s => !sets.includes(s));
     for (const menu of new Set(others.map(s => s.menu))) group(menu, others.filter(s => s.menu === menu).map(set));
+    // the simple page starts with what belongs to the method
+    const rest = [...box.children].filter(g => !g.hasAttribute('data-own'));
+    if (!simpleLook(profile()) || !rest.length || rest.some(g => g.querySelector('[aria-current]'))) return;
+    const all = el('button', 'link-btn all-sets', caption('train.menu.all'));
+    for (const g of rest) g.hidden = true;
+    all.type = 'button';
+    all.addEventListener('click', () => { for (const g of rest) g.hidden = false; all.remove(); });
+    box.append(all);
   }
   function open() {
     const [kind, id] = location.hash.slice(1).split('/');
@@ -314,6 +326,9 @@ const TrainPage = (() => {
     $('train-body').hidden = $('train-level-box').hidden = $('train-clock-box').hidden = $('train-day').hidden = algs || follow;
     drop();
     renderMenu();
+    // (what the simple page leaves out stays where it is in use)
+    $('train-level-box').classList.toggle('in-use', level() !== 'any');
+    $('train-day').classList.toggle('in-use', log.data.steps.some(r => r.day));
     clearInterval(clock);
     if (now) keep(now);
     turn++;
@@ -360,8 +375,9 @@ const TrainPage = (() => {
     addEventListener('hashchange', open);
     addEventListener('resize', () => { if (cube) cube.resize(); });
     addEventListener('themechange', () => { cube = null; if (now) show(faceOf(now)); });
+    SiteOptions.onChange((what) => { if (what.has('animSpeed')) cube = null; if (what.has('look')) renderMenu(); if (what.has('colors') && drill.kind === 'step') open(); });
     Hand.onChange(open);
-    Pace.onChange(() => { if (drill.kind !== 'step') { open(); return; } if (now && now.shown) renderBest(now); renderHistory(); });
+    Pace.onChange(() => { if (drill.kind !== 'step') { DrillPage.settle(); open(); return; } if (now && now.shown) renderBest(now); renderHistory(); });
     open();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

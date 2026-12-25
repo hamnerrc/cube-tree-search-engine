@@ -29,7 +29,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await until("document.querySelectorAll('#picks .pick').length > 0", 6000); await shot('cfop-first'); await still('suggestions in');
   assert.ok((await ev('window.asked')).every(a => a.margin === undefined && a.hand === '2h')); assert.ok(!(await ev("window.asked.map(a=>a.step)")).includes('xcross'));
   // Options' XCross: asked for, and offered beside the cross
-  await ev("(()=>{const b=document.querySelector('#advanced-group input[value=xcross], input[name=advanced][value=xcross], input[value=xcross]');b.click();return 1})()"); await sleep(900);
+  await ev("(()=>{OptionsDrawer.open();document.getElementById('settings').close();document.querySelector('[data-group=advanced] [value=xcross]').click();return 1})()"); await sleep(900);
   await until("window.asked.some(a=>a.step==='xcross')", 5000); await until("document.querySelectorAll('#picks .pick').length > 0"); await sleep(400);
   assert.ok((await picks()).includes(`${HOLD} ${FIRST} ${PAIRS[0]}`), JSON.stringify(await picks()));
   await pick(`${HOLD} ${FIRST}`); assert.match(await text(), /\/\/ cross/);

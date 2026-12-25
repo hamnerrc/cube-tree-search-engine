@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>cubetree</title>
-    <link rel="stylesheet" href="styles.css?v=29969177">
-    <script src="js/profile.js?v=29969177"></script>
+    <link rel="stylesheet" href="styles.css?v=29969331">
+    <script src="js/profile.js?v=29969331"></script>
     <script>
         (function () {
             var p = cubeProfiles && cubeProfiles.active();
@@ -142,6 +142,7 @@
                 <div class="panel-head">
                     <h2 id="suggest-title"></h2>
                     <p class="suggest-note" id="suggest-note"></p>
+                    <span class="whose-times" id="suggest-whose"></span>
                     <div class="suggest-actions" id="suggest-actions"></div>
                 </div>
                 <p class="step-hint" id="step-hint" hidden></p>
@@ -152,7 +153,7 @@
                 <div class="panel-head">
                     <h2>Solution</h2>
                     <input class="input quiet-input" id="solve-title" maxlength="100" placeholder="Title" aria-label="title of this solve" autocomplete="off">
-                    <label class="result"><input class="input quiet-input" id="solve-result" maxlength="8" inputmode="decimal" placeholder="Result" aria-label="result in seconds" autocomplete="off"><span id="solve-tps"></span></label>
+                    <label class="result" id="result-box"><input class="input quiet-input" id="solve-result" maxlength="8" inputmode="decimal" placeholder="Result" aria-label="result in seconds" autocomplete="off"><span id="solve-tps"></span></label>
                     <span class="solve-time" id="solve-time" aria-live="polite"></span>
                     <span class="move-count" id="move-count" title="inspection not counted"></span>
                 </div>
@@ -163,6 +164,7 @@
                     <textarea id="solution-input" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"
                         aria-label="solution: one step per line" aria-describedby="search-status" aria-autocomplete="inline"></textarea>
                 </div>
+                <div class="fix-line" id="fix-line" hidden></div>
                 <div class="status-line" id="search-status" role="status" aria-live="polite"></div>
                 <div class="editor-foot">
                     <div class="editor-actions">
@@ -198,166 +200,45 @@
         <div class="history-body" id="history-body"></div>
     </dialog>
 
-    <dialog class="popup drawer" id="settings" aria-label="options">
-        <div class="popup-head"><h2>Options</h2><button type="button" class="close-x" id="settings-close" aria-label="close">&times;</button></div>
-        <div class="popup-tabs" role="tablist" aria-label="options">
-            <button type="button" role="tab" data-tab="display" aria-selected="true">Display</button>
-            <button type="button" role="tab" data-tab="steps" aria-selected="false">Steps</button>
-            <button type="button" role="tab" data-tab="hands" aria-selected="false">Hands</button>
-            <button type="button" role="tab" data-tab="ll" aria-selected="false">Last layer</button>
-            <button type="button" role="tab" data-tab="advanced" aria-selected="false">Advanced</button>
-        </div>
-        <div class="drawer-body">
-            <div class="tab-page" data-page="display">
-                <label class="field"><span class="name">Theme</span>
-                    <select class="select" data-seg id="theme-select" aria-label="theme">
-                        <option value="light">Light</option>
-                        <option value="dark">Dark</option>
-                        <option value="system">Same as the computer</option>
-                    </select>
-                </label>
-                <label class="field"><span class="name">Detail</span>
-                    <select class="select" data-seg id="look-select" aria-label="detail">
-                        <option value="auto">By your average</option>
-                        <option value="simple">Simple</option>
-                        <option value="full">Full</option>
-                    </select>
-                </label>
-                <label class="field"><span class="name">Stickers</span>
-                    <select class="select" data-seg id="stickers-select" aria-label="stickers">
-                        <option value="usual">Usual</option>
-                        <option value="blind">Color-blind</option>
-                    </select>
-                </label>
-                <label class="field"><span class="name">Cube</span>
-                    <select class="select" data-seg id="plastic-select" aria-label="cube">
-                        <option value="black">Black</option>
-                        <option value="white">White</option>
-                        <option value="stickerless">Stickerless</option>
-                    </select>
-                </label>
-                <label class="field"><span class="name">Animation speed <output id="anim-readout"></output></span>
-                    <input type="range" class="slider" id="anim-speed" min="0" max="8" step="1" aria-label="animation speed">
-                </label>
-                <label class="field"><span class="name">Speed</span>
-                    <select class="select pace-select" aria-label="whose times are shown"></select>
-                </label>
-                <label class="field"><span class="name">Move count</span>
-                    <select class="select" data-seg id="metric-select" aria-label="move count">
-                        <option value="stm">STM</option>
-                        <option value="htm">HTM</option>
-                        <option value="etm">ETM</option>
-                    </select>
-                </label>
-                <details class="field step-names" id="step-names">
-                    <summary class="name">Step names</summary>
-                    <p class="hint" data-caption="settings.names.hint"></p>
-                    <div class="row"></div>
-                </details>
-                <label class="check opt"><input type="checkbox" id="ghost-text"><span class="name">Suggestion in the solution box</span><span class="desc">The next step in grey ahead of the cursor; Tab takes it.</span></label>
-            </div>
-
-            <div class="tab-page" data-page="steps" hidden>
-                <div class="field"><span class="name">Cross colors</span>
-                    <div class="row" id="colors-group" role="group" aria-label="cross colors">
-                        <label class="check"><input type="checkbox" value="white"> White</label>
-                        <label class="check"><input type="checkbox" value="yellow"> Yellow</label>
-                        <label class="check"><input type="checkbox" value="green"> Green</label>
-                        <label class="check"><input type="checkbox" value="blue"> Blue</label>
-                        <label class="check"><input type="checkbox" value="red"> Red</label>
-                        <label class="check"><input type="checkbox" value="orange"> Orange</label>
-                    </div>
-                </div>
-                <div class="field"><span class="name">First step can also be</span>
-                    <div class="row" data-group="advanced" role="group" aria-label="first steps">
-                        <label class="check"><input type="checkbox" value="xcross"> XCross</label>
-                        <label class="check"><input type="checkbox" value="xxcross"> XXCross</label>
-                        <label class="check"><input type="checkbox" value="xxxcross"> XXXCross</label>
-                    </div>
-                </div>
-                <label class="check opt" title="later steps that solve two or more pairs at once"><input type="checkbox" id="multislot"><span class="name">Multislot</span><span class="desc">Steps that solve two or more pairs at once.</span></label>
-            </div>
-
-            <div class="tab-page" data-page="hands" hidden>
-                <label class="check opt" id="left-handed-row"><input type="checkbox" id="left-handed"><span class="name">Left-handed</span><span class="desc">Two-handed steps and algs are mirrored.</span></label>
-                <label class="field" id="oh-hand-row"><span class="name">One-handed with the</span>
-                    <select class="select" data-seg id="oh-hand" aria-label="one-handed with the">
-                        <option value="left">Left hand</option>
-                        <option value="right">Right hand</option>
-                    </select>
-                </label>
-                <div class="field"><span class="name">Moves to avoid</span>
-                    <div class="row" id="never-moves" role="group" aria-label="moves to avoid"></div>
-                </div>
-                <label class="field"><span class="name">M moves</span>
-                    <select class="select" data-seg id="avoid-m" aria-label="M moves">
-                        <option value="rank">Allow</option>
-                        <option value="avoid">Avoid</option>
-                    </select>
-                </label>
-            </div>
-
-            <div class="tab-page" data-page="ll" hidden>
-                <p class="hint">The sets you know besides OLL and PLL. The one that is quickest to the end of the solve comes first.</p>
-                <label class="check opt"><input type="checkbox" id="ll-coll"><span class="name">COLL</span><span class="desc">The OLL and the corners in one alg, then the edges.</span></label>
-                <label class="check opt"><input type="checkbox" id="ll-zbll"><span class="name">ZBLL</span><span class="desc">The whole layer in one alg when the edges are oriented.</span></label>
-                <label class="check opt"><input type="checkbox" id="ll-1lll"><span class="name">1LLL</span><span class="desc">The whole layer in one alg, always. 3,915 cases.</span></label>
-            </div>
-
-            <div class="tab-page" data-page="advanced" hidden>
-                <div data-group="advanced">
-                    <label class="check opt"><input type="checkbox" value="full_pseudo"><span class="name">Pseudo F2L</span><span class="desc">Pairs solved into the wrong slot, fixed later.</span></label>
-                </div>
-                <label class="check opt" id="simple-pseudo-wrap" hidden><input type="checkbox" id="simple-pseudo"><span class="name">Simple pseudo only</span><span class="desc">Once a pair's in the wrong slot, only suggest steps that fix it.</span></label>
-                <label class="check opt"><input type="checkbox" id="pair-planning"><span class="name">Plan ahead for EO and back slots</span><span class="desc">Prefer steps that keep edges oriented and get the back slots done early. Off, each step is judged on its own.</span></label>
-                <h3 class="sub-head">Last slot</h3>
-                <p class="hint" data-caption="settings.ls.intro"></p>
-                <label class="check opt"><input type="checkbox" id="ls-zbls"><span class="name">ZBLS</span><span class="desc">Any last pair, edges oriented for ZBLL.</span></label>
-                <label class="check opt"><input type="checkbox" id="ls-wv"><span class="name">WV <span class="acr">winter variation</span></span><span class="desc">Connected pair, <span class="moves">R U' R'</span> insert, EO done: orients the corners.</span></label>
-                <label class="check opt"><input type="checkbox" id="ls-sv"><span class="name">SV <span class="acr">summer variation</span></span><span class="desc">Split pair, <span class="moves">R U R'</span> insert, EO done: orients the corners.</span></label>
-                <label class="check opt"><input type="checkbox" id="ls-vls"><span class="name">VLS</span><span class="desc">WV with any EO: orients edges and corners.</span></label>
-                <label class="check opt"><input type="checkbox" id="ls-hls"><span class="name">HLS</span><span class="desc">SV with any EO: orients edges and corners.</span></label>
-                <label class="check opt"><input type="checkbox" id="ls-ols"><span class="name">Full OLS</span><span class="desc">Any pair, any EO: orients the whole layer. 8,054 cases.</span></label>
-                <p class="hint" data-caption="settings.ls.rule"></p>
-            </div>
-        </div>
-    </dialog>
-
-    <script src="js/captions.js?v=29969177"></script>
-    <script src="js/info.js?v=29969177"></script>
-    <script src="js/segmented.js?v=29969177"></script>
-    <script src="js/skill-levels.js?v=29969177"></script>
-    <script src="js/script.js?v=29969177"></script>
-    <script src="js/facelet-cube.js?v=29969177"></script>
-    <script src="js/random-state-scramble.js?v=29969177"></script>
-    <script src="js/scrambles.js?v=29969177"></script>
-    <script src="js/facelet-flags.js?v=29969177"></script>
-    <script src="js/search-scheduler.js?v=29969177"></script>
-    <script src="js/solver-bridge.js?v=29969177"></script>
-    <script src="js/hand.js?v=29969177"></script>
-    <script src="js/pace.js?v=29969177"></script>
-    <script src="js/time-model.js?v=29969177"></script>
-    <script src="js/solve-time.js?v=29969177"></script>
-    <script src="js/moves.js?v=29969177"></script>
-    <script src="js/alg-tools.js?v=29969177"></script>
-    <script src="js/mirror-search.js?v=29969177"></script>
-    <script src="js/alg-data.js?v=29969177"></script>
-    <script src="js/alg-sets.js?v=29969177"></script>
-    <script src="js/last-layer.js?v=29969177"></script>
-    <script src="js/methods.js?v=29969177"></script>
-    <script src="js/train.js?v=29969177"></script>
-    <script src="js/step-search.js?v=29969177"></script>
-    <script src="js/method-guide.js?v=29969177"></script>
-    <script src="js/solve-review.js?v=29969177"></script>
-    <script src="js/pixel-cube.js?v=29969177"></script>
-    <script src="js/step-names.js?v=29969177"></script>
-    <script src="js/solve-history.js?v=29969177"></script>
-    <script src="js/solve-share.js?v=29969177"></script>
-    <script src="js/solve-editor.js?v=29969177"></script>
-    <script src="js/move-tools.js?v=29969177"></script>
-    <script src="js/suggest.js?v=29969177"></script>
-    <script src="js/video-times.js?v=29969177"></script>
-    <script src="js/solver-ui.js?v=29969177"></script>
+    <script src="js/captions.js?v=29969331"></script>
+    <script src="js/info.js?v=29969331"></script>
+    <script src="js/segmented.js?v=29969331"></script>
+    <script src="js/skill-levels.js?v=29969331"></script>
+    <script src="js/options.js?v=29969331"></script>
+    <script src="js/script.js?v=29969331"></script>
+    <script src="js/facelet-cube.js?v=29969331"></script>
+    <script src="js/random-state-scramble.js?v=29969331"></script>
+    <script src="js/scrambles.js?v=29969331"></script>
+    <script src="js/facelet-flags.js?v=29969331"></script>
+    <script src="js/search-scheduler.js?v=29969331"></script>
+    <script src="js/solver-bridge.js?v=29969331"></script>
+    <script src="js/hand.js?v=29969331"></script>
+    <script src="js/pace.js?v=29969331"></script>
+    <script src="js/time-model.js?v=29969331"></script>
+    <script src="js/solve-time.js?v=29969331"></script>
+    <script src="js/rhythm.js?v=29969331"></script>
+    <script src="js/moves.js?v=29969331"></script>
+    <script src="js/step-names.js?v=29969331"></script>
+    <script src="js/options-ui.js?v=29969331"></script>
+    <script src="js/alg-tools.js?v=29969331"></script>
+    <script src="js/mirror-search.js?v=29969331"></script>
+    <script src="js/alg-data.js?v=29969331"></script>
+    <script src="js/alg-sets.js?v=29969331"></script>
+    <script src="js/last-layer.js?v=29969331"></script>
+    <script src="js/methods.js?v=29969331"></script>
+    <script src="js/train.js?v=29969331"></script>
+    <script src="js/step-search.js?v=29969331"></script>
+    <script src="js/method-guide.js?v=29969331"></script>
+    <script src="js/solve-review.js?v=29969331"></script>
+    <script src="js/pixel-cube.js?v=29969331"></script>
+    <script src="js/solve-history.js?v=29969331"></script>
+    <script src="js/solve-share.js?v=29969331"></script>
+    <script src="js/solve-editor.js?v=29969331"></script>
+    <script src="js/fix-line.js?v=29969331"></script>
+    <script src="js/move-tools.js?v=29969331"></script>
+    <script src="js/suggest.js?v=29969331"></script>
+    <script src="js/video-times.js?v=29969331"></script>
+    <script src="js/solver-ui.js?v=29969331"></script>
 </body>
 
 </html>

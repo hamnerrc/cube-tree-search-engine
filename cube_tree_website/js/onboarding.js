@@ -27,7 +27,19 @@
   const params = new URLSearchParams(location.search);
   let draft = null; // { editingId, name, searcher, theme, answers }
 
+  // the form and Options show the same: what is kept now, not what was answered once
+  const known = a => ({ ohHand: a.ohHand || 'left', colours: SiteOptions.criteria().colors.slice(), llKnown: [...(lastLayerKnown(a) || ['full']).filter(x => !LL_SETS.includes(x)), ...SiteOptions.view().llSets], lastSlot: SiteOptions.LAST_SLOT.filter(k => SiteOptions.view().lsSets[k]) });
+  function followOptions(what) {
+    if (!draft || !draft.editingId || what.has('profile')) return;
+    const p = cubeProfiles.active(), now = known(p.answers);
+    if (what.has('theme')) draft.theme = p.prefs.theme;
+    for (const [name, key] of [['ohHand', 'ohHand'], ['colors', 'colours'], ['llSets', 'llKnown'], ['lsSets', 'lastSlot']]) if (what.has(name)) draft.answers[key] = now[key];
+    SCREENS.forEach(rerender);
+  }
+
   function startDraft(profile) {
+    draft = null;
+    SiteOptions.check();
     const a = (profile && profile.answers) || {};
     draft = {
       editingId: profile ? profile.id : null,
@@ -46,6 +58,7 @@
         llKnown: lastLayerKnown(a) || ['full'],
         lastSlot: Array.isArray(a.lastSlot) ? a.lastSlot.slice() : [],
         colours: (a.colours && a.colours.length ? a.colours : ['white']).slice(),
+        ...(profile && profile.onboarded ? known(a) : {}),
       },
     };
     renderOnboarding();
@@ -349,6 +362,7 @@
   document.addEventListener('DOMContentLoaded', async () => {
     $('#onboard-next').addEventListener('click', next);
     $('#onboard-back').addEventListener('click', back);
+    SiteOptions.onChange(followOptions);
     window.addEventListener('hashchange', () => { if (ProfileCopy.is(location.hash)) location.reload(); });
     if (ProfileCopy.is(location.hash)) {
       const b = await ProfileCopy.unpack(location.hash);

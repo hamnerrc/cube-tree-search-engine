@@ -9,7 +9,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await go('solver.html');
   const done = "document.getElementById('search-status').dataset.state === 'done' && document.querySelectorAll('#picks .pick').length > 1", busy = "document.getElementById('search-status').dataset.state === 'busy'";
   const picks = () => ev("[...document.querySelectorAll('#picks .pick .alg')].map(b=>b.firstChild.textContent.trim())"), count = (l, set) => l.join(' ').split(' ').filter(t => set.includes(t[0])).length;
-  const open = tab => ev(`(()=>{const d=document.getElementById('settings');if(!d.open)document.getElementById('settings-btn').click();document.querySelector('[data-tab=${tab}]').click();return 1})()`), close = () => ev("document.getElementById('settings').close()");
+  const open = tab => ev(`(()=>{if(!OptionsDrawer.isOpen)document.getElementById('settings-btn').click();document.querySelector('[data-tab=${tab}]').click();return 1})()`), close = () => ev("document.getElementById('settings').close()");
   await until(done, 60000); const right = await picks();
   await open('hands'); await shot('options-hands'); await ev("document.getElementById('left-handed').click()"); await close(); await until(busy, 5000).catch(() => null); await until(done, 60000);
   const left = await picks(); console.log('right-handed', right, '\nleft-handed ', left); assert.notDeepStrictEqual(left, right); await shot('left-handed');

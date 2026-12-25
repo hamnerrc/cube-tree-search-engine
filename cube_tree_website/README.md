@@ -88,8 +88,15 @@ for the primary action and solved stages, blue for links, green for the
   it -- *best*, *slower*, *beats the search* (a step the search doesn't
   look for, and nothing it found is faster) -- and the alternative under
   it. The same word appears after the step's line in the solution.
-- **Options** is a popup under its button with tabs: Display (theme, cube
-  rendering, animation, hidden faces), Steps, Last layer, Search.
+- **Options** is the same drawer on every page (`js/options-ui.js`), under its button or at
+  `#settings`, with four parts: Display (also whose times are shown, which is chosen nowhere
+  else), Steps (the last-slot sets folded; Simple pseudo only and planning while Pseudo F2L is
+  on), Hands, Last layer. What is kept, and telling the pages of a change, also from another
+  tab: `js/options.js` (`SiteOptions.onChange`). `OptionsDrawer.open('pace')` opens it at a
+  control. Tests: `test/options.test.js`, `test/options-browser.js`.
+- **The simple page** (Options, Display, Detail): what it leaves out is one rule in `styles.css`
+  ("the simple page"); a control that is in use gets the class `in-use` and stays. At most 15
+  controls on Reconstruct at phone width. A tab that is not for it goes into the same rule.
 - **Profiles**: a plain initial badge, no avatars. A new profile asks for a
   name and an ao12; goals, inspection, last layer, last slot and
   cross colours are folded under "More" (open when editing). The profile

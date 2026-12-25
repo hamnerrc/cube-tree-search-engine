@@ -97,6 +97,7 @@ const DrillPage = (() => {
     const t = r.appendChild(el('dl', 'drill-times'));
     t.title = caption('drill.tap', { t: off.toFixed(1) });
     t.append(el('dt', '', caption(it.parts.length > 1 ? 'drill.together' : 'drill.time')), el('dd', over <= Drill.NEAR ? 'good' : over > 1.8 ? 'slow' : '', sec(mineIs)), el('dd', 'should', caption('drill.should', { t: sec(all) })));
+    r.appendChild(el('p', 'drill-note')).append(...Pace.words('drill.should.who', {}, Hand.get()));
     const row = r.appendChild(el('div', 'drill-buttons'));
     for (const [bad, text] of [...it.parts.map((x, i) => [i, it.parts.length > 1 ? caption('drill.missed.step', { step: AlgData.set(x.set).name }) : caption('drill.missed')]), ['none', caption('drill.skip')]]) {
       const b = row.appendChild(el('button', 'btn', text));
@@ -115,7 +116,9 @@ const DrillPage = (() => {
   const how = () => (onCube() ? 'cube' : log.pref('how') === 'look' && canLook() ? 'look' : log.pref('how') === 'auf' && canAuf() ? 'auf' : 'screen');
   // the times that count now: of recognition alone, or of the whole alg
   const statsNow = () => log.stats(['look', 'auf'].includes(how()) ? how() : Hand.key()), shouldOf = x => (how() === 'look' ? x.rec : x.should);
-  const viewsOf = x => (x.views = x.views || Drill.views(CaseDiagram.toColours(x.c.state)));
+  // a case's picture, from the side its set is seen from
+  const seen = (x) => { const c = CaseDiagram.toColours(x.c.state), { side } = AlgData.set(x.set); return side ? applyAlgorithm(c, side) : c; };
+  const viewsOf = x => (x.views = x.views || Drill.views(seen(x)));
   function dealLook() {
     const of = cases.filter(x => everything.filter(y => y.set === x.set).length >= 4), id = Drill.next(of.map(x => ({ id: x.id, chance: x.chance, should: x.rec })), log.stats('look'), { now: Date.now(), count: log.count, recent }), x = of.find(y => y.id === id);
     recent = [...recent, id].slice(-6);
@@ -156,7 +159,7 @@ const DrillPage = (() => {
     const all = cases.filter(ends).flatMap((x) => { const n = Math.max(1, Math.round(Drill.chance(x.c.state) / 4)); return [...Array(n).keys()].map(q => ({ x, q, id: `${x.id}@${q}`, chance: x.chance / n, should: log.aufPace() })); });
     const id = Drill.next(all, log.stats('auf'), { now: Date.now(), count: log.count, recent }), a = all.find(y => y.id === id), x = a.x, auf = AlgData.AUF[a.q];
     recent = [...recent, id].slice(-6);
-    const ring = 'GOBR', side = Math.floor(Math.random() * 4), colours = [...CaseDiagram.toColours(x.c.state)].map(c => (ring.includes(c) ? ring[(ring.indexOf(c) + side) % 4] : c)).join('');
+    const ring = 'GOBR', side = Math.floor(Math.random() * 4), colours = [...seen(x)].map(c => (ring.includes(c) ? ring[(ring.indexOf(c) + side) % 4] : c)).join('');
     const face = applyAlgorithm(colours, auf), end = Drill.lastTurn(face, startOf(x, auf));
     // (a few algs leave more than a turn of the last layer)
     if (!end) { x.open = true; deal(); return; }
@@ -272,6 +275,8 @@ const DrillPage = (() => {
     if (!cube) {
       cube = dress(new PixelCube($('drill-cube'), { resolution: 'smooth' }));
       player = new CubePlayer(cube, () => {});
+      player.rhythm = () => Rhythm.turns([{ moves: player.tokens.join(' ') }], Hand.key(), Pace.factor(Hand.get()));
+      Rhythm.model().catch(() => {});
       const speed = Number((((profile() || {}).prefs) || {}).animSpeed);
       player.speed = speed || 1;
       player.animated = speed !== 0;
@@ -325,7 +330,7 @@ const DrillPage = (() => {
     recent = [...recent, id].slice(-6);
     // any side in front, any turn of the last layer
     const side = Math.floor(Math.random() * 4), auf = AlgData.AUF[Math.floor(Math.random() * 4)], ring = 'GOBR';
-    const colours = [...CaseDiagram.toColours(x.c.state)].map(c => (ring.includes(c) ? ring[(ring.indexOf(c) + side) % 4] : c)).join('');
+    const colours = [...seen(x)].map(c => (ring.includes(c) ? ring[(ring.indexOf(c) + side) % 4] : c)).join('');
     now = { x, auf, face: applyAlgorithm(colours, auf), phase: 'see', t0: 0, ok: true };
     if (isNew(x)) { now.first = true; teach(now); return; }
     paint();
@@ -421,6 +426,7 @@ const DrillPage = (() => {
       t.title = caption('drill.tap', { t: `${off.rec.toFixed(1)} + ${off.turn.toFixed(1)}` });
       t.append(el('dt', '', caption(name)), el('dd', over <= Drill.NEAR ? 'good' : over > 1.8 ? 'slow' : '', sec(mineIs)), el('dd', 'should', caption('drill.should', { t: sec(should) })));
     }
+    r.appendChild(el('p', 'drill-note')).append(...Pace.words('drill.should.who', {}, Hand.get()));
     const row = r.appendChild(el('div', 'drill-buttons')), m = row.appendChild(el('button', 'btn', caption('drill.missed')));
     m.type = 'button';
     m.id = 'drill-miss';
@@ -500,6 +506,8 @@ const DrillPage = (() => {
     paint();
     lists();
   }
+  // an answer that is on screen, counted before the drill starts again
+  function settle() { if (now && now.phase === 'done' && !now.look && !now.way) keep(now); }
   function stop() { on = false; turn++; clearInterval(clock); now = null; }
   function init() {
     log = Drill.store(localStorage, profileKey('cubetree.drill'));
@@ -514,7 +522,8 @@ const DrillPage = (() => {
     });
     document.addEventListener('keyup', (e) => { if (on && e.key === ' ' && e.target.tagName === 'BUTTON') e.preventDefault(); });
     addEventListener('resize', () => { if (cube && on) cube.resize(); });
-    addEventListener('themechange', () => { cube = null; if (on) show(now ? now.face : SOLVED); });
+    addEventListener('themechange', () => { cube = null; if (on) { paint(); show(now ? now.face : SOLVED); } });
+    SiteOptions.onChange((what) => { if (what.has('animSpeed')) cube = null; });
   }
-  return { start, stop, get state() { return { now, cases, mine, done, missed, log, turns: !now ? '' : now.parts ? [...now.parts.flatMap((x, i) => [now.pre[i], x.alg.alg, now.up[i]]), now.end, now.rest].filter(Boolean).join(' ') : turnsOf(now) }; } };
+  return { start, stop, settle, get state() { return { now, cases, mine, done, missed, log, turns: !now ? '' : now.parts ? [...now.parts.flatMap((x, i) => [now.pre[i], x.alg.alg, now.up[i]]), now.end, now.rest].filter(Boolean).join(' ') : turnsOf(now) }; } };
 })();

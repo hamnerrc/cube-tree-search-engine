@@ -4,8 +4,8 @@
  */
 'use strict';
 
-(function () {
-  if (typeof document === 'undefined') return;
+const SegStrips = (() => {
+  if (typeof document === 'undefined') return null;
   const valueProp = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
 
   function enhance(sel) {
@@ -57,7 +57,8 @@
     sync();
   }
 
-  function run() { document.querySelectorAll('select[data-seg]').forEach(enhance); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  function run(root = document) { root.querySelectorAll('select[data-seg]').forEach(enhance); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => run());
   else run();
+  return { run };
 })();
