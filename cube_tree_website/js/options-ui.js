@@ -33,6 +33,7 @@ const OptionsDrawer = (() => {
       + `<details class="fold" id="step-names"><summary><span class="name">Step names</span></summary><p class="hint">${t('names.hint')}</p><div class="row"></div></details>`,
     steps: () => `<div class="field"><span class="name">Cross colors</span><div class="row" id="colors-group" role="group" aria-label="cross colors">${['White', 'Yellow', 'Green', 'Blue', 'Red', 'Orange'].map(c => box(c.toLowerCase(), c)).join('')}</div><span class="desc" id="colors-worth" hidden></span></div>`
       + `<div class="field"><span class="name">First step can also be</span><div class="row" data-group="advanced" role="group" aria-label="first steps">${['XCross', 'XXCross', 'XXXCross'].map(c => box(c.toLowerCase(), c)).join('')}</div></div>`
+      + opt('id="cancel"', 'Cancel moves between steps', t('cancel'))
       + opt('id="familiar"', 'A familiar suggestion', t('familiar'))
       + opt('id="multislot"', 'Multislot', t('multislot'))
       + `<div data-group="advanced">${opt('value="full_pseudo"', 'Pseudo F2L', t('pseudo'))}</div>`
@@ -95,6 +96,7 @@ const OptionsDrawer = (() => {
     $('ghost-text').checked = p.ghost !== false;
     $('next-arrow').checked = p.arrow === true;
     $('familiar').checked = p.familiar === true;
+    $('cancel').checked = p.cancel !== false;
     $('move-pad').checked = p.movePad === true;
     dialog.querySelectorAll('[data-step]').forEach((i) => { if (i !== document.activeElement) i.value = (p.stepNames || {})[i.dataset.step] || ''; });
     dialog.querySelectorAll('#colors-group input').forEach((i) => { i.checked = c.colors.includes(i.value); });
@@ -138,6 +140,7 @@ const OptionsDrawer = (() => {
     on('anim-speed', e => setPref({ animSpeed: ANIM_SPEEDS[Number(e.value)] }), 'input');
     on('ghost-text', e => setPref({ ghost: e.checked }));
     on('next-arrow', e => setPref({ arrow: e.checked }));
+    on('cancel', e => setPref({ cancel: e.checked }));
     on('familiar', e => setPref({ familiar: e.checked }));
     on('move-pad', e => setPref({ movePad: e.checked }));
     if ($('measured-on')) on('measured-on', e => setPref({ measured: Object.fromEntries(Object.entries(SiteOptions.prefs().measured || {}).map(([k, x]) => [k, { ...x, off: e.checked ? undefined : 1 }])) }));

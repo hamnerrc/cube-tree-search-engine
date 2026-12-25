@@ -35,7 +35,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
     await until(`(document.getElementById('scramble-display') || { textContent: '' }).textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(SCRAMBLE)}`);
     await sleep(500);
     await until(ready);
-    const picks = "[...document.querySelectorAll('#suggestions .pick')].map(b=>[b.querySelector('.alg').firstChild.textContent,b.innerText.replace(/\\s+/g,' ')])";
+    const picks = "[...document.querySelectorAll('#suggestions .pick')].map(b=>[b.dataset.alg||b.dataset.preview.split('|').pop(),b.innerText.replace(/\\s+/g,' ')])";
     const write = async (lines) => { await ev(`(()=>{const t=document.getElementById('solution-input');t.focus();t.value=${JSON.stringify(lines.join('\n') + '\n')};t.selectionStart=t.selectionEnd=t.value.length;t.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`); };
     const check = async (lines, want, what) => {
       await write(lines);

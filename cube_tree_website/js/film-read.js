@@ -1,0 +1,744 @@
+'use strict';
+/**
+ * Every solve of a film, read without its scramble: from what the net says about each picture (sticker colors, faces in
+ * view, turning, orientation) to the cube before the first turn, the turns with their times, and how the cube was held.
+ * The search itself is a WebAssembly program; the caller runs it (hooks.search), so this file has no dependencies and
+ * runs in a worker and in node.
+ *
+ * Readings: { t: Float64Array(n) ms, present: Float32Array(n*6), st: Float32Array(n*6*9*7), turn: Float32Array(n),
+ *             ori: Float32Array(n*9), thumb: Float32Array(n*24*24) }, sorted by time, at any density.
+ */
+const FilmRead = (() => {
+  const FACES = 'URFDLB', MOVES = [...FACES].flatMap(f => [f, f + '2', f + "'"]);
+  const WIDTH = { t: 1, present: 6, st: 378, turn: 1, ori: 9, thumb: 576 }, KEYS = Object.keys(WIDTH);
+  // the four ways a side can be turned in the picture
+  const ROT = [[0, 1, 2, 3, 4, 5, 6, 7, 8], [6, 3, 0, 7, 4, 1, 8, 5, 2], [8, 7, 6, 5, 4, 3, 2, 1, 0], [2, 5, 8, 1, 4, 7, 0, 3, 6]];
+  const TWIN = [3, 4, 2, 0, 1, 5];   // white read as yellow and red as orange are the usual mistakes in bad light
+  const DEF = { tau: 100, floor: .02, garb: .5, mcost: 6, pres: .5, conf: .6, turn: .5, order: .97, half: 0, cal: null, fast: 0 };
+  const DEG = 180 / Math.PI;
+
+  // --- the cube: facelets U R F D L B, nine each, row by row from outside; built from the geometry
+  const NORMAL = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [0, -1, 0], [-1, 0, 0], [0, 0, -1]];
+  const RIGHT = [[1, 0, 0], [0, 0, -1], [1, 0, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0]];
+  const DOWN = [[0, 0, 1], [0, -1, 0], [0, -1, 0], [0, 0, -1], [0, -1, 0], [0, -1, 0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const POS = [];
+  for (let f = 0; f < 6; f++) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+    POS.push([NORMAL[f].map((v, x) => v + (j - 1) * RIGHT[f][x] + (i - 1) * DOWN[f][x]), NORMAL[f]]);
+  }
+  const place = (c, n) => c.concat(n).map(v => v | 0).join();
+  /** P[m][i]: where the sticker now at i was before turn m. */
+  const P = (() => {
+    const at = new Map(POS.map(([c, n], i) => [place(c, n), i])), all = [];
+    for (let f = 0; f < 6; f++) {
+      const axis = NORMAL[f], q = Uint8Array.from({ length: 54 }, (_, i) => i);
+      const spin = v => { const c = cross(axis, v), d = dot(axis, v); return v.map((_, x) => axis[x] * d - c[x]); };   // clockwise quarter
+      POS.forEach(([c, n], i) => { if (dot(c, axis) >= 1) q[at.get(place(spin(c), spin(n)))] = i; });
+      all.push(q, q.map(x => q[x]), q.map(x => q[q[x]]));
+    }
+    return all;
+  })();
+  const SOLVED = Uint8Array.from({ length: 54 }, (_, i) => i / 9 | 0);
+  const turned = (s, m) => { const p = P[m], r = new Uint8Array(54); for (let i = 0; i < 54; i++) r[i] = s[p[i]]; return r; };
+  const inverse = m => m - m % 3 + 2 - m % 3;
+  const words = mv => mv.map(m => MOVES[m]).join(' ');
+  /** Edges and corners as facelets, clockwise from outside, first the sticker that counts for the twist. */
+  const [EP, CP] = (() => {
+    const by = new Map(), E = [], C = [];
+    POS.forEach(([c], i) => { const k = c.join(); if (!by.has(k)) by.set(k, []); by.get(k).push(i); });
+    for (const v of by.values()) {
+      if (v.length === 2) E.push(v);
+      if (v.length === 3) { const n = v.map(i => POS[i][1]); C.push(dot(cross(n[0], n[1]), n[2]) < 0 ? v : [v[0], v[2], v[1]]); }
+    }
+    const front = l => {
+      let k = l.findIndex(x => (x / 9 | 0) % 3 === 0);
+      if (k < 0) k = l.findIndex(x => (x / 9 | 0) % 3 === 2);
+      return l.slice(k).concat(l.slice(0, k));
+    };
+    return [E.map(front), C.map(front)];
+  })();
+
+  // --- readings
+  /** First place in t[0..n) with a value >= v (or > v). */
+  function lower(t, v, after = false) {
+    let a = 0, b = t.length;
+    while (a < b) { const m = (a + b) >> 1; if (after ? t[m] <= v : t[m] < v) a = m + 1; else b = m; }
+    return a;
+  }
+  /** The pictures i..j-1, without copying. */
+  function slice(o, i, j) { const r = {}; for (const k of KEYS) r[k] = o[k].subarray(i * WIDTH[k], j * WIDTH[k]); return r; }
+  /** The pictures between two moments, both included. */
+  function frames(o, a, b) { const i = lower(o.t, a); return slice(o, i, Math.max(i, lower(o.t, b, true))); }
+  function join(list) {
+    const r = {};
+    for (const k of KEYS) {
+      r[k] = new list[0][k].constructor(list.reduce((s, o) => s + o[k].length, 0)); let at = 0;
+      for (const o of list) { r[k].set(o[k], at); at += o[k].length; }
+    }
+    return r;
+  }
+  /** Pictures in which an orientation was read. */
+  function held(o) {
+    return Uint8Array.from(o.t, (_, k) => {
+      let s = 0; for (let i = 0; i < 9; i++) s += Math.abs(o.ori[k * 9 + i]);
+      return Number.isFinite(o.turn[k]) && s > 0 ? 1 : 0;
+    });
+  }
+  function median(v) { const s = Float64Array.from(v).sort(), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : NaN; }
+  function argmax(v, from = 0, n = v.length - from) { let b = 0; for (let i = 1; i < n; i++) if (v[from + i] > v[from + b]) b = i; return b; }
+
+  /** Share of the stickers in view that have the color of their side's center; NaN with too few in view. */
+  function solvedness(o) {
+    const T = o.t.length, st = o.st, u = new Float64Array(T);
+    for (let k = 0; k < T; k++) {
+      let n = 0, ok = 0;
+      for (let f = 0; f < 6; f++) {
+        if (!(o.present[k * 6 + f] >= .5)) continue;
+        for (let i = 0; i < 9; i++) {
+          const at = k * 378 + f * 63 + i * 7;
+          if (i === 4 || !(st[at + 6] <= .5)) continue;
+          const c = argmax(st, at, 6); n++; ok += c === f ? 1 : c === TWIN[f] ? .9 : 0;
+        }
+      }
+      u[k] = n >= 9 ? ok / n : NaN;
+    }
+    return u;
+  }
+
+  /** How often each color is read as which, from the pictures in which the cube is solved: cal[read*6 + true]. */
+  function colors(o, u) {
+    const C = new Float64Array(36).fill(.5), T = o.t.length, st = o.st, good = new Uint8Array(T);
+    for (let i = 0; i < 6; i++) { C[i * 7] += 30; C[TWIN[i] * 6 + i] += 3; }
+    for (let k = 0; k < T; k++) good[k] = u[k] >= .88 ? 1 : 0;
+    for (let k = 0; k < T; k++) {
+      if (!good[k]) continue;
+      let near = 0; for (let j = Math.max(0, k - 2); j <= Math.min(T - 1, k + 2); j++) near += good[j];
+      if (near < 4) continue;
+      const w = Math.min(1, (k ? o.t[k] - o.t[k - 1] : 60) / 100);
+      for (let f = 0; f < 6; f++) {
+        if (!(o.present[k * 6 + f] >= .8)) continue;
+        for (let i = 0; i < 9; i++) {
+          const at = k * 378 + f * 63 + i * 7;
+          if (i === 4 || !(st[at + 6] <= .5)) continue;
+          const seen = Math.max(1 - st[at + 6], 1e-6);
+          for (let c = 0; c < 6; c++) C[c * 6 + f] += w * st[at + c] / seen;
+        }
+      }
+    }
+    for (let f = 0; f < 6; f++) { let s = 0; for (let c = 0; c < 6; c++) s += C[c * 6 + f]; for (let c = 0; c < 6; c++) C[c * 6 + f] /= s; }
+    return C;
+  }
+
+  /** When the cube is solved for good after not having been. */
+  function ends(o, u) {
+    const t = o.t, r = []; let since = -1, before = -1e9;
+    for (let k = 0; k < t.length; k++) {
+      if (Number.isNaN(u[k])) continue;
+      if (u[k] < .88) { if (u[k] < .8) { before = t[k]; since = -1; } continue; }
+      if (since < 0) since = k;
+      const at = t[since];
+      if (!(t[k] - at >= 350 && at - before < 1500 && (!r.length || at - r[r.length - 1] > 2500))) continue;
+      let n = 0, open = 0;
+      for (let j = lower(t, at - 3000, true); t[j] < at - 100; j++) if (!Number.isNaN(u[j])) { n++; if (u[j] < .88) open++; }
+      if (n > 5 && open / n > .8) r.push(at);
+    }
+    return r;
+  }
+
+  /**
+   * What each picture says about each side: { T, w [T,6] weight, g [T,6] log-likelihood of a misreading,
+   * rp [T,6,4] of each rotation, L [T,6,9,6] of each color }.
+   */
+  function emission(o, p) {
+    const T = o.t.length, { t, st, present, turn, thumb } = o, { floor, cal } = p;
+    const w = new Float64Array(T * 6), g = new Float64Array(T * 6), rp = new Float64Array(T * 24), L = new Float64Array(T * 324);
+    const dt = new Float64Array(T), motion = new Float64Array(T), q = new Float64Array(6), ok = new Uint8Array(6);
+    for (let k = 1; k < T; k++) {
+      dt[k] = t[k] - t[k - 1]; let s = 0;
+      for (let i = k * 576, e = i + 576; i < e; i++) s += Math.abs(thumb[i] - thumb[i - 576]);
+      motion[k] = s / 576 * (1000 / 30) / Math.max(dt[k], 1);
+    }
+    if (T) dt[0] = T > 1 ? median(dt.subarray(1)) : NaN;
+    const keep = Math.log(1 - p.garb), wrong = Math.log(p.garb), sixth = Math.log(1 / 6), straight = Math.log(p.order), aside = Math.log((1 - p.order) / 3);
+    for (let k = 0; k < T; k++) {
+      const calm = motion[k] <= .02, usable = Number.isFinite(turn[k]) && !(turn[k] > p.turn && !calm); let sides = 0;
+      for (let f = 0; f < 6; f++) {
+        let n = 0, conf = 0;
+        for (let i = 0; i < 9; i++) {
+          const at = k * 378 + f * 63 + i * 7, to = k * 324 + f * 54 + i * 6, hid = st[at + 6];
+          if (i === 4 || !(hid <= .5)) continue;
+          const seen = Math.max(1 - hid, 1e-6); let s = 0, top = 0;
+          for (let c = 0; c < 6; c++) s += st[at + c] / seen;
+          s = Math.max(s, 1e-6) * seen;
+          for (let c = 0; c < 6; c++) q[c] = st[at + c] / s;
+          for (let d = 0; d < 6; d++) {
+            let v = q[d];
+            if (cal) { v = 0; for (let c = 0; c < 6; c++) v += q[c] * cal[c * 6 + d]; }   // P(read | true)
+            v = floor + (1 - 6 * floor) * v; if (v > top) top = v;
+            L[to + d] = Math.log(v);
+          }
+          n++; conf += top;
+        }
+        ok[f] = usable && n > 0 && present[k * 6 + f] >= p.pres && conf / n >= p.conf ? 1 : 0; sides += ok[f];
+        g[k * 6 + f] = wrong + n * sixth;
+      }
+      let tau = p.tau;
+      if (p.fast) {   // while the picture changes every picture says something new
+        let near = 0; for (let j = -2; j <= 2; j++) near = Math.max(near, motion[((k + j) % T + T) % T]);
+        tau += (p.fast - p.tau) * Math.min(1, Math.max(0, (near - .015) / .03));
+      }
+      for (let f = 0; f < 6; f++) {
+        if (ok[f]) w[k * 6 + f] = Math.min(1, dt[k] / tau);
+        for (let r = 0; r < 4; r++) rp[k * 24 + f * 4 + r] = keep + (sides > 1 ? r ? aside : straight : 0);
+      }
+    }
+    return { T, w, g, rp, L };
+  }
+  /** The evidence of the first T pictures. */
+  const cutEmission = (e, T) => ({ T, w: e.w.subarray(0, T * 6), g: e.g.subarray(0, T * 6), rp: e.rp.subarray(0, T * 24), L: e.L.subarray(0, T * 324) });
+  const logaddexp = (a, b) => a > b ? a + Math.log1p(Math.exp(b - a)) : b + Math.log1p(Math.exp(a - b));
+
+  /** How well each cube of `states` explains each picture: [T, states]. */
+  function scoreStates(e, states) {
+    const { T, w, g, rp, L } = e, S = states.length, out = new Float32Array(T * S);
+    for (let k = 0; k < T; k++) for (let f = 0; f < 6; f++) {
+      const wt = w[k * 6 + f]; if (!(wt > 0)) continue;
+      const at = k * 324 + f * 54;
+      for (let s = 0; s < S; s++) {
+        const c = states[s]; let best = -1e9;
+        for (let r = 0; r < 4; r++) {
+          const rot = ROT[r]; let x = rp[k * 24 + f * 4 + r];
+          for (let i = 0; i < 9; i++) x += L[at + i * 6 + c[f * 9 + rot[i]]];
+          if (x > best) best = x;
+        }
+        out[k * S + s] += wt * logaddexp(best, g[k * 6 + f]);
+      }
+    }
+    return out;
+  }
+  /** What any coloring at all could reach, per picture. */
+  function bestPossible(e) {
+    const { T, w, g, rp, L } = e, out = new Float64Array(T);
+    for (let k = 0; k < T; k++) for (let f = 0; f < 6; f++) {
+      const wt = w[k * 6 + f]; if (!(wt > 0)) continue;
+      let x = -Infinity;
+      for (let r = 0; r < 4; r++) x = Math.max(x, rp[k * 24 + f * 4 + r]);
+      for (let i = 0, at = k * 324 + f * 54; i < 9; i++, at += 6) x += L[at + argmax(L, at, 6)];
+      out[k] += wt * logaddexp(x, g[k * 6 + f]);
+    }
+    return out;
+  }
+  const sum = v => { let s = 0; for (let i = 0; i < v.length; i++) s += v[i]; return s; };
+
+  // --- the cube before the first turn, from the pictures of the inspection
+  /** Evidence per facelet and color, summed over the pictures: { A [54,6], n [6] }. */
+  function collect(e) {
+    const A = new Float64Array(324), n = new Float64Array(6);
+    for (let k = 0; k < e.T; k++) for (let f = 0; f < 6; f++) {
+      const wt = e.w[k * 6 + f]; if (!(wt > 0)) continue;
+      n[f] += wt;
+      for (let i = 0, a = f * 54, b = k * 324 + a; i < 54; i++) A[a + i] += wt * e.L[b + i];
+    }
+    return { A, n };
+  }
+  /** The color with the most evidence for each facelet; the centers are known. */
+  function likeliest(A) { return Uint8Array.from({ length: 54 }, (_, i) => i % 9 === 4 ? i / 9 | 0 : argmax(A, i * 6, 6)); }
+
+  /** The k-th largest of v[0..n) (k from 0); reorders v. */
+  function select(v, n, k) {
+    let a = 0, b = n - 1;
+    while (a < b) {
+      const x = v[(a + b) >> 1]; let i = a, j = b;
+      while (i <= j) {
+        while (v[i] > x) i++;
+        while (v[j] < x) j--;
+        if (i <= j) { const y = v[i]; v[i++] = v[j]; v[j--] = y; }
+      }
+      if (k <= j) b = j; else if (k >= i) a = i; else break;
+    }
+    return v[k];
+  }
+  /** The best placements of all edges or all corners: a beam over the places, the clearest first. */
+  function placements(A, pieces, k, beam) {
+    const n = pieces.length, m = pieces[0].length, W = n * m, S = new Float64Array(n * W), lead = [];
+    for (let a = 0; a < n; a++) {
+      let x = -Infinity, y = -Infinity;
+      for (let b = 0; b < n; b++) for (let t = 0; t < m; t++) {
+        let s = 0; for (let i = 0; i < m; i++) s += A[pieces[a][(i + t) % m] * 6 + (pieces[b][i] / 9 | 0)];
+        S[a * W + b * m + t] = s; if (s > x) { y = x; x = s; } else if (s > y) y = s;
+      }
+      lead.push(x - y);
+    }
+    const order = lead.map((_, a) => a).sort((a, b) => lead[b] - lead[a]);
+    const q = new Float64Array(beam * W), from = new Int32Array(beam * W), scratch = new Float64Array(beam * W);
+    let N = 1, sc = new Float64Array(1), mask = new Int32Array(1), ori = new Uint8Array(1), at = new Uint8Array(n);
+    for (const a of order) {
+      let c = 0;
+      for (let s = 0; s < N; s++) for (let b = 0; b < n; b++) {
+        if (mask[s] >> b & 1) continue;
+        for (let x = b * m; x < b * m + m; x++) { q[c] = sc[s] + S[a * W + x]; from[c++] = s * W + x; }
+      }
+      // (only the set matters here; the order comes at the end)
+      let M = c;
+      if (c > beam) {
+        scratch.set(q.subarray(0, c)); const cut = select(scratch, c, beam - 1); let above = 0;
+        for (let i = 0; i < c; i++) if (q[i] > cut) above++;
+        let ties = beam - above; M = 0;
+        for (let i = 0; i < c; i++) if (q[i] > cut || (q[i] === cut && ties-- > 0)) { q[M] = q[i]; from[M++] = from[i]; }
+      }
+      const sc2 = q.slice(0, M), mask2 = new Int32Array(M), ori2 = new Uint8Array(M), at2 = new Uint8Array(M * n);
+      for (let i = 0; i < M; i++) {
+        const x = from[i] % W, s = (from[i] - x) / W;
+        mask2[i] = mask[s] | 1 << (x / m | 0); ori2[i] = (ori[s] + x) % m;
+        for (let y = 0; y < n; y++) at2[i * n + y] = at[s * n + y];
+        at2[i * n + a] = x;
+      }
+      N = M; sc = sc2; mask = mask2; ori = ori2; at = at2;
+    }
+    const idx = []; for (let i = 0; i < N; i++) if (ori[i] === 0) idx.push(i);
+    idx.sort((a, b) => sc[b] - sc[a]); if (idx.length > k) idx.length = k;
+    return idx.map(i => {
+      const x = at.subarray(i * n, i * n + n); let par = 0;
+      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if ((x[a] / m | 0) > (x[b] / m | 0)) par ^= 1;
+      return { score: sc[i], at: x, par };
+    });
+  }
+  /** The likeliest whole cubes, best first; what was never in view is filled in by what can be on a cube. -> { Z: [Uint8Array(54)], z0: Float64Array } */
+  function cubes(A, k = 3000, beam = 20000) {
+    const cs = placements(A, CP, 2000, beam), es = placements(A, EP, 4000, beam); let base = 0, out = [];
+    for (let f = 0; f < 6; f++) base += A[(9 * f + 4) * 6 + f];
+    for (let par = 0; par < 2; par++) {   // edges and corners have the same parity
+      const c = cs.filter(x => x.par === par), e = es.filter(x => x.par === par); if (!c.length || !e.length) continue;
+      // the best sums of two sorted lists, from a heap
+      const heap = [], seen = new Set();
+      const add = (i, j) => {
+        if (i >= c.length || j >= e.length || seen.has(i * 65536 + j)) return;
+        seen.add(i * 65536 + j); const x = [c[i].score + e[j].score, i, j]; let y = heap.push(x) - 1;
+        while (y) { const up = (y - 1) >> 1; if (heap[up][0] >= x[0]) break; heap[y] = heap[up]; y = up; }
+        heap[y] = x;
+      };
+      const pop = () => {
+        const top = heap[0], x = heap.pop(), n = heap.length; if (!n) return top;
+        let y = 0;
+        for (;;) { let z = 2 * y + 1; if (z >= n) break; if (z + 1 < n && heap[z + 1][0] > heap[z][0]) z++; if (heap[z][0] <= x[0]) break; heap[y] = heap[z]; y = z; }
+        heap[y] = x; return top;
+      };
+      add(0, 0);
+      for (let n = 0; heap.length && n < k; n++) { const [v, i, j] = pop(); out.push([v, c[i].at, e[j].at]); add(i + 1, j); add(i, j + 1); }
+    }
+    out.sort((a, b) => b[0] - a[0]); if (out.length > k) out.length = k;
+    const Z = out.map(([, c, e]) => {
+      const z = new Uint8Array(54); for (let f = 0; f < 6; f++) z[9 * f + 4] = f;
+      for (const [G, x] of [[CP, c], [EP, e]]) {
+        const m = G[0].length;
+        for (let a = 0; a < G.length; a++) { const t = x[a] % m, b = (x[a] - t) / m; for (let q = 0; q < m; q++) z[G[a][(q + t) % m]] = G[b][q] / 9 | 0; }
+      }
+      return z;
+    });
+    return { Z, z0: Float64Array.from(out, x => x[0] + base) };
+  }
+
+  /** What the known stickers (6: not known) say about the others: each piece is on the cube once. -> { s, fine } */
+  function deduce(known) {
+    const s = Uint8Array.from(known);
+    for (;;) {
+      let change = false;
+      for (const G of [EP, CP]) {
+        const n = G[0].length, all = G.map((_, i) => i);
+        const opt = G.map(p => {
+          const l = [];
+          for (let b = 0; b < G.length; b++) for (let t = 0; t < n; t++) {
+            let ok = true; for (let i = 0; i < n && ok; i++) { const c = s[p[(i + t) % n]]; ok = c === 6 || c === (G[b][i] / 9 | 0); }
+            if (ok) l.push([b, t]);
+          }
+          return l;
+        });
+        for (let again = 0; again < 3; again++) {
+          for (const a of all) {
+            if (!opt[a].length) continue;
+            const b0 = opt[a][0][0]; if (opt[a].some(x => x[0] !== b0)) continue;
+            for (const c of all) if (c !== a) opt[c] = opt[c].filter(x => x[0] !== b0);
+          }
+          for (const b of all) {
+            const w = all.filter(a => opt[a].some(x => x[0] === b));
+            if (w.length === 1) opt[w[0]] = opt[w[0]].filter(x => x[0] === b);
+          }
+        }
+        if (opt.some(l => !l.length)) return { s, fine: false };
+        for (const a of all) for (let q = 0; q < n; q++) {
+          const c = new Set(opt[a].map(([b, t]) => G[b][(q - t + n) % n] / 9 | 0));
+          if (c.size === 1 && s[G[a][q]] === 6) { s[G[a][q]] = [...c][0]; change = true; }
+        }
+      }
+      if (!change) return { s, fine: true };
+    }
+  }
+
+  /** The cube of the inspection: the last stretch in which one cube fits all pictures. -> { fit, from, to } or null */
+  function still(o, u, E, prev, p) {
+    let best = null; const first = Math.max(E - 17000, prev);
+    for (let i = 0; first + i * 500 < E - 3500; i++) {
+      const a = first + i * 500, x = lower(o.t, a), y = lower(o.t, a + 2500, true), n = y - x;
+      if (n < 15) continue;
+      let read = 0, done = 0; for (let k = x; k < y; k++) if (!Number.isNaN(u[k])) { read++; if (u[k] >= .88) done++; }
+      if (read && done / read > .3) continue;      // the solved cube before it is scrambled
+      const e = emission(slice(o, x, y), p); let used = 0;
+      for (let k = 0; k < n; k++) for (let f = 0; f < 6; f++) if (e.w[k * 6 + f] > 0) { used++; break; }
+      if (used / n < .5) continue;
+      const fit = (sum(scoreStates(e, [likeliest(collect(e).A)])) - sum(bestPossible(e))) / n;   // 0: every picture agrees with one cube
+      if (!best || fit > best.fit - .05) best = { fit: Math.max(fit, best ? best.fit : -9), from: a, to: a + 2500 };
+    }
+    return best;
+  }
+  /** The inspection before the end E: when the cube is still, and the evidence for its stickers. -> { a, c, A, n } or null */
+  function inspection(o, u, E, prev, p) {
+    const b = still(o, u, E, prev, p); if (!b) return null;
+    let { from, to } = b, { A, n } = collect(emission(frames(o, from, to), p)), a = 0, c = 0;
+    // further pictures of the same cube, before and after: where they begin to disagree the turning begins
+    for (let again = 0; again < 2; again++) {
+      const z = cubes(A, 1).Z[0], near = frames(o, Math.max(from - 9000, prev), E), t = near.t, T = t.length, e = emission(near, p);
+      const s = scoreStates(e, [z]), top = bestPossible(e), say = new Int8Array(T);
+      for (let k = 0; k < T; k++) { const w = Math.max(...e.w.subarray(k * 6, k * 6 + 6)); say[k] = w > 0 ? s[k] - top[k] > -4 * w ? 1 : -1 : 0; }
+      const mid = Math.min(T - 1, lower(t, from + 1200)); let run = 0, most = -Infinity;
+      for (let k = mid; k < T; k++) if ((run += say[k]) > most) { most = run; c = k; }
+      run = 0; most = -Infinity;
+      for (let k = mid; k >= 0; k--) if ((run += say[k]) > most) { most = run; a = k; }
+      ({ A, n } = collect(emission(slice(near, a, c + 1), p)));
+      a = t[a]; c = t[c]; from = Math.max(a, c - 4000);
+    }
+    return { a, c, A, n };
+  }
+
+  // --- the turns
+  /** The input of the search. lm: { pc, hand } costs of turns after each other, named as seen from the hands. */
+  function searchInput(o, e, Z, z0, p, back = 1, lm = null) {
+    const T = e.T, mc = new Float32Array(T * 18), B = new Float32Array(T * 360);
+    for (let i = 0; i < mc.length; i++) mc[i] = p.mcost + (i % 3 === 1 ? p.half : 0);
+    for (let k = 0; k < T; k++) for (let f = 0; f < 6; f++) {
+      const to = (k * 6 + f) * 60, at = k * 6 + f; B[to] = e.w[at]; B[to + 1] = e.g[at];
+      for (let r = 0; r < 4; r++) B[to + 2 + r] = e.rp[at * 4 + r];
+      B.set(e.L.subarray(at * 54, at * 54 + 54), to + 6);
+    }
+    const parts = [Int32Array.of(T, lm ? 1 : 0, back, Z.length), ...P, ...Z, Float32Array.from(z0), SOLVED, Float32Array.from(o.t), mc,
+      lm ? lm.hand : Uint8Array.from({ length: T * 18 }, (_, i) => i % 18), lm ? lm.pc : new Float32Array(19 * 19 * 18), B];
+    const all = new Uint8Array(parts.reduce((s, x) => s + x.byteLength, 0)); let at = 0;
+    for (const x of parts) { all.set(new Uint8Array(x.buffer, x.byteOffset, x.byteLength), at); at += x.byteLength; }
+    return all;
+  }
+  // what follows the input and output files on the search's command line: beam, delta, and for whole last layers the file of algs and their costs
+  const ARGS = { reveal: ['6000', '40'], solve: ['8000', '60', '/algs.bin', '2', '8'], habits: ['12000', '70', '/algs.bin', '2', '8'] };
+
+  /**
+   * The stickers never in view before the start: the first turns with these left open; what they bring into view goes
+   * back to its place. -> the evidence with it.
+   */
+  async function reveal(q, e, A, p, search, say = () => {}) {
+    const t = q.t, A0 = A; A = A.slice();
+    for (const ms of [900, 1300, 1800, 2400, 3200]) {
+      const s = likeliest(A);
+      for (let i = 0; i < 54; i++) { if (i % 9 === 4) continue; const v = A.slice(i * 6, i * 6 + 6).sort(); if (!(v[5] - v[4] > 3)) s[i] = 6; }
+      const d = deduce(s), open = d.s.reduce((x, c) => x + (c === 6), 0), known = d.fine ? d.s : s, { z0 } = cubes(A, 400);
+      if (open === 0 || !(z0[1] - z0[0] >= -6)) break;
+      const T = lower(t, t[0] + 150 + ms), r = await search(searchInput(slice(q, 0, T), cutEmission(e, T), [known], [0], p, 0), ARGS.reveal);
+      say({ stage: 'open', open, turns: words(r.free.map(x => x[1])) });
+      A = A0.slice(); let at = Uint8Array.from({ length: 54 }, (_, i) => i), i = 0;
+      for (let k = 0; k < T; k++) {
+        while (i < r.free.length && r.free[i][0] <= k) at = turned(at, r.free[i++][1]);
+        if (t[k] > t[T - 1] - 150) break;
+        for (let f = 0; f < 6; f++) {
+          const w = e.w[k * 6 + f]; if (!(w > 0)) continue;
+          let n = 0, good = 0;
+          for (let j = 0; j < 9; j++) {
+            const c = known[at[f * 9 + j]], y = k * 324 + f * 54 + j * 6;
+            if (c === 6 || !(Math.min(...e.L.subarray(y, y + 6)) < 0)) continue;
+            n++; if (argmax(e.L, y, 6) === c) good++;
+          }
+          if (n >= 2 && !(good / n > .7)) continue;
+          for (let j = 0; j < 9; j++) for (let c = 0; c < 6; c++) A[at[f * 9 + j] * 6 + c] += w * e.L[k * 324 + f * 54 + j * 6 + c];
+        }
+      }
+    }
+    return A;
+  }
+
+  /**
+   * The turns are read, but the cube they began from cannot be right, or they would end solved: every picture along them, brought back to the start, says once more what
+   * that cube was. What stands against a clear majority of its side is left out: there the picture is misread, or the turns are wrong already. path: [[picture, turn]]. -> { Z, z0 }
+   */
+  function retrace(e, A0, path) {
+    const last = path.length ? path[path.length - 1][0] : 0, from = []; let at = Uint8Array.from({ length: 54 }, (_, i) => i), i = 0, z = null, out = null;
+    for (let k = 0; k <= last && k < e.T; k++) { while (i < path.length && path[i][0] <= k) at = turned(at, path[i++][1]); from.push(at); }
+    for (let round = 0; round < 4; round++) {
+      const A = A0.slice();
+      for (let k = 0; k < from.length; k++) for (let f = 0; f < 6; f++) {
+        const w = e.w[k * 6 + f]; if (!(w > 0)) continue;
+        if (z) {
+          let n = 0, good = 0;
+          for (let j = 0; j < 9; j++) { const y = k * 324 + f * 54 + j * 6; if (!(Math.min(...e.L.subarray(y, y + 6)) < 0)) continue; n++; if (argmax(e.L, y, 6) === z[from[k][f * 9 + j]]) good++; }
+          if (!(good / n > .6)) continue;
+        }
+        for (let j = 0; j < 9; j++) for (let c = 0; c < 6; c++) A[from[k][f * 9 + j] * 6 + c] += w * e.L[k * 324 + f * 54 + j * 6 + c];
+      }
+      out = cubes(A, 400); const same = z && out.Z[0].every((v, j) => v === z[j]); z = out.Z[0]; if (same) break;
+    }
+    return out;
+  }
+
+  /** Turns merged per face, the order of opposite faces fixed, nothing left where turns cancel. -> { turns, at } */
+  function canon(mv, t = null) {
+    let q = mv.map((m, i) => [m / 3 | 0, m % 3 + 1, t ? t[i] : 0]);
+    for (;;) {
+      const r = [];
+      for (let i = 0; i < q.length;) {
+        let j = i; while (j < q.length && q[j][0] % 3 === q[i][0] % 3) j++;
+        for (const f of [q[i][0] % 3, q[i][0] % 3 + 3]) {
+          let n = 0, last = -Infinity; for (let k = i; k < j; k++) if (q[k][0] === f) { n += q[k][1]; last = Math.max(last, q[k][2]); }
+          if (n % 4) r.push([f, n % 4, last]);
+        }
+        i = j;
+      }
+      if (r.length === q.length) return { turns: r.map(([f, n]) => f * 3 + n - 1), at: r.map(x => x[2]) };
+      q = r;
+    }
+  }
+  /** Turn by turn, or with the last layer as whole algs: what explains the pictures better goes into r.best. */
+  function found(r) {
+    const a = r.algs || []; if (!a.length || (r.best && !(a[0].total > r.total))) return r;
+    const whole = x => x.path.concat(x.tail.map(m => [-1, m])), list = x => x.map(y => y[1]), p = a[0].path;
+    r.by = 'alg'; r.best = whole(a[0]); r.total = a[0].total; r.doubt = r.doubt || []; r.meet = p.length ? p[p.length - 1][0] : 0;
+    delete r.alt; delete r.alt_total;
+    const mine = words(canon(list(r.best)).turns), b = a.slice(1).find(x => words(canon(list(whole(x))).turns) !== mine);
+    if (b) { r.alt = whole(b); r.alt_total = b.total; }
+    r.state = Array.from(list(r.best).reduceRight((s, m) => turned(s, inverse(m)), SOLVED));
+    return r;
+  }
+  /** The best times for known turns: X from scoreStates over the cubes after each turn. -> { total, at } (picture of each turn) */
+  function forced(X, S, cost) {
+    const T = X.length / S, bt = new Uint8Array(T * S), C = new Float64Array(S).fill(-1e18), at = new Int32Array(S - 1); C[0] = X[0];
+    for (let k = 1; k < T; k++) for (let s = S - 1; s >= 0; s--) {
+      const up = (s ? C[s - 1] : -1e18) - cost;
+      if (up > C[s]) { bt[k * S + s] = 1; C[s] = up; }
+      C[s] += X[k * S + s];
+    }
+    for (let k = T - 1, s = S - 1; k > 0; k--) if (bt[k * S + s]) at[--s] = k;
+    return { total: C[S - 1], at };
+  }
+  /** The turns against all pictures once more, for their times. */
+  function retime(r, e) {
+    const mv = r.best.map(x => x[1]), states = [Uint8Array.from(r.state)]; for (const m of mv) states.push(turned(states[states.length - 1], m));
+    const S = states.length, X = scoreStates(e, states), { at } = forced(X, S, 2); let got = 0;
+    for (let k = 0, s = 0; k < e.T; k++) { while (s < at.length && at[s] <= k) s++; got += X[k * S + s]; }
+    r.best = mv.map((m, i) => [at[i], m]); r.fit = [got, sum(bestPossible(e))];
+    return r;
+  }
+
+  // --- how the cube is held, from the net's orientation
+  // the 24 turns of a whole cube, taking cube directions (white +y, red +x, green +z) to the hands' directions
+  const HOLD = [];
+  for (const pm of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) for (let sg = 0; sg < 8; sg++) {
+    const M = new Float64Array(9); pm.forEach((b, a) => { M[b * 3 + a] = sg >> (2 - a) & 1 ? -1 : 1; });
+    if (dot(cross(M.subarray(0, 3), M.subarray(3, 6)), M.subarray(6, 9)) > 0) HOLD.push(M);
+  }
+  const HOLDCOL = Uint8Array.from(HOLD.flatMap(M => [0, 1, 2].map(i => i * 3 + [0, 1, 2].findIndex(j => M[i * 3 + j])))), HOLDSIGN = Float64Array.from(HOLDCOL, (x, i) => HOLD[i / 3 | 0][x]);
+  /** HANDF[h][c]: where the hands have color c in hold h. */
+  const HANDF = HOLD.map(M => NORMAL.map(v => { const x = [0, 1, 2].map(i => M[i * 3] * v[0] + M[i * 3 + 1] * v[1] + M[i * 3 + 2] * v[2]); return NORMAL.findIndex(n => dot(n, x) > .5); }));
+  const trace = (h, C) => HOLDSIGN[h * 3] * C[HOLDCOL[h * 3]] + HOLDSIGN[h * 3 + 1] * C[HOLDCOL[h * 3 + 1]] + HOLDSIGN[h * 3 + 2] * C[HOLDCOL[h * 3 + 2]];
+  const angle = tr => Math.acos(Math.min(1, Math.max(-1, (tr - 1) / 2))) * DEG;
+  /** out = K'R, for the matrix at R[at..]. */
+  function relative(K, R, at, out) {
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out[i * 3 + j] = K[i] * R[at + j] + K[3 + i] * R[at + 3 + j] + K[6 + i] * R[at + 6 + j];
+    return out;
+  }
+  function nearest(C) { let b = 0, v = -Infinity; for (let h = 0; h < 24; h++) { const x = trace(h, C); if (x > v) { v = x; b = h; } } return [b, v]; }
+  /** The value of nearest() alone, faster: of the four ways to choose the signs in each of the six orders the best one keeps all three positive or gives up the smallest. */
+  function closest(a, b, c, d, e, f, g, h, i) {
+    const one = (x, y, z, even) => {
+      const s = (x < 0) !== (y < 0) !== (z < 0); if (x < 0) x = -x; if (y < 0) y = -y; if (z < 0) z = -z;
+      return s === even ? x + y + z - 2 * (x < y ? x < z ? x : z : y < z ? y : z) : x + y + z;
+    };
+    return Math.max(one(a, e, i, true), one(b, f, g, true), one(c, d, h, true), one(a, f, h, false), one(b, d, i, false), one(c, e, g, false));
+  }
+  /** S += w * R H', for the matrix at R[at..] and hold h. */
+  function addAligned(S, w, R, at, h) {
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) S[i * 3 + k] += w * HOLDSIGN[h * 3 + k] * R[at + i * 3 + HOLDCOL[h * 3 + k] - k * 3];
+  }
+  function fromQuaternion(a, b, c, d) {
+    return [1 - 2 * (c * c + d * d), 2 * (b * c - a * d), 2 * (b * d + a * c), 2 * (b * c + a * d), 1 - 2 * (b * b + d * d), 2 * (c * d - a * b), 2 * (b * d - a * c), 2 * (c * d + a * b), 1 - 2 * (b * b + c * c)];
+  }
+  /** The rotation nearest to a matrix: the first eigenvector of its 4x4 quaternion form. */
+  function proj(M) {
+    const N = [[M[0] + M[4] + M[8], M[7] - M[5], M[2] - M[6], M[3] - M[1]], [0, M[0] - M[4] - M[8], M[1] + M[3], M[2] + M[6]], [0, 0, M[4] - M[0] - M[8], M[5] + M[7]], [0, 0, 0, M[8] - M[0] - M[4]]];
+    const V = [0, 1, 2, 3].map(i => [0, 1, 2, 3].map(j => { if (j < i) N[i][j] = N[j][i]; return i === j ? 1 : 0; }));
+    for (let sweep = 0; sweep < 30; sweep++) {
+      let off = 0;
+      for (let p = 0; p < 3; p++) for (let q = p + 1; q < 4; q++) {
+        if (Math.abs(N[p][q]) < 1e-300) continue;
+        off += N[p][q] ** 2;
+        const th = (N[q][q] - N[p][p]) / (2 * N[p][q]), t = (th < 0 ? -1 : 1) / (Math.abs(th) + Math.hypot(th, 1)), c = 1 / Math.hypot(t, 1), s = t * c;
+        for (let k = 0; k < 4; k++) { const x = N[k][p], y = N[k][q]; N[k][p] = c * x - s * y; N[k][q] = s * x + c * y; }
+        for (let k = 0; k < 4; k++) { const x = N[p][k], y = N[q][k]; N[p][k] = c * x - s * y; N[q][k] = s * x + c * y; }
+        for (let k = 0; k < 4; k++) { const x = V[k][p], y = V[k][q]; V[k][p] = c * x - s * y; V[k][q] = s * x + c * y; }
+      }
+      if (off < 1e-24 * (1 + N[0][0] ** 2 + N[1][1] ** 2 + N[2][2] ** 2 + N[3][3] ** 2)) break;
+    }
+    const b = argmax([0, 1, 2, 3].map(i => N[i][i])), q = V.map(r => r[b]), l = Math.hypot(...q);
+    return Float64Array.from(fromQuaternion(...q.map(x => x / l)));
+  }
+
+  /**
+   * Where the camera stands to the hands: the one turn for which the cube is most often held straight (known up to the
+   * 24 turns of a cube). -> [{ mean, median, K }], best first
+   */
+  function camera(ori, ok, tries = 6000) {
+    let pick = []; ok.forEach((x, k) => { if (x) pick.push(k * 9); });
+    const step = Math.max(1, Math.floor(pick.length / 500)); pick = pick.filter((_, i) => i % step === 0); if (!pick.length) return [];
+    let seed = 1;
+    const random = () => { seed = seed + 0x6D2B79F5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+    const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    const C = new Float64Array(9), score = [], R = Float64Array.from(pick.flatMap(at => Array.from(ori.subarray(at, at + 9))));
+    const off = K => pick.map(at => angle(nearest(relative(K, ori, at, C))[1])), mean = v => v.reduce((s, x) => s + Math.min(x, 40), 0) / v.length;
+    for (let i = 0; i < tries; i++) {
+      const q = [normal(), normal(), normal(), normal()], l = Math.hypot(...q), K = Float64Array.from(fromQuaternion(...q.map(x => x / l))); let s = 0;
+      const [a, b, c, d, e, f, g, h, m] = K;
+      for (let j = 0; j < R.length; j += 9) {
+        const r = R[j], t = R[j + 1], u = R[j + 2], v = R[j + 3], w = R[j + 4], x = R[j + 5], y = R[j + 6], z = R[j + 7], o = R[j + 8];
+        s += Math.min(40, angle(closest(a * r + d * v + g * y, a * t + d * w + g * z, a * u + d * x + g * o, b * r + e * v + h * y, b * t + e * w + h * z, b * u + e * x + h * o, c * r + f * v + m * y, c * t + f * w + m * z, c * u + f * x + m * o)));
+      }
+      score.push([s, K]);
+    }
+    score.sort((a, b) => a[0] - b[0]);
+    return score.slice(0, 40).map(([, K]) => {
+      for (let i = 0; i < 15; i++) {
+        const S = new Float64Array(9);
+        for (const at of pick) { const [h, v] = nearest(relative(K, ori, at, C)); addAligned(S, Math.max(0, 1 - (angle(v) / 40) ** 2), ori, at, h); }
+        K = proj(S);
+      }
+      const v = off(K); return { mean: mean(v), median: median(v), K };
+    }).sort((a, b) => a.mean - b.mean);
+  }
+
+  // --- the habits: turn costs from how turns follow each other, named as seen from the hands. Only for a solve that is not found without.
+  /** The hold in each picture, and the camera, starting from camera K. -> { h, K, value, fit } */
+  function holds(o, K, ok) {
+    const T = o.t.length, R = o.ori, sig = 20, change = 14, tau = 100, C = new Float64Array(9), clear = 1 + 2 * Math.cos(40 / DEG);
+    for (let i = 0; i < 30; i++) {
+      const S = new Float64Array(9);
+      for (let k = 0; k < T; k++) if (ok[k]) { const [h, v] = nearest(relative(K, R, k * 9, C)); if (v > clear) addAligned(S, 1, R, k * 9, h); }
+      const K2 = proj(S); if (K2.every((x, j) => Math.abs(x - K[j]) < 1e-4)) break;
+      K = K2;
+    }
+    const V = new Float64Array(24), bp = new Uint8Array(T * 24), h = new Uint8Array(T), near = [];
+    for (let k = 0; k < T; k++) {
+      relative(K, R, k * 9, C); const wt = ok[k] ? Math.min(1, (k ? o.t[k] - o.t[k - 1] : 8) / tau) : 0, j = argmax(V), sw = V[j] - change; let min = Infinity;
+      for (let x = 0; x < 24; x++) {
+        const a = angle(trace(x, C)); if (a < min) min = a;
+        if (k) { const stay = V[x] >= sw; bp[k * 24 + x] = stay ? x : j; if (!stay) V[x] = sw; }
+        V[x] -= Math.min(a * a / (2 * sig * sig), 6) * wt;
+      }
+      if (ok[k]) near.push(min);
+    }
+    if (T) h[T - 1] = argmax(V);
+    for (let k = T - 1; k > 0; k--) h[k - 1] = bp[k * 24 + h[k]];
+    return { h, K, value: Math.max(...V), fit: median(near) };
+  }
+  /** The usual place of a camera: in front, so many degrees above. */
+  function nominal(pitch) {
+    const a = pitch / DEG, b = Math.PI, c = Math.cos, s = Math.sin;
+    return Float64Array.of(c(b), 0, s(b), s(a) * s(b), c(a), -s(a) * c(b), -c(a) * s(b), s(a), c(a) * c(b));
+  }
+  /** [T,18]: turn m of the colors, as seen from the hands. */
+  function handmap(h) { const r = new Uint8Array(h.length * 18); h.forEach((x, k) => { for (let m = 0; m < 18; m++) r[k * 18 + m] = HANDF[x][m / 3 | 0] * 3 + m % 3; }); return r; }
+  /** table [19,19,18]: the chance of a turn after the two before it. -> { pc, hand, hold, K, fit } */
+  function habits(o, table) {
+    const ok = held(o), pc = new Float32Array(table.length); let best = null;
+    for (const pitch of [0, 30, 60]) { const x = holds(o, nominal(pitch), ok); if (!best || x.value > best.value) best = x; }
+    for (let i = 0; i < pc.length; i++) pc[i] = -Math.log(table[i]);
+    for (let a = 0; a < 19; a++) for (let m = 0; m < 18; m++) if (m % 3 !== 1) { const i = (a * 19 + m) * 18 + m; pc[i] = Math.min(pc[i], 4); }   // a half turn made as two quarters
+    return { pc, hand: handmap(best.h), hold: best.h, K: best.K, fit: best.fit };
+  }
+
+  // --- the result
+  const even = v => { const r = Math.round(v); return Math.abs(v % 1) === .5 && r % 2 ? r - 1 : r; };   // halves to the even number
+  const digits = (v, n) => +v.toFixed(n);
+  /**
+   * One solve for the report. d: { name, E, c, Z, r, t }. joined: false if no turns lead from the pictures of the start to
+   * those of the end. first: the place of its start among the likeliest cubes of the inspection; margin: how much worse
+   * the second reading is; back: stickers in which the start differs from the one read from the end alone.
+   */
+  function describe({ name, E, c, Z, r, t }) {
+    const x = { name, solved: E, still: c, joined: !!r.best }; if (!r.best) return x;
+    const { turns, at } = canon(r.best.map(y => y[1]), r.best.map(y => t[y[0]])), back = r.backs && r.backs[0] ? r.backs[0].state : r.state;
+    x.start = Array.from(r.state, v => FACES[v]).join(''); x.turns = turns.map(m => [m / 3 | 0, m % 3 + 1]); x.at = at.map(even).sort((a, b) => a - b);      // (two sides across from each other turn together: their order is one of notation)
+    x.first = Math.max(0, Z.findIndex(z => z.every((v, i) => v === r.state[i])));
+    x.margin = digits(r.alt_total === undefined ? 60 : r.total - r.alt_total, 1);
+    x.back = r.state.reduce((n, v, i) => n + (v !== back[i]), 0);
+    x.doubt = r.doubt.map((v, k) => [even(t[k]), v]);
+    return x;
+  }
+  /** Adds to each solve that is joined how well each of the 24 holds fits before each turn, with one place of the camera for the whole film. pics[i]: the pictures of list[i]. */
+  function addHolds(list, pics) {
+    const use = list.map((x, i) => i).filter(i => list[i].joined); if (!use.length) return list;
+    const all = join(use.map(i => ({ t: pics[i].t, present: pics[i].present.subarray(0, 0), st: pics[i].st.subarray(0, 0), turn: pics[i].turn, ori: pics[i].ori, thumb: pics[i].thumb.subarray(0, 0) })));
+    const cam = camera(all.ori, held(all))[0], names = HANDF.map(f => [0, 1, 2, 3, 4, 5].map(p => f.indexOf(p)).join('')), C = new Float64Array(9);
+    for (const i of use) {
+      const x = list[i], q = pics[i], ok = held(q), T = q.t.length, e = new Float64Array(T * 24), edge = [q.t[0], ...x.at];
+      x.holds = names;
+      if (cam) for (let k = 0; k < T; k++) { if (!ok[k]) continue; relative(cam.K, q.ori, k * 9, C); for (let h = 0; h < 24; h++) e[k * 24 + h] = Math.min(angle(trace(h, C)) ** 2 / (2 * 22 * 22), 4); }
+      x.fit = x.at.map((_, j) => {
+        const s = new Float64Array(24); let n = 0;
+        for (let k = lower(q.t, edge[j] - 20); k < T && q.t[k] <= edge[j + 1] + 20; k++) if (ok[k]) { n++; for (let h = 0; h < 24; h++) s[h] += e[k * 24 + h]; }
+        return Array.from(s, v => n ? digits(v / n * Math.min(1, n / 4), 2) : 0);
+      });
+    }
+    return list;
+  }
+
+  /**
+   * All solves of a film. coarse: readings of every 4th picture. hooks:
+   *   more(from, to): resolves to the readings of all pictures between two moments
+   *   search(input, args): runs the search on the bytes and resolves to its parsed output; args follow the two file names
+   *     ('/algs.bin' among them stands for the file of last-layer algs)
+   *   say(progress): { stage: 'ends' | 'still' | 'open' | 'read' | 'none', .. }, optional
+   *   habits: Float32Array(19*19*18), optional: how turns follow each other, for a solve that is not found without
+   */
+  async function solves(coarse, { more, search, say = () => {}, habits: table = null, crew = 1 }) {
+    const u = solvedness(coarse), El = ends(coarse, u), p = { ...DEF, cal: colors(coarse, u), fast: 40 }, list = [], pics = [];
+    say({ stage: 'ends', ends: El });
+    // the pictures are read solve by solve; what they mean is worked out beside that, `crew` solves at a time
+    const going = new Set(), found_ = []; let broke = null;
+    for (let k = 0; k < El.length && !broke; k++) {
+      const E = El[k], b = inspection(coarse, u, E, k ? El[k - 1] : -1e9, p); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
+      const first = cubes(b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
+      const q = await more(b.c - 150, E + 400), one = solveOne(k, E, b, first, q).then((r) => { found_[k] = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
+      going.add(one); while (going.size >= crew) await Promise.race(going);
+    }
+    await Promise.all(going); if (broke) throw broke;
+    for (const r of found_) if (r) { list.push(r.x); pics.push(r.pic); }
+    return addHolds(list, pics);
+
+    async function solveOne(k, E, b, first, q) {
+      let { Z, z0 } = first; const e = emission(q, p);
+      if (z0[1] - z0[0] > -6) ({ Z, z0 } = cubes(await reveal(q, e, b.A, p, search, x => say({ solve: k, ...x }))));
+      Z = Z.slice(0, 400); z0 = z0.slice(0, 400);
+      const lead = z0.map(v => v - z0[0]); let r = found(await search(searchInput(q, e, Z, lead, p), ARGS.solve));
+      for (let again = 0; again < 3 && !r.best && r.free && r.free.length; again++) {
+        const was = Z[0], next = retrace(e, b.A, r.free); if (again && next.Z[0].every((v, j) => v === was[j])) break;
+        Z = next.Z.slice(0, 400); z0 = next.z0.slice(0, 400); say({ stage: 'again', solve: k });
+        r = found(await search(searchInput(q, e, Z, z0.map(v => v - z0[0]), p), ARGS.solve));
+      }
+      if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
+      if (r.best) retime(r, e);
+      const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
+      const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
+      say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });
+      return { x, pic };
+    }
+  }
+
+  return {
+    solves, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, cutEmission, scoreStates, bestPossible,
+    collect, cubes, deduce, still, inspection, searchInput, reveal, retrace, canon, found, forced, retime, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = { FilmRead };

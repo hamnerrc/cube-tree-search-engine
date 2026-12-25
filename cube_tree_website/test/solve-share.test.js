@@ -11,6 +11,9 @@ const plain = { t: 0, scramble: 'R U F', text: "F' U' R'", hand: 'oh' };
   console.log(`one solve: ${link.length} characters`);
   // where the browser cannot compress
   const C = globalThis.CompressionStream; delete globalThis.CompressionStream; const long = await S.pack([one]); globalThis.CompressionStream = C; assert.match(long, /^#share=0/); assert.deepStrictEqual(await back(long), [one]);
+  // a filmed solve keeps its moments; what is no list of moments is left out
+  { const f = { ...one, film: { from: 17467, at: [[0, 33, 216], [566]], unsure: 1 } }; assert.deepStrictEqual(await back(await S.pack([f, one])), [f, one]);
+    for (const bad of [5, {}, { from: 1 }, { from: 1, at: [] }, { from: -1, at: [[1]] }, { from: 1, at: [['x']] }, { from: 1, at: [[1e12]] }, { from: 1, at: [[]] }]) assert.deepStrictEqual(await back(await S.pack([{ ...one, film: bad }])), [one]); }
   // not ours, cut off, or made up
   for (const h of ['', '#', '#share=', '#share=1', '#share=2abc', `${link.slice(0, 60)}`, '#share=1!!!', '#top', null, '#share=0' + btoa('{"a":1}'), '#share=0' + btoa('[]'), '#share=0' + btoa('["",[1,"x",{}]]'), '#share=0' + btoa('["",7]')]) assert.strictEqual(await S.unpack(h), null, String(h));
   const odd = await back('#share=0' + btoa(JSON.stringify([['x'], [[{}, ['a'], 'xx', { m: 1 }, 'soon', 5, -3], ['R', 'x'.repeat(30000), 'oh', 'M'.repeat(99), 1e20, 'T'.repeat(500), 1e9]]])));

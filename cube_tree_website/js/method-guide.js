@@ -124,7 +124,7 @@ class MethodGuide {
       const n = l.steps.length, at = p.findIndex((_, i) => l.steps.every((s, k) => p[i + k] && p[i + k].step === s));
       if (at >= 0) this.paths.push([...p.slice(0, at), { ...node({ step: l.as }), ...(l.name ? { name: l.name } : {}), leap: true, covers: l.steps }, ...p.slice(at + n)]);
     }
-    this.whole = !from;
+    this.whole = !from; this.done = []; this.joint = '';
     // pseudo: the pairs that may be pseudo ones, those that another pair follows; within: how many slots their pieces may belong to, so that the pairs to come can repair it
     this.pseudo = pseudo;
     this.loose = new Set(!pseudo ? [] : this.paths.flatMap(p => p.map((n, i) => (n.pairs && p[i + 1] && p[i + 1].pairs === n.pairs + 1 ? n.pairs : 0))).filter(Boolean));
@@ -343,19 +343,40 @@ class MethodGuide {
     const { views } = this.pairsOf(after), like = kind => least(views.filter(([r]) => { const has = StepGoals.slots(after, r)[kind]; return node.goals.some(g => StepSearch.SLOTS.every((s, i) => has[i] || !g.solve.includes(s))); }));
     return (like('corners') + like('edges')) / 2;
   }
+  /**
+   * The step behind those that are done (`done`: [{ toks, label }], set by suggestions()): what cancels between them is not turned, so it takes neither its time nor its moves.
+   * joint: what that takes off the score; cut: Cancel.behind's answer
+   */
+  joined(x) {
+    const cut = this.done.length ? Cancel.behind(this.done.map(s => s.toks), x.toks) : null;
+    if (!cut) return x;
+    const hand = this.hand || '2h', two = hand.slice(0, 2), rank = this.ranks[two].rank, M = l => (hand.length > 2 ? AlgTools.mirrorAlg(l.join(' ')) : l.join(' '));
+    const isAlg = l => this.sets.some(s => (l || '').toLowerCase().startsWith(`${this.algs.set(s).name.toLowerCase()} `)), of = (l, alg) => (l.length ? { score: StepSearch.rate(M(l), two, rank).score, seconds: TimeModel.seconds(M(l), two, alg) || 0 } : { score: 0, seconds: 0 });
+    let score = 0, seconds = 0;
+    const less = (was, now, alg) => { if (was.length === now.length && was.join() === now.join()) return; const a = of(was, alg), b = of(now, alg); score += Math.min(0, b.score - a.score); seconds += Math.min(0, b.seconds - a.seconds); };
+    cut.was.forEach((l, i) => less(l, cut.now[i], isAlg(this.done[i].label)));
+    less(x.toks, cut.toks, !!x.setId);
+    // (an alg's score is in hundredths)
+    return x.setId === 'auf' ? { ...x, cut } : { ...x, cut, joint: score * (x.setId ? 100 : 1), score: x.score + score * (x.setId ? 100 : 1), seconds: Math.max(0, x.seconds + seconds) };
+  }
   // a searched step: what has been found so far; the search starts when it is first asked for
   // (pseudo: the ways to do it with a pseudo pair; sides: a first step begun with the cross color elsewhere than at the bottom)
   searchRows(node, path, k, f, moves, pseudo = false, sides = false) {
     const step = pseudo ? `${node.step}-pseudo` : node.step, key = `${step}${sides ? ' sides' : ''}|${f}`, have = this.found.get(key);
-    if (have) { if (have.open) this.check(have); return have; }
-    const entry = { rows: [], done: false, cube: f }, seen = this.views(path, k, f), first = !seen, before = path[k], views = !first && (pseudo || this.isPseudo(before, f)) ? MethodGuide.sides(seen) : seen;
+    if (have) {
+      // (another way led to this cube: what cancels is not the same)
+      if (have.list && have.joint !== this.joint) { have.joint = this.joint; have.rows = have.rowsOf(have.list); }
+      if (have.open) this.check(have);
+      return have;
+    }
+    const entry = { rows: [], done: false, cube: f, joint: this.joint }, seen = this.views(path, k, f), first = !seen, before = path[k], views = !first && (pseudo || this.isPseudo(before, f)) ? MethodGuide.sides(seen) : seen;
     this.remember(key, entry);
     // (the best by the step and what follows may be further down by the step alone: more are asked for than are shown)
     const next = path[k + 2], flows = !!next && !!this.flow[`${node.step}>${next.step}`], costs = new Map();
     const flowOf = (x) => { const a = `${x.hold} ${x.moves}`.trim(); if (!costs.has(a)) costs.set(a, flows ? this.flowCost(node, next, applyAlgorithm(f, a)) : 0); return costs.get(a); };
     // (a pseudo goal may be met with an ordinary pair as well: that is the ordinary step)
     const names = new Map(), named = (a) => { if (!names.has(a)) { const p = pseudo && this.isPseudo(node, applyAlgorithm(f, a)); names.set(a, { label: p ? MethodGuide.loosely(node.name) : node.name, ...(p ? { pseudo: true } : {}) }); } return names.get(a); };
-    const rows = (list) => { const best = Math.min(...list.map(x => x.score)); return StepSearch.own(list).map(x => ({ step: node.step, ...named(`${x.hold} ${x.moves}`.trim()), hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, flow: flowOf(x), score: x.score + flowOf(x), searched: true, ...(x.score === best && best <= entry.sure + 1e-9 ? { proven: true } : {}) }))
+    const rows = (list) => { const best = Math.min(...list.map(x => x.score)); return StepSearch.own(list).map(x => ({ step: node.step, ...named(`${x.hold} ${x.moves}`.trim()), hold: x.hold, moves: x.moves, toks: `${x.hold} ${x.moves}`.split(' ').filter(Boolean), seconds: x.seconds, flow: flowOf(x), score: x.score + flowOf(x), searched: true, ...(x.score === best && best <= entry.sure + 1e-9 ? { proven: true } : {}) })).map(x => this.joined(x))
       .sort((a, b) => a.score - b.score).filter((x, i) => i < 20 || x.proven); };
     // (the least an ending costs: a solution that ranks first with its ending is no further from the best by itself than that)
     if (flows) entry.least = Math.min(...Object.values(this.flow[`${node.step}>${next.step}`].hold));
@@ -421,7 +442,7 @@ class MethodGuide {
     if (e.cube !== this.shown || MethodGuide.onScreen !== this) { over(); this.check(); return; }
     const join = (more, sure = NaN) => { e.sure = sure; e.list = StepSearch.join(e.list, more); e.rows = e.rowsOf(e.list); };
     this.checking = true;
-    this.prove({ ...e.args, quick: c.quick, best: Math.min(...e.list.map(x => x.score)), ...(c.quick && e.least !== undefined ? { wide: Math.min(...e.rows.map(x => x.score)) - e.least } : {}) }, (more) => { join(more); this.onUpdate(!c.quick); }).then((r) => {
+    this.prove({ ...e.args, quick: c.quick, best: Math.min(...e.list.map(x => x.score)), ...(c.quick && e.least !== undefined ? { wide: Math.min(...e.rows.map(x => x.score - (x.joint || 0))) - e.least } : {}) }, (more) => { join(more); this.onUpdate(!c.quick); }).then((r) => {
       if (!r) { over(); this.onUpdate(!c.quick); return; }
       join(r.list, r.sure === null ? NaN : r.sure);
       e.done = true;
@@ -451,7 +472,8 @@ class MethodGuide {
    * The step's first moves are typed and no suggestion begins with them: the best ways to finish it from there, each the whole step and
    * ranked as one: { rows, busy }. search: false: only what is known already.
    */
-  typedRows(f, moves, typed, { stage = this.stageOf(f), search = true } = {}) {
+  typedRows(f, moves, typed, { stage = this.stageOf(f), search = true, done = [] } = {}) {
+    this.done = done;
     const text = typed.join(' '), at = applyAlgorithm(f, text), centres = (x, v) => { const c = v ? applyAlgorithm(x, v) : x; return [4, 13, 22, 31, 40, 49].map(i => c[i]).join(''); };
     let n = 0; while (/^[xyz]/.test(typed[n] || '')) n++;
     const hand = this.hand || '2h', two = hand.slice(0, 2), seen = new Set(), all = [], looks = [], loose = [];
@@ -484,7 +506,7 @@ class MethodGuide {
       this.ask(at, key, entry, { step, scramble: `${moves} ${text}`, ...kept, ...(kept.keep ? { typed: typed.length } : {}), topN: 200, ...(n < typed.length ? { begun: true } : {}), ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : pseudo ? { nodeCap: 1e7 } : {}), ...MethodGuide.after(views) },
         l => l.map(rowOf).filter(Boolean).sort((a, b) => a.score - b.score).slice(0, 20), true);
     }
-    const rows = all.sort((a, b) => a.score - b.score), had = new Set();
+    const rows = all.map(x => this.joined(x)).sort((a, b) => a.score - b.score), had = new Set();
     return { rows: loose.length ? rows.filter((x) => { const m = x.toks.join(' '); return !had.has(m) && had.add(m); }) : rows, busy };
   }
   /**
@@ -503,12 +525,14 @@ class MethodGuide {
   averages(a, b) { const PAIR = MethodGuide.PAIRS[(this.hand || '2h').slice(0, 2)].mean; return this.between(a, b).slice(a.at.every(k => k < 0) ? 1 : 0).every(n => n.set || (n.covers || [n.step]).every(x => PAIR[x])); }
   // the same from a stage on, by the path that leaves the least
   left(stage) { return stage.state ? [0, 0] : this.paths.map((p, i) => this.rest(p, stage.at[i] + 1)).reduce(MethodGuide.less); }
-  suggestions(f, moves, stage = this.stageOf(f)) {
+  // done: the steps so far, [{ toks, label }], when what cancels between two steps counts
+  suggestions(f, moves, stage = this.stageOf(f), done = []) {
+    this.done = done; this.joint = done.map(s => s.toks.join(' ')).join('|');
     const was = MethodGuide.onScreen;     // (nor is one of the method before)
     if (this.prove && was !== this) { MethodGuide.onScreen = this; if (was && was.checking) was.prove(null); }
     if (this.shown !== f) { this.shown = f; if (this.checking) this.prove(null); }     // (a proof for the cube before is not waited for)
     if (stage.state === 'done') return { rows: [], busy: false };
-    if (stage.state === 'auf') { const t = MethodGuide.finish(f); if (t) return { rows: [{ setId: 'auf', label: 'auf', toks: t.split(' '), score: 0 }], busy: false }; }
+    if (stage.state === 'auf') { const t = MethodGuide.finish(f); if (t) return { rows: [this.joined({ setId: 'auf', label: 'auf', toks: t.split(' '), score: 0 })], busy: false }; }
     const among = MethodGuide.among(this.hand), groups = new Map(), restOf = (path, k) => this.rest(path, k), less = MethodGuide.less, loose = [];
     let busy = false, failed = false;
     this.paths.forEach((path, i) => {
@@ -518,10 +542,10 @@ class MethodGuide {
       if (like) like.rest = less(like.rest, rest); else if (!node.set && this.mayBePseudo(node, path[k], f)) loose.push({ node, path, k, rest });
       if (old) { old.rest = less(old.rest, rest); return; }
       let rows;
-      if (node.set) { if (!this.lists[node.set]) { busy = true; this.load(); } rows = this.algRows(node, path, k, f); } else {
+      if (node.set) { if (!this.lists[node.set]) { busy = true; this.load(); } rows = this.algRows(node, path, k, f); if (done.length) rows = rows.map(x => this.joined(x)).sort((a, b) => b.main - a.main || a.score - b.score); } else {
         const s = this.searchRows(node, path, k, f, moves);
         rows = s.rows; busy = busy || !s.done; failed = failed || !!s.failed;
-        if (this.extras && node.step === 'pair4' && !node.leap) this.extraRows(path, k, f).forEach((x) => { const at = this.stageOf(applyAlgorithm(f, x.toks.join(' '))).at; groups.set(`extra ${x.toks.join(' ')}`, { rows: [x], rest: this.paths.map((p, q) => restOf(p, at[q] + 1)).reduce(less) }); });
+        if (this.extras && node.step === 'pair4' && !node.leap) this.extraRows(path, k, f).forEach((x) => { const at = this.stageOf(applyAlgorithm(f, x.toks.join(' '))).at; groups.set(`extra ${x.toks.join(' ')}`, { rows: [this.joined(x)], rest: this.paths.map((p, q) => restOf(p, at[q] + 1)).reduce(less) }); });
       }
       if (rows.length) groups.set(node.step, { rows, rest });
     });
@@ -533,7 +557,7 @@ class MethodGuide {
     }
     // (the mark of the proven best is for the best of all of them)
     for (const { node } of loose) {
-      const l = [...groups.values()].filter(g => g.rows[0].step === node.step), own = x => x.score - x.flow, least = Math.min(...l.flatMap(g => g.rows.map(own)));
+      const l = [...groups.values()].filter(g => g.rows[0].step === node.step), own = x => x.score - x.flow - (x.joint || 0), least = Math.min(...l.flatMap(g => g.rows.map(own)));
       for (const g of l) g.rows = g.rows.map(x => (x.proven && own(x) > least + 1e-9 ? { ...x, proven: false } : x));
     }
     // the searched steps in one list, by what the step and all that follows takes; an alg set's algs stay together

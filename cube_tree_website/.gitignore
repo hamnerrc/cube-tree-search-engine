@@ -1,0 +1,3 @@
+# the film reader's models and the small films of its tests belong to the site
+!film/**/*.onnx
+!test/film-clips/*.mp4

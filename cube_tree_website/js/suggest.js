@@ -7,12 +7,12 @@ const PICKS = 3;
 const isRotTok = t => /^[xyz]/.test(t);
 const stmOf = alg => String(alg || '').split(/\s+/).filter(t => t && !isRotTok(t)).length;
 
-// Moves of a step in the metric: stm, htm (a slice is two), etm (rotations count)
+// Moves of a step in the metric: stm, htm (a slice is two), qtm (a half turn is two as well), etm (rotations count)
 function countMoves(alg, metric = 'stm') {
   let n = 0;
   for (const t of String(alg || '').split(/\s+/)) {
     if (!t) continue;
-    if (isRotTok(t)) { if (metric === 'etm') n++; } else n += metric === 'htm' && /^[MES]/.test(t) ? 2 : 1;
+    if (isRotTok(t)) { if (metric === 'etm') n++; } else n += (/^[MES]/.test(t) && metric !== 'stm' && metric !== 'etm' ? 2 : 1) * (metric === 'qtm' && /2/.test(t) ? 2 : 1);
   }
   return n;
 }

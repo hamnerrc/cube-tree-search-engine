@@ -27,15 +27,19 @@ const MovePad = (() => {
 
   const boxes = new Map(), touch = () => matchMedia('(hover: none)').matches;
   let wanted = false;
-  const letters = new WeakSet(), active = box => wanted && boxes.has(box) && !letters.has(box);
+  const watched = new WeakMap(), letters = new WeakSet(), active = box => wanted && boxes.has(box) && !letters.has(box);
   let half = null;      // the half turn made last: { box, at: where it starts, of: the turn pressed twice }
   function apply(box, what) {
+    const o = watched.get(box) || {}, one = box.selectionStart === box.selectionEnd, plain = one && press(box.value, box.selectionStart, box.selectionEnd, what);
+    // (a turn that joins the one before belongs to the same step)
+    if (o.before && one) o.before(what, !!plain && plain.from === plain.to);
     const p = press(box.value, box.selectionStart, box.selectionEnd, what, half && half.box === box && box.value.slice(half.at).startsWith(`${half.of[0]}2 `) && half.at + 3 === box.selectionStart ? half.of : '');
     if (!p) return false;
     if (/2 $/.test(p.put) && what.length <= 2 && /[a-z]/i.test(what)) half = { box, at: p.from, of: what }; else if (what === 'back' && half && p.from <= half.at) half = null;
     box.focus({ preventScroll: true }); box.setSelectionRange(p.from, p.to);
     // (through the browser, so that its undo knows it)
     if (!document.execCommand(p.put ? 'insertText' : 'delete', false, p.put)) { box.setRangeText(p.put, p.from, p.to, 'end'); box.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (o.after) o.after();
     return true;
   }
   function onKey(e) {
@@ -80,6 +84,8 @@ const MovePad = (() => {
   // the boxes for moves of every page, and what their switch stands behind
   const BOXES = [['solution-input', '#editor'], ['scramble-one'], ['own-alg', '#own-form'], ['train-own', '#train-form']];
   if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => start(BOXES)); else start(BOXES); }
-  return { KEYS, press, add, chart };
+  /** before(what, fresh): called ahead of a press, fresh: a turn of its own; after(): once it is written */
+  const watch = (box, before, after) => { if (box) watched.set(box, { before, after }); };
+  return { KEYS, press, add, chart, watch };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { MovePad };

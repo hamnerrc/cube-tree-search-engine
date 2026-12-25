@@ -12,7 +12,7 @@
   let list = [], at = -1, drawn = 0, everything = false;
   const shared = SHARED_VIEW, address = x => `solver.html?solve=${encodeURIComponent(x.scramble)}${shared ? location.hash : ''}`;
   const methodOf = x => x.method || (((profile() || {}).answers || {}).method || {})[x.hand] || 'CFOP';
-  const metric = () => { const m = ((profile() || {}).prefs || {}).metric; return ['stm', 'htm', 'etm'].includes(m) ? m : 'stm'; }, movesOf = x => countMoves(SolveHistory.moves(x.text), metric());
+  const metric = () => { const m = ((profile() || {}).prefs || {}).metric; return ['stm', 'htm', 'etm'].includes(m) ? m : 'stm'; }, movesOf = x => countMoves(Cancel.text(x.text, ((profile() || {}).prefs || {}).cancel !== false), metric());
   const day = (t, long) => { const d = new Date(t); return !t ? '' : long ? d.toLocaleString(Lang.locale(), { dateStyle: 'medium', timeStyle: 'short' }) : d.toLocaleDateString(Lang.locale(), d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { dateStyle: 'short' }); };
 
   // ---- the list ----
@@ -21,7 +21,8 @@
     row.dataset.i = i; row.tabIndex = -1; row.setAttribute('role', 'option');
     pick.type = 'checkbox'; pick.tabIndex = -1; pick.checked = picked.has(x.scramble); pick.setAttribute('aria-label', caption('solves.pick')); pick.title = caption('solves.pick');
     row.append(pick, el('span', 'day', day(x.t)), el('span', 'result', x.result ? x.result.toFixed(2) : '–'), el('span', 'count', x.text ? `${movesOf(x)} ${metric().toUpperCase()}` : ''), el('span', 'how', `${name ? name.name : methodOf(x)}${x.hand === 'oh' ? ' OH' : ''}`), el('span', 'what', x.title || x.scramble));
-    if (!x.title) row.lastChild.classList.add('scr');
+    if (x.film && x.film.unsure) { const r = row.querySelector('.result'); r.textContent += '?'; r.title = caption('film.unsure'); }
+    if (!x.title) row.querySelector('.what').classList.add('scr');
     return row;
   }
   function more() {
@@ -56,7 +57,7 @@
   // ---- the best solutions of many scrambles
   async function best() {
     if (shared) return;
-    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970453`); } catch (e) { return; }
+    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970710`); } catch (e) { return; }
     if (SolveBatch.running()) return;
     const h = Hand.get(), line = $('batch-line'), words = line.querySelector('span');
     SolveBatch.open({ method: (((profile() || {}).answers || {}).method || {})[h] || 'CFOP', start: ({ id, of, next }) => {
@@ -73,9 +74,41 @@
       }).catch(() => { words.textContent = caption('solve.loadFailed'); });
     } });
   }
+  // ---- solves out of a video
+  const minutes = s => Math.max(1, Math.round(s / 60)), isFilm = f => /^video\//.test(f.type) || /\.(mov|mp4|m4v)$/i.test(f.name);
+  let film = null;
+  async function addFilm(file) {
+    if (!file || shared || film) return;
+    const line = $('film-line'), words = line.querySelector('span'), stop = $('film-stop'), tell = (key, x) => { words.textContent = caption(key, x); }, name = file.name.replace(/\.\w+$/, '').slice(0, 60) || 'Video';
+    const end = () => { if (film) film.terminate(); film = null; $('film-add').disabled = false; stop.hidden = true; };
+    line.hidden = false; stop.hidden = false; $('film-add').disabled = true; tell('film.load', { p: 0 }); stop.onclick = () => { end(); line.hidden = true; };
+    try {
+      for (const s of ['random-state-scramble', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29970710`);
+      const model = await (await fetch('data/film-write.json?v=29970710')).json(), hand = Hand.get().slice(0, 2);
+      film = new Worker('js/film-worker.js?v=29970710');
+      film.onerror = (e) => { end(); tell('film.failed.error'); document.documentElement.dataset.film = String(e.message); };
+      const heard = async (x) => {
+        if (x.stage === 'load') tell('film.load', { p: x.p });
+        else if (x.stage === 'look') tell(x.at > 5000 ? 'film.look' : 'film.look.first', { p: Math.min(99, Math.round(100 * x.at / x.of)), left: minutes(x.left) });
+        else if (x.stage === 'solve') tell(x.left === undefined ? 'film.solve.first' : 'film.solve', { i: x.i, n: x.of, left: minutes(x.left || 0) });
+        else if (x.stage === 'failed') { end(); tell(`film.failed.${x.why}`); if (x.text) console.warn(x.text); document.documentElement.dataset.film = x.text || x.why; }
+        else if (x.stage === 'done') {
+          let group = name, k = 2; const names = new Set(store().list().map(y => y.group)); while (names.has(group)) group = `${name} (${k++})`;
+          const { solves, unread } = FilmSolves.of(x.list, { model, group, hand, date: file.lastModified || Date.now() }), at = unread.map(ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`).join(', ');
+          await Records.here.add(solves); words.textContent = [caption(solves.length === 1 ? 'film.done.one' : 'film.done', { n: solves.length }), unread.length ? caption('film.unread', { at }) : ''].filter(Boolean).join(' ');
+          document.documentElement.dataset.film = JSON.stringify({ ...x.spent, on: x.on, pictures: x.pictures, read: x.read });
+          end(); if (solves.length) showFilm(group);
+        }
+      };
+      film.onmessage = e => heard(e.data).catch((x) => { end(); tell('film.failed.error'); console.warn(x); });
+      film.postMessage({ file });
+    } catch (e) { end(); tell('film.failed.error'); }
+  }
+  function showFilm(name) { group = name; picked.clear(); at = 0; critique = true; draw(); }
   async function addFile(file) {
     if (!file || shared) return;
-    try { await load('js/cstimer-file.js?v=29970453'); await load('js/solves-add.js?v=29970453'); } catch (e) { return; }
+    if (isFilm(file)) { addFilm(file); return; }
+    try { await load('js/cstimer-file.js?v=29970710'); await load('js/solves-add.js?v=29970710'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -93,17 +126,33 @@
     const most = n || list.length;
     $('solves-share').textContent = caption(most > SolveShare.MOST ? 'history.share.most' : n ? 'history.share.some' : 'history.share.all', { n: Math.min(most, SolveShare.MOST) });
     if (numbers) showNumbers();
+    showCritique();
     $('solves-delete').hidden = !n || shared; $('solves-delete').textContent = caption('solves.delete.some', { n });
   }
 
   // ---- the averages, in place of the open solve ----
   let numbers = false;
-  const load = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) { ok(); return; } const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); }; document.head.append(s); });
+  const loading = new Map();      // a script asked for twice is one script, there once it has run
+  const load = (src) => {
+    if (!loading.has(src)) loading.set(src, new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); loading.delete(src); no(new Error(src)); }; if (document.querySelector(`script[src="${src}"]`)) { ok(); return; } document.head.append(s); }));
+    return loading.get(src);
+  };
+  let critique = false;
+  const expect = steps => SolveTime.of(steps.map(s => ({ moves: s.toks.join(' '), label: s.name.toLowerCase() })), [{ name: 'OLL', n: 57 }, { name: 'PLL', n: 21 }]);
+  async function showCritique(on = critique) {
+    const box = $('solve-critique'), film = list.filter(x => x.film && x.text); critique = on && film.length > 0; if (critique && numbers) showNumbers(false);
+    $('solves-critique').hidden = !film.length; $('solves-critique').setAttribute('aria-pressed', String(critique)); box.hidden = !critique; $('solve-open').hidden = critique || numbers || !list[at];
+    if (!critique) return;
+    try { for (const s of ['time-model', 'solve-time', 'film-coach', 'critique']) await load(`js/${s}.js?v=29970710`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    if (!critique) return;
+    const some = film.filter(x => !picked.size || picked.has(x.scramble)).sort((a, b) => a.film.from - b.film.from);
+    Critique.draw(box, some, { expect, go: (x, move) => { select(list.findIndex(y => y.scramble === x.scramble)); SolvesCube.seek(move); } });
+  }
   async function showNumbers(on = numbers) {
-    const box = $('solve-numbers'); numbers = on && list.length > 0;
-    $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || !list[at];
+    const box = $('solve-numbers'); numbers = on && list.length > 0; if (numbers && critique) showCritique(false);
+    $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || critique || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29970453'); await load('js/solves-numbers.js?v=29970453'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { await load('js/solve-stats.js?v=29970710'); await load('js/solves-numbers.js?v=29970710'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 
@@ -112,14 +161,14 @@
     at = i;
     const box = $('solve-open'), x = list[i];
     $('solve-list').querySelectorAll('[aria-selected="true"]').forEach((r) => { r.removeAttribute('aria-selected'); r.tabIndex = -1; });
-    box.hidden = !x || numbers; SolvesCube.show(x || null);
+    box.hidden = !x || numbers || critique; SolvesCube.show(x || null);
     if (!x) return;
     const row = rowAt(i); row.setAttribute('aria-selected', 'true'); row.tabIndex = 0;
     // (beside the list; on a narrow page under its row)
     if (wide.matches) { if (box.parentElement !== $('solves-main')) $('solves-main').append(box); } else row.after(box);
     const moves = movesOf(x);
     $('open-title').textContent = x.title || caption('solves.solve');
-    $('open-facts').textContent = [day(x.t, true), x.result ? `${x.result.toFixed(2)} s` : '', x.text ? `${moves} ${metric().toUpperCase()}` : '', x.text && x.result ? caption('solve.tps', { tps: (moves / x.result).toFixed(2) }) : '', x.hand === 'oh' ? 'OH' : ''].filter(Boolean).join(' · ');
+    $('open-facts').textContent = [day(x.t, true), x.result ? `${x.result.toFixed(2)} s` : '', x.text ? `${moves} ${metric().toUpperCase()}` : '', x.text && x.result ? caption('solve.tps', { tps: (moves / x.result).toFixed(2) }) : '', x.hand === 'oh' ? 'OH' : '', x.film && x.film.unsure ? caption('film.unsure') : ''].filter(Boolean).join(' · ');
     $('open-scramble').textContent = x.scramble;
     $('open-text').replaceChildren(...x.text.split('\n').flatMap((l, k) => { const c = l.indexOf('//'); return [...(k ? ['\n'] : []), c < 0 ? l : l.slice(0, c), ...(c < 0 ? [] : [el('span', 'tok-comment', l.slice(c))])]; }));
     // (a second way below the first)
@@ -166,6 +215,7 @@
       const i = solveOf(e); if (i < 0) return;
       if (e.target.type === 'checkbox') { tick(i, e.target.checked); return; }
       if (numbers) showNumbers(false);
+      if (critique) showCritique(false);
       select(!wide.matches && i === at ? -1 : i, { focus: wide.matches });
     });
     box.addEventListener('dblclick', (e) => { const i = solveOf(e); if (i >= 0 && e.target.type !== 'checkbox') location.href = address(list[i]); });
@@ -174,10 +224,12 @@
     $('solves-group').addEventListener('change', () => { group = $('solves-group').value; picked.clear(); at = 0; draw(); });
     $('solves-add').hidden = shared; $('solves-add').addEventListener('click', () => $('solves-file').click());
     $('solves-file').addEventListener('change', (e) => { addFile(e.target.files[0]); e.target.value = ''; });
+    $('film-add').hidden = shared; $('film-add').addEventListener('click', () => $('film-file').click()); $('film-file').addEventListener('change', (e) => { addFilm(e.target.files[0]); e.target.value = ''; });
     document.addEventListener('dragover', (e) => { if (!shared && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
     document.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && !shared) { e.preventDefault(); addFile(f); } });
     $('solves-best').hidden = shared; $('solves-best').addEventListener('click', best); $('batch-stop').addEventListener('click', () => { $('batch-stop').disabled = true; SolveBatch.stop(); });
     $('solves-numbers').addEventListener('click', () => showNumbers(!numbers));
+    $('solves-critique').addEventListener('click', () => showCritique(!critique));
     $('solves-share').addEventListener('click', () => share($('solves-share'), list.filter(x => !picked.size || picked.has(x.scramble))));
     $('solves-delete').addEventListener('click', () => remove(list.filter(x => picked.has(x.scramble))));
     $('open-share').addEventListener('click', () => share($('open-share'), [list[at]]));
@@ -191,7 +243,7 @@
       const go = (i) => { e.preventDefault(); if (list.length) select(Math.max(0, Math.min(list.length - 1, i)), { focus: true }); }, button = /^(BUTTON|A)$/.test(t.tagName);
       if (e.key === 'ArrowDown') go(at + 1); else if (e.key === 'ArrowUp') go(at - 1); else if (e.key === 'Home') go(0); else if (e.key === 'End') go(list.length - 1);
       else if (e.key === 'Enter' && at >= 0 && !button) { e.preventDefault(); location.href = address(list[at]); } else if (e.key === ' ' && at >= 0 && !button) { e.preventDefault(); const c = rowAt(at).querySelector('input'); c.checked = !c.checked; tick(at, c.checked); }
-      else if ((e.key === 'Backspace' || e.key === 'Delete') && at >= 0) { e.preventDefault(); remove([list[at]]); } else if (/^z$/i.test(e.key)) { e.preventDefault(); back(); } else if (/^a$/i.test(e.key)) { e.preventDefault(); showNumbers(!numbers); }
+      else if ((e.key === 'Backspace' || e.key === 'Delete') && at >= 0) { e.preventDefault(); remove([list[at]]); } else if (/^z$/i.test(e.key)) { e.preventDefault(); back(); } else if (/^a$/i.test(e.key)) { e.preventDefault(); showNumbers(!numbers); } else if (/^c$/i.test(e.key) && !$('solves-critique').hidden) { e.preventDefault(); showCritique(!critique); }
     });
   }
   function tick(i, on) { if (on) picked.add(list[i].scramble); else picked.delete(list[i].scramble); bar(); }
@@ -203,6 +255,7 @@
     if (shared) {
       const x = await SolveShare.unpack(location.hash), l = x ? x.solves : [];
       store().fill(l);
+      critique = l.length > 0 && l.every(x => x.film);
       $('shared-note').hidden = false; $('shared-note').querySelector('span').textContent = l.length ? caption(l.length > 1 ? 'share.guest.many' : 'share.guest.one', { n: l.length }) : caption('share.broken');
       window.addEventListener('hashchange', () => location.reload());
     } else await Records.here.need('solves');

@@ -35,10 +35,12 @@ const SolvesCube = (() => {
     build(); player.pause(); shown = key; steps = [];
     const moves = l => l.replace(/\/\/.*$/, '').replace(/[()[\],]/g, ' ').split(/\s+/).filter(Boolean), all = [];
     for (const l of x ? x.text.split('\n') : []) { const m = moves(l); if (!m.length) continue; const from = all.length; all.push(...m); steps.push({ from, to: all.length, name: (l.split('//')[1] || '').trim() }); }
-    $('solve-steps').replaceChildren(...steps.filter(s => s.name).length ? steps.map((s) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.to = s.to; b.title = s.name; b.textContent = s.name.replace(/ (pair|block)$/, '').replace(/^(?!UL )([A-Z0-9]{2,}) .*/, '$1').slice(0, 14) || '·'; return b; }) : []);
+    $('solve-steps').replaceChildren(...steps.filter(s => s.name).length ? steps.map((s) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.to = s.to; b.title = s.name; b.textContent = s.name.replace(/ \([\d.]+\)$/, '').replace(/ (pair|block)$/, '').replace(/^(?!UL )([A-Z0-9]{2,}) .*/, '$1').slice(0, 14) || '·'; return b; }) : []);
     // (what is no move leaves the cube as it was scrambled)
     try { player.setSequence(all, [], 0, x ? applyAlgorithm(SOLVED_FACELETS, moves(x.scramble).join(' ')) : SOLVED_FACELETS, { instant: true }); player.stateAt(all.length); } catch (e) { steps = []; $('solve-steps').replaceChildren(); player.setSequence([], [], 0, SOLVED_FACELETS, { instant: true }); }
     $('solve-playback').inert = !all.length; paint();
   }
-  return { show };
+  /** the open solve before its move k, standing */
+  function seek(k) { if (!shown) return; player.pause(); player.seek(Math.max(0, Math.min(player.length, k)), false); }
+  return { show, seek };
 })();

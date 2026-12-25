@@ -16,7 +16,7 @@ git worktree add -q --detach "$T/w" origin/main
   git rm -rq --cached $SITE; rm -rf $SITE
   git -C "$OLDPWD" archive HEAD $SITE | tar x
   rm -f $SITE/data/algs/dev.json   # the developer's own figures
-  grep -lE '\.(js|css|json)\?v=[0-9]+' $SITE/*.html $SITE/js/*.js | while read -r f; do perl -pi -e "s/(\.(?:js|css|json)\?v=)\d+/\${1}$V/g" "$f"; done
+  grep -lE '\.(js|css|json|wasm|bin)\?v=[0-9]+' $SITE/*.html $SITE/js/*.js | while read -r f; do perl -pi -e "s/(\.(?:js|css|json|wasm|bin)\?v=)\d+/\${1}$V/g" "$f"; done
   for f in $SITE/*.html; do grep -oE '(src|href)="[^":]+\.(js|css)\?v=[0-9]+"' "$f" | sed -E 's/.*="([^?]+)\?.*/\1/' | while read -r x; do [ -f "$SITE/$x" ] || { echo "missing: $x"; exit 1; }; done; done
   node $SITE/tools/release.js $SITE   # what the version consists of, for sw.js
   git add -A $SITE

@@ -593,6 +593,7 @@ class CubePlayer {
     this.speed = 1;
     this.animated = true; // false: every change is drawn at once (animation off)
     this.rhythm = null;   // () => [{ wait, ms }] a move: play as hands turn (js/rhythm.js); without it, or when it has no answer, every move alike
+    this.skip = [];       // [from, to): moves that do nothing together, not shown when it plays
     this._run = 0;
   }
 
@@ -612,6 +613,7 @@ class CubePlayer {
     this.states[0] = start;
     this.tokens = tokens.slice();
     this.marks = marks;
+    this.skip = [];
     return this.goTo(pos, { instant });
   }
 
@@ -757,6 +759,7 @@ class CubePlayer {
     const rhythm = this.animated && this.rhythm ? this.rhythm() : null;
     if (rhythm && rhythm.length === this.tokens.length) await this._inRhythm(run, rhythm);
     else while (this.playing && run === this._run && this.pos < this.tokens.length) {
+      if (this._skips()) continue;
       await this.goTo(this.pos + 1, { ms: PLAY_MS });
       if (run !== this._run) break;
       await new Promise(r => setTimeout(r, 30 / this.speed));
@@ -765,10 +768,13 @@ class CubePlayer {
     this.onChange();
   }
 
+  _skips() { const s = this.skip.find(x => x[0] === this.pos); if (s) this._settle(s[1]); return !!s; }
+
   // each move ends when its hand would be done, however long the drawing takes: what is late is caught up with
   async _inRhythm(run, rhythm) {
     let due = performance.now(), first = true;
     while (this.playing && run === this._run && this.pos < this.tokens.length) {
+      if (this._skips()) continue;
       const { wait, ms } = rhythm[this.pos];
       // (whoever pressed Play waits for nothing)
       if (!first) due += wait / this.speed;

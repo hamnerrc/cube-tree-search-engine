@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What belongs to a release, for sw.js:  node tools/release.js <site folder> [the version, else the one in its pages]
 // Writes release.json there: { v, pages: { page: [numbers of its files] }, late: [numbers], files: [[address, hash, kilobytes to load]], lists: { address: [hash, kilobytes] } }
-//   late: what only some use, loaded when it is asked for (another language);  files: the pages and everything they load by itself or when it is needed, with the address they ask for; lists: the alg lists the manifest names
+//   late: what only some use, loaded when it is asked for (another language, the film reader);  files: the pages and everything they load by itself or when it is needed, with the address they ask for; lists: the alg lists the manifest names
 // deploy.sh runs it once the versions are written. A page asks for something that is not there: it stops.
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
@@ -28,7 +28,7 @@ function release(site) {
     }
     return out.concat(later[f] || []);
   }
-  const pages = {}, late = [], some = a => bare(a) === 'js/zh.js';
+  const pages = {}, late = [], some = a => bare(a) === 'js/zh.js' || /^(film\/|data\/film-write|js\/film-(?!coach))/.test(bare(a));
   for (const page of PAGES) {
     const seen = new Set(), go = (f) => { for (const a of named(f)) { if (some(a)) { if (!late.includes(add(a))) late.push(add(a)); continue; } if (seen.has(a)) continue; seen.add(a); if (/\.js$/.test(bare(a))) go(bare(a)); } };
     go(page);

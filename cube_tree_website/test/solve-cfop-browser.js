@@ -20,9 +20,9 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await ev(`(()=>{const p=cubeProfiles.create({name:'test',onboarded:true,answers:{speed:9.22,colours:['white']}});cubeProfiles.signIn(p.id);
     localStorage.setItem(scopedKey(STORAGE_KEY),JSON.stringify(normalizeCriteria({colors:['white'],advanced:[],scrambles:[${JSON.stringify(SCRAMBLE)}],version:CRITERIA_VERSION})));return 1})()`);
   await go('solver.html'); await until("document.getElementById('scramble-display').textContent.trim().split(' ').length > 9");   // (it may take two lines: they are there before anything is measured)
-  const picks = () => ev("[...document.querySelectorAll('#picks .pick')].map(b=>b.querySelector('.alg').firstChild.textContent.trim())"), text = () => ev("document.getElementById('solution-input').value");
-  const pick = (a, ms = 5000) => until(`[...document.querySelectorAll('#picks .pick')].some(b=>b.querySelector('.alg').firstChild.textContent.trim()===${JSON.stringify(a)})`, ms)
-    .then(() => ev(`[...document.querySelectorAll('#picks .pick')].find(b=>b.querySelector('.alg').firstChild.textContent.trim()===${JSON.stringify(a)}).click()`)).then(() => sleep(150));
+  const picks = () => ev("[...document.querySelectorAll('#picks .pick')].map(b=>b.dataset.preview.split('|').pop().trim())"), text = () => ev("document.getElementById('solution-input').value");
+  const pick = (a, ms = 5000) => until(`[...document.querySelectorAll('#picks .pick')].some(b=>b.dataset.preview.split('|').pop().trim()===${JSON.stringify(a)})`, ms)
+    .then(() => ev(`[...document.querySelectorAll('#picks .pick')].find(b=>b.dataset.preview.split('|').pop().trim()===${JSON.stringify(a)}).click()`)).then(() => sleep(150));
   const type = t => ev(`(()=>{const e=document.getElementById('solution-input');e.focus();e.value=${JSON.stringify(t)};e.setSelectionRange(e.value.length,e.value.length);e.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
   // (the solution stays where it is, whatever the suggestions do)
   const top = () => ev("Math.round(document.querySelector('.solution-panel').getBoundingClientRect().top + scrollY)"), top0 = await top(), still = async (what) => { const t = await top(); assert.ok(Math.abs(t - top0) <= 1, `${what}: the solution moved from ${top0} to ${t}`); };

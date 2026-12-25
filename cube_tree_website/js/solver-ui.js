@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970453').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970710').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -124,7 +124,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function nextRows(cube = llRead.cube) {
     const session = sessions.get(activeIndex), reader = readerOf(session);
     if (!reader) return { rows: [], busy: true };
-    return reader.suggestions(cube, [session.scramble, ...llRead.steps.flatMap(st => st.toks)].join(' '));
+    return reader.suggestions(cube, [session.scramble, ...llRead.steps.flatMap(st => st.toks)].join(' '), undefined, joins() ? llRead.steps : []);
   }
   // the typed start of a step that no suggestion has: ways to finish it, searched once the typing rests
   const CONTINUATION_DELAY = 350; // ms after the last keystroke
@@ -133,7 +133,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const session = sessions.get(activeIndex), g = session && guideOf(session), full = (partial ? tokens.slice(0, -1) : tokens).map(normTok), none = { rows: [], busy: false };
     if (!g || g.waiting || !llRead || llRead.finished || !full.length || full.some(t => !isMoveToken(t)) || (next.rows.length && !next.rows[0].searched) || tokenPrefixMatches(next.rows, full, '').length) return none;
     const key = `${g.key}|${llRead.cube}|${full.join(' ')}`, moves = [session.scramble, ...llRead.steps.flatMap(st => st.toks)].join(' ');
-    const found = g.typedRows(llRead.cube, moves, full, { search: typedReady === key });
+    const found = g.typedRows(llRead.cube, moves, full, { search: typedReady === key, done: joins() ? llRead.steps : [] });
     if (!found) return none;
     if (typedReady !== key && !found.rows.length) {
       if (typedKey !== key) { typedKey = key; clearTimeout(typedTimer); typedTimer = setTimeout(() => { if (typedKey === key) { typedReady = key; readAgain(); } }, CONTINUATION_DELAY); }
@@ -196,18 +196,22 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return lines.join('\n');
   }
 
+  // moves that cancel between two steps are not turned (Options)
+  const joins = () => prefs().cancel !== false && typeof Cancel !== 'undefined';
+  const turnedOf = steps => (joins() ? Cancel.join(steps.map(st => st.toks)).steps : steps.map(st => st.toks));
   function wholeAlg() {
-    return llRead ? llRead.steps.map(st => st.toks.join(' ')).join(' ') : '';
+    return llRead ? turnedOf(llRead.steps).flat().join(' ') : '';
   }
   const solutionCounts = () => countText(wholeAlg());
   const countAll = () => ['stm', 'htm', 'qtm', 'etm'].map(m => `${countMoves(wholeAlg(), m)} ${m.toUpperCase()}`).join(', ');
+  const cancelled = () => (llRead && joins() ? Cancel.join(llRead.steps.map(st => st.toks)).saved : 0);
 
   // the time of what is written so far: { seconds, turns } of the fastest solver, or null
   function solutionTime(session, llRead_ = llRead) {
     if (typeof SolveTime === 'undefined') return null;
     if (!AlgData.sets().length) { AlgData.manifest().then(() => renderPath(session), () => {}); return null; }
     const M = Hand.mirrored() ? AlgTools.mirrorAlg : a => a, bare = (toks, first) => { let n = 0; while (first && n < toks.length && SE_ROTATION.test(toks[n])) n++; return toks.slice(n).join(' '); };
-    const steps = llRead_ ? llRead_.steps.map((st, i) => ({ moves: bare(st.toks, i === 0), label: st.label || '' })) : [];
+    const turned = llRead_ ? turnedOf(llRead_.steps) : [], steps = turned.map((toks, i) => ({ moves: bare(toks, i === 0), label: llRead_.steps[i].label || '' }));
     try { return SolveTime.of(steps.map(s => ({ ...s, moves: s.moves && M(s.moves) })), AlgData.sets(), hand()); } catch (e) { return null; }
   }
   // the time of a text that is not in the editor: { seconds, solved }, or null
@@ -237,7 +241,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (share) share.disabled = !tailText();
     const count = $('move-count');
     const any = !!llRead && llRead.steps.length > 0;
-    if (count) { count.textContent = any ? solutionCounts() : ''; count.title = any ? caption('solve.counts.title', { all: countAll() }) : ''; }
+    if (count) { count.textContent = any ? solutionCounts() : ''; const n = any ? cancelled() : 0; count.title = any ? caption('solve.counts.title', { all: countAll() }) + (n ? ` ${caption(n === 1 ? 'solve.counts.cancel.one' : 'solve.counts.cancel', { n })}` : '') : ''; }
     const tps = $('solve-tps'); if (tps) tps.textContent = any && session._result ? caption('solve.tps', { tps: (countMoves(wholeAlg(), 'stm') / session._result).toFixed(2) }) : '';
     const time = $('solve-time'), t = any ? solutionTime(session) : null;
     if (t !== lineTimes) { lineTimes = t; layoutGutter(); }
@@ -310,6 +314,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     box.addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b && editor.value.trim()) { stopWriting(); replaceText(TOOLS[b.dataset.tool](editor.value)); } });
     document.addEventListener('click', (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
     box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { box.open = false; box.querySelector('summary').focus(); } });
+    $('tools-close').addEventListener('click', () => { box.open = false; box.querySelector('summary').focus(); });
     $('as-alg').addEventListener('change', (e) => { here()._asAlg = e.target.checked; endPreview(); updatePlayer(); renderPlayback(); });
     $('solve-title').addEventListener('input', (e) => { here()._title = e.target.value.trim(); persistSessionState(); });
     $('solve-result').addEventListener('input', (e) => { here()._result = secondsOf(e.target.value); renderPath(here()); persistSessionState(); });
@@ -346,7 +351,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   // ---- step times from a video (video-times.js) ----
   let video = null;
-  const stepWord = l => (/^(auf|ul \+ ur)$/.test(l) ? l.toUpperCase() : SET_PREFIX.test(l) ? caseName(l) : l);
+  const stepWord = (t) => { const l = t.replace(/ \([\d.]+\)$/, ''); return /^(auf|ul \+ ur)$/.test(l) ? l.toUpperCase() : SET_PREFIX.test(l) ? caseName(l) : l; };
   function filmedSolve() {
     const session = sessions.get(activeIndex), parsed = reading ? reading.parsed : [], toks = parsed.map(l => l.tokens.filter(t => t.valid).map(t => normTok(t.tok))), moves = toks.flat(), t = solutionTime(session);
     const steps = stepGroups().map(g => ({ label: caseName(stepWord(g.label)), name: stepWord(g.label), written: g.label, line: g.last, to: g.to, turns: countMoves(toks.slice(g.first, g.last + 1).flat().join(' '), 'stm'), upto: moves.slice(0, g.to).join(' ') }));
@@ -461,6 +466,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (what.has('arrow') && player) { learning = null; player.setArrows(prefs().arrow === true); }
       if (what.has('stepNames')) StepNames.set(prefs().stepNames);
       if (any('metric', 'ghost', 'stepNames', 'look')) again();
+      if (what.has('cancel')) { again(); updatePlayer(); }
       if (any('colors', 'advanced')) { clearTimeout(applyTimer); applyTimer = setTimeout(applyCriteria, 500); }
       if (any('multislot', 'freePseudo', 'llSets', 'lsSets')) followView();
     });
@@ -530,6 +536,37 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     persistSessionState();
     renderAll();
     updatePlayer();
+    if (pressed) { pressed = false; nameLast(); }
+  }
+
+  // with the keys for moves, a finished step gets its name by itself: ahead of the next turn, the last one at once
+  let pressed = false, named = '';
+  const putText = (s) => { if (!document.execCommand(s ? 'insertText' : 'delete', false, s)) { editor.setRangeText(s, editor.selectionStart, editor.selectionEnd, 'end'); editor.dispatchEvent(new Event('input', { bubbles: true })); } };
+  const caretLast = () => editor.selectionStart === editor.value.length;
+  function putName(name, end) { named = `${/\s$/.test(editor.value) ? '' : ' '}${name}${end}`; putText(named); }
+  function nameLast() {
+    const s = suggestions[0];
+    if (document.activeElement === editor && caretLast() && s && s.kind === 'comment' && s.final && s.text.startsWith('//')) putName(s.text, '');
+  }
+  function nameBefore(what, fresh) {
+    if (!caretLast()) return;
+    const last = named && editor.value.endsWith(named);
+    // one press back takes the name with it; a name at the very end makes room for what comes
+    if (last && (what === 'back' || !named.endsWith('\n'))) { editor.setSelectionRange(editor.value.length - named.length, editor.value.length); named = ''; putText(''); }
+    if (what === 'back' || (!fresh && !last)) return;
+    const joins = MovePad.press(editor.value, editor.value.length, editor.value.length, what);
+    if (!joins || joins.from !== joins.to) return;
+    const session = sessions.get(activeIndex); if (!session || session._text !== editor.value) syncEditor();
+    const s = suggestions[0], text = editor.value.trim(), turns = text.split(/\s+/);
+    if (s && s.kind === 'comment' && s.text.startsWith('//')) putName(s.text, '\n');
+    else if (text && !editor.value.includes('\n') && turns.every(t => SE_ROTATION.test(t)) && !SE_ROTATION.test(what)) putName('// inspection', '\n');
+  }
+
+  function nameLine() {
+    if (!caretLast()) return false;
+    const session = sessions.get(activeIndex); if (!session || session._text !== editor.value) syncEditor();
+    const s = suggestions[0]; if (!s || s.kind !== 'comment' || !s.text.startsWith('//')) return false;
+    putName(s.text, '\n'); return true;
   }
 
   function readLastLayer(session) {
@@ -568,7 +605,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         const after = applyAlgorithm(r.cube, tailTokens.join(' '));
         const next = reader.stageOf(after);
         if (MethodGuide.further(r.stage, next)) {
-          const auf = isStage(next, 'auf') ? (reader.suggestions(after, '').rows[0] || {}).toks || [] : [];
+          const auf = isStage(next, 'auf') ? (MethodGuide.finish(after) || '').split(' ').filter(Boolean) : [];
           finished = { label: reader.labelOf(r.cube, r.stage, next), stage: auf.length ? 'done' : next, auf };
         }
       } catch (e) { finished = null; }
@@ -616,7 +653,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const text = editor.value;
     const shadow = $('editor-shadow');
     const sizer = $('editor-sizer');
-    let html = '';
+    let html = '', at = 0;
+    const cut = cutPlaces();
     reading.parsed.forEach((line, li) => {
       const kind = reading.lines[li].kind;
       let pos = line.start;
@@ -624,7 +662,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const cls = kind === 'tail' && !(llRead && llRead.finished) ? 'tok-pending' : 'tok-step';
       for (const t of line.tokens) {
         html += esc(text.slice(pos, t.start));
-        html += `<span class="${cls}${t.valid ? '' : ' tok-bad'}">${esc(t.tok)}</span>`;
+        html += `<span class="${cls}${t.valid ? '' : ' tok-bad'}${t.valid && cut.gone.has(at) ? ' tok-gone' : ''}"${t.valid && cut.changed.has(at) ? ` data-now="${esc(cut.changed.get(at))}"` : ''}>${esc(t.tok)}</span>`;
+        if (t.valid) at++;
         pos = t.end;
       }
       if (line.commentStart >= 0) {
@@ -644,6 +683,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     layoutGutter();
   }
 
+  // of the moves in the editor, those that cancel between two steps
+  function cutPlaces() {
+    if (!joins() || !llRead) return { gone: new Set(), changed: new Map(), skip: [] };
+    const moves = reading.parsed.flatMap(l => l.tokens.filter(t => t.valid).map(t => normTok(t.tok))), groups = stepGroups(), end = groups.length ? groups[groups.length - 1].to : 0;
+    return Cancel.join([...groups.map((g, i) => moves.slice(i ? groups[i - 1].to : 0, g.to)), moves.slice(end)]);
+  }
   function stepGroups() {
     const out = [];
     if (!reading) return out;
@@ -842,6 +887,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     editor = $('solution-input');
     if (!editor) return;
     editor.addEventListener('input', () => { stopWriting(); activeIdx = -1; scheduleSync(); });
+    if (typeof MovePad !== 'undefined') MovePad.watch(editor, nameBefore, () => { pressed = true; });
     editor.addEventListener('keydown', (e) => {
       if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
         if (acceptSuggestion()) e.preventDefault();
@@ -860,6 +906,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
         acceptSuggestion();
         return;
       }
+      // a new line after a finished step: its name goes with it
+      if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.isComposing && nameLine()) { e.preventDefault(); return; }
       if (e.key === 'Escape') { activeIdx = -1; renderEditor(); if (video && video.isOpen()) editor.blur(); }
     });
     for (const ev of ['click', 'keyup', 'focus', 'blur']) editor.addEventListener(ev, () => renderEditor());
@@ -934,6 +982,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (learning && (learning.index !== activeIndex || learning.at >= tokens.length)) learning = null;
     const target = learning ? learning.at : caretInBar() ? Math.min(tokens.length, caretMoveIndex()) : restPos(tokens.length);
     player.setSequence(tokens, [], target, startOf(session, tokens));
+    player.skip = session._asAlg ? [] : cutPlaces().skip;
   }
 
   // the steps beside the cube: one pressed, the cube goes to its end
@@ -979,7 +1028,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let at = 0;
     for (const g of stepGroups()) { if (g.from > at) steps.push(part(at, g.from, '')); steps.push(part(g.from, g.to, g.label || '')); at = Math.max(at, g.to); }
     if (at < player.length) steps.push(part(at, player.length, ''));
-    try { return Rhythm.solve(steps, AlgData.sets(), Hand.key(), Pace.factor(hand())); } catch (e) { return null; }
+    if (!joins()) { try { return Rhythm.solve(steps, AlgData.sets(), Hand.key(), Pace.factor(hand())); } catch (e) { return null; } }
+    // (what cancels takes no time of its own)
+    const cut = Cancel.join(steps.map(s => s.moves.split(' ').filter(Boolean)));
+    try { const list = Rhythm.solve(steps.map((s, i) => ({ ...s, moves: cut.steps[i].join(' ') })), AlgData.sets(), Hand.key(), Pace.factor(hand())); let k = 0; return list && player.tokens.map((_, i) => (cut.gone.has(i) ? { wait: 0, ms: 30 } : list[k++])); } catch (e) { return null; }
   }
 
   function preview(toks, el) {
@@ -1106,7 +1158,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   const comment = label => (label ? `<span class="kind"> // ${esc(label)}</span>` : '');
 
-  const pickHtml = (tokens, label, time, counted, proven = false) => `<span class="alg">${esc(tokens)}${proven ? ` <span class="proven-mark" title="${esc(caption('suggest.proven'))}">◆</span>` : ''}${comment(label)}</span><span class="cnt">${countText(counted)}</span><span class="time">${esc(time)}</span>`;
+  const dimmed = (tokens, cut) => (cut ? tokens.split(' ').map((t, i) => (cut.gone.has(i) ? `<s>${esc(t)}</s>` : esc(cut.changed.get(i) || t))).join(' ') : esc(tokens));
+  const pickHtml = (tokens, label, time, counted, proven = false, cut = null) => `<span class="alg"${cut ? ` title="${esc(caption(cut.saved === 1 ? 'suggest.cancel.one' : 'suggest.cancel', { n: cut.saved }))}"` : ''}>${dimmed(tokens, cut)}${proven ? ` <span class="proven-mark" title="${esc(caption('suggest.proven'))}">◆</span>` : ''}${comment(label)}</span><span class="cnt">${countText(counted)}</span><span class="time">${esc(time)}</span>`;
 
   // what the next step is, in a sentence, on the simple page
   function showHint(step) {
@@ -1178,7 +1231,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const reviewKey = session => { const g = guideOf(session); return g && !g.waiting && llRead ? `${activeIndex}|${session.scramble}|${g.key}|${llRead.steps.map(st => st.toks.join(' ')).join('/')}` : ''; };
   function startReview(session) {
     const g = guideOf(session), M = Hand.mirrored() ? AlgTools.mirrorAlg : a => a, steps = llRead.steps, mine = review = { key: reviewKey(session), n: 0, of: steps.length, found: [], done: false, shown: rowsShown() };
-    SolveReview.run({ guide: g, start: scrambledState(session.scramble), moves: session.scramble, steps, seconds: (m, isAlg) => (m ? TimeModel.seconds(M(m), hand(), isAlg) : 0),
+    SolveReview.run({ guide: g, start: scrambledState(session.scramble), moves: session.scramble, steps, cancel: joins(), seconds: (m, isAlg) => (m ? TimeModel.seconds(M(m), hand(), isAlg) : 0),
       wait: () => new Promise(done => setTimeout(done, 60)), alive: () => review === mine && reviewKey(sessions.get(activeIndex)) === mine.key,
       onStep: (i, entry) => { mine.n = i + 1; if (entry.best) { const before = steps.slice(0, i).flatMap(st => st.toks); mine.found.push({ entry, before }); keepStep(session, entry, before); } mine.found.sort((a, b) => b.entry.lost - a.entry.lost); if (review === mine) renderSearcher(); },
     }).then((r) => { if (r) mine.done = true; else if (review === mine) review = null; renderSearcher(); }, () => { if (review === mine) review = null; renderSearcher(); });
@@ -1227,7 +1280,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';
-      b.innerHTML = pickHtml(m.toks.join(' '), m.label, Pace.text(m.seconds, hand(), { set: m.setId, method: methodOf(sessions.get(activeIndex) || {}) }), m.moves, m.proven);
+      b.innerHTML = pickHtml(m.toks.join(' '), m.label, Pace.text(m.seconds, hand(), { set: m.setId, method: methodOf(sessions.get(activeIndex) || {}) }), m.moves, m.proven, m.cut);
       if (m === known) { const f = document.createElement('small'); f.className = 'familiar'; f.textContent = caption('suggest.familiar'); f.title = caption('suggest.familiar.title'); b.querySelector('.alg').append(' ', f); }
       b.dataset.preview = `${stepKey}|${m.toks.join(' ')}`;
       b.addEventListener('click', () => commitLastLayer({ toks: m.toks, label: m.label }));
@@ -1298,7 +1351,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pick';
-      b.innerHTML = pickHtml(p.m.toks.join(' '), p.m.label, p.m.seconds ? Pace.text(p.m.seconds, hand(), { set: p.m.setId, method: methodOf(session) }) : '', p.m.toks.join(' '));
+      b.innerHTML = pickHtml(p.m.toks.join(' '), p.m.label, p.m.seconds ? Pace.text(p.m.seconds, hand(), { set: p.m.setId, method: methodOf(session) }) : '', p.m.toks.join(' '), false, p.m.cut);
+      b.dataset.alg = p.m.toks.join(' ');
       b.addEventListener('click', () => commitLastLayer({ toks: p.m.toks, label: p.m.label }));
       row.appendChild(b);
       if (!p.m.main) {
@@ -1416,7 +1470,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29970453', 'js/paint-photo.js?v=29970453', 'js/paint-photo-ui.js?v=29970453', 'js/paint-cube-ui.js?v=29970453'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29970710', 'js/paint-photo.js?v=29970710', 'js/paint-photo-ui.js?v=29970710', 'js/paint-cube-ui.js?v=29970710'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();

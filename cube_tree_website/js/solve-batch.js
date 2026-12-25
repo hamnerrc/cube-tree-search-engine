@@ -7,13 +7,13 @@
 const SolveBatch = (() => {
   const MARK = SolveHistory.BEST, MOST = 1000, STEPS = 16;
   /** guide: a MethodGuide; start: the cube after `moves`; wait(): until it may know more; alive(). [{ toks, label }] to the end, or null: no longer wanted, or no way on */
-  async function solve({ guide, start, moves, wait, alive = () => true }) {
+  async function solve({ guide, start, moves, cancel = false, wait, alive = () => true }) {
     const out = []; let f = start, sofar = moves;
     for (let i = 0; i < STEPS; i++) {
       const stage = guide.stageOf(f);
       if (stage.state === 'done') return out;
-      let s = guide.suggestions(f, sofar, stage);
-      while (s.busy) { await wait(); if (!alive()) return null; s = guide.suggestions(f, sofar, stage); }
+      let s = guide.suggestions(f, sofar, stage, cancel ? out : []);
+      while (s.busy) { await wait(); if (!alive()) return null; s = guide.suggestions(f, sofar, stage, cancel ? out : []); }
       const next = s.rows[0];
       if (!next) return null;
       out.push({ toks: next.toks, label: next.label });
@@ -48,22 +48,22 @@ const SolveBatch = (() => {
     const on = k => advanced.includes(k), longest = ['xxxcross', 'xxcross', 'xcross'].find(on);
     const name = nameOf({ method: id === 'CFOP' || !m.variant ? m.name : `${m.name}: ${m.variant}`, hand, colors: white ? '' : colors.length === 6 ? caption('batch.anyColor') : colors.join(' + '),
       extras: cfop ? [longest ? `${longest.replace('cross', '').toUpperCase()}Cross` : '', view.multislot ? caption('batch.two') : '', options.pseudo ? 'pseudo' : '', ...(sets ? view.llSets.map(k => k.toUpperCase()) : [])] : [] });
-    const seconds = (steps) => { const t = SolveTime.of(steps.map((s, i) => ({ label: s.label, moves: M(s.toks.slice(i ? 0 : turnsFirst(s.toks)).join(' ')) })), AlgData.sets(), hand); return t ? Math.round(t.seconds * Pace.factor(hand) * 100) / 100 : 0; };
-    return { id, hand, guide, name, seconds };
+    const cancel = SiteOptions.prefs().cancel !== false, seconds = (steps) => { const turned = cancel ? Cancel.join(steps.map(s => s.toks)).steps : steps.map(s => s.toks), t = SolveTime.of(steps.map((s, i) => ({ label: s.label, moves: M(turned[i].slice(i ? 0 : turnsFirst(turned[i])).join(' ')) })), AlgData.sets(), hand); return t ? Math.round(t.seconds * Pace.factor(hand) * 100) / 100 : 0; };
+    return { id, hand, guide, name, seconds, cancel };
   }
   /** next(i): the i-th scramble, or null; add(solve): keeps it; said({ n, of, left: seconds }) after each; ended(n, had) */
   async function go({ id, next, of, had, add, said, ended }) {
     const mine = run = { on: true }, alive = () => run === mine && mine.on, wait = () => new Promise(r => setTimeout(r, 60));
     let n = 0, tried = 0;
     try {
-      data = data || await (await fetch('data/train/steps.json?v=29970453')).json(); await AlgData.manifest();
+      data = data || await (await fetch('data/train/steps.json?v=29970710')).json(); await AlgData.manifest();
       const x = await setup(id), t0 = Date.now(); await x.guide.load();
       said({ n: 0, of, group: x.name });
       for (let i = 0; i < of && alive(); i++) {
         const scramble = await next(i);
         if (!alive() || !scramble) break;
         if (had(scramble)) continue;
-        const steps = await solve({ guide: x.guide, start: applyAlgorithm(SOLVED_FACELETS, scramble), moves: scramble, wait, alive });
+        const steps = await solve({ guide: x.guide, start: applyAlgorithm(SOLVED_FACELETS, scramble), moves: scramble, cancel: x.cancel, wait, alive });
         if (!alive()) break;
         tried++;
         if (steps) { await add({ t: Date.now(), scramble, text: written(steps), hand: x.hand, method: id, result: x.seconds(steps), group: x.name }); n++; }

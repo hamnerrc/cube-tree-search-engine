@@ -35,7 +35,7 @@ function loadSearchCriteria() {
 const SiteOptions = (() => {
   const LAST_SLOT = ['zbls', 'wv', 'sv', 'vls', 'hls', 'ols'], LAST_LAYER = ['coll', 'zbll', '1lll'];
   // what the pages are told about
-  const PREFS = ['theme', 'look', 'stickers', 'plastic', 'animSpeed', 'pace', 'metric', 'stepNames', 'ghost', 'arrow', 'familiar', 'movePad', 'never', 'avoidM', 'measured'];
+  const PREFS = ['theme', 'look', 'stickers', 'plastic', 'animSpeed', 'pace', 'metric', 'stepNames', 'ghost', 'arrow', 'familiar', 'cancel', 'movePad', 'never', 'avoidM', 'measured'];
   const ANSWERS = ['speed', 'speedOh', 'hands', 'method', 'leftHanded', 'ohHand'];
   const VIEW = ['multislot', 'freePseudo', 'llSets', 'lsSets'];
 
