@@ -549,13 +549,10 @@ that added it.
 
 ## Provenance & licensing
 
-Licensed under **GPL-3.0** ([LICENSE](../LICENSE)), required by the solver
-engines. Notices and the list of changes to vendored code are in
-[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+Licensed under the **MIT License** ([LICENSE](../LICENSE)). Notices of the
+parts by others are in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
-- Solver engines (F2L Lite, Pseudo F2L Lite, Pairing, prune tables, worker
-  architecture): [or18/RubiksSolverDemo](https://github.com/or18/RubiksSolverDemo),
-  GPL-3.0; upstream docs in [docs/or18_solver_docs.html](docs/or18_solver_docs.html).
+- Step search (`stepsearch/`): written for this project.
 - `alg_speed`: Triangium's MCC, MIT (Copyright (c) 2021 trangium), with the
   changes described under Ranking.
 - Tuning data: reconstructions from [reco.nz](https://reco.nz), each
