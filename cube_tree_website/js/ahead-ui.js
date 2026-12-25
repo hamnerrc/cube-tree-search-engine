@@ -144,7 +144,7 @@ const AheadPage = (() => {
     $('ahead-field').dataset.phase = 'start';
     $('ahead-result').hidden = true;
     $('ahead-hint').textContent = caption('drill.loading');
-    try { solves = solves || (await fetch('data/train/ahead.json?v=29969614', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })).solves; } catch (e) { if (mine === run) $('ahead-hint').textContent = caption('train.loadFailed'); return; }
+    try { solves = solves || (await fetch('data/train/ahead.json?v=29969769', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })).solves; } catch (e) { if (mine === run) $('ahead-hint').textContent = caption('train.loadFailed'); return; }
     if (mine !== run) return;
     paint();
     lists();

@@ -306,7 +306,7 @@ StepSearch.own = (list) => {
 StepSearch.join = (list, more) => { const has = new Set(list.map(x => `${x.hold}|${x.moves}`)); return [...list, ...more.filter(x => !has.has(`${x.hold}|${x.moves}`))].sort((a, b) => a.score - b.score); };
 
 class StepClient {
-  constructor(url = 'js/step-worker.js?v=29969614') {
+  constructor(url = 'js/step-worker.js?v=29969769') {
     this.worker = new Worker(url);
     this.jobs = new Map();
     this.next = 1;
@@ -334,6 +334,6 @@ class StepClient {
   close() { this.worker.terminate(); this.jobs.clear(); }
 }
 // a worker that only proves: the searches do not wait for it
-StepClient.PROOFS = 'js/step-worker.js?v=29969614&proof';
+StepClient.PROOFS = 'js/step-worker.js?v=29969769&proof';
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StepSearch, StepClient };
