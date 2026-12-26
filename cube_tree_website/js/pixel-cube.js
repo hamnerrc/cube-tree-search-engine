@@ -593,7 +593,7 @@ class CubePlayer {
     this.speed = 1;
     this.animated = true; // false: every change is drawn at once (animation off)
     this.rhythm = null;   // () => [{ wait, ms }] a move, as hands turn (js/rhythm.js), for play(true); when it has no answer every move alike
-    this.clock = null; this.onClock = () => {};
+    this.clock = null; this.onClock = () => {}; this.onSeek = () => {};      // onSeek(k): somebody went to a place in the solve
     this.real = false;    // played last as hands turn, not every move alike
     this.skip = [];       // [from, to): moves that do nothing together, not shown when it plays
     this._run = 0;
@@ -723,7 +723,7 @@ class CubePlayer {
   }
 
   seek(k, animate = true) {
-    this._stopPlay(); this._time(null);
+    this._stopPlay(); this._time(null); this.onSeek(Math.max(0, Math.min(this.tokens.length, k)));
     return this.goTo(k, { instant: !animate });
   }
 
@@ -732,6 +732,7 @@ class CubePlayer {
     this._stopPlay(); this._time(null);
     this._stopGlide();
     x = Math.max(0, Math.min(this.tokens.length, x));
+    this.onSeek(x);
     const pos = Math.round(x), k = this.animated ? Math.floor(x) : pos, frac = Math.max(0, x - k), geo = frac > 0 && k < this.tokens.length ? moveGeometry(this.tokens[k]) : null;
     this.at = this.tokens.slice(0, k);
     this.atState = this.stateAt(k);
@@ -780,28 +781,22 @@ class CubePlayer {
    * The moves by the clock: every picture shows the cube as it is at that time, so a slow device shows fewer pictures and takes no longer. A turn that follows
    * another at once goes on at its speed; it only comes to rest where the hands did. held: the cube is only held another way, before the clock starts or after it.
    */
-  _inRhythm(run, rhythm) {
-    const n = this.tokens.length, speed = rhythm.whole ? 1 : this.speed, from = [], to = [], timed = [];      // (a video as fast as it was, whatever speed is chosen)
-    let t = 0;
-    for (let i = 0; i < n; i++) {
-      const { wait, ms, rest = 0, held } = rhythm[i], gone = !rhythm.whole && this.skip.some(s => i >= s[0] && i < s[1]);
-      from[i] = t += gone ? 0 : wait; to[i] = t += gone ? 0 : ms; t += gone ? 0 : rest; if (!held) timed.push(i);
-    }
-    // (in a video a turn has the moment it was done: the first one starts the clock)
-    const zero = timed.length ? (rhythm.whole ? to : from)[timed[0]] : 0, over = timed.length ? to[timed[timed.length - 1]] : 0, long = i => to[i] - from[i];
+  _inRhythm(run, rhythm, clock = null) {
+    const n = this.tokens.length, speed = rhythm.whole ? 1 : this.speed, { from, to, zero, over, end } = this._times(rhythm), long = i => to[i] - from[i];      // (a video as fast as it was, whatever speed is chosen)
     const joined = i => i > 0 && i < n && !rhythm[i].held && !rhythm[i - 1].held && from[i] - to[i - 1] < 1 && long(i) > 0 && long(i - 1) > 0, pace = (i, k) => (joined(k) ? 2 * long(i) / (long(k) + long(k - 1)) : 0);
     this._settle(this.pos);
     // (whoever pressed Simulate waits for nothing)
-    let k = this.pos, mine = null, drawn = true; const start = performance.now(), begun = k < n ? from[k] : t;
+    let k = this.pos, mine = null, drawn = true; const start = performance.now(), begun = k < n ? from[k] : end;
     return new Promise((done) => {
       const frame = () => {
         // stopped within a turn: it is finished
         if (run !== this._run) { if (mine && this.glide === mine) this.goTo(this.pos); done(); return; }
-        const now = begun + (performance.now() - start) * speed, was = k;
+        const now = clock ? clock() + zero : begun + (performance.now() - start) * speed, was = k;
         while (k < n && now >= to[k]) k++;
+        while (clock && k > 0 && now < to[k - 1]) k--;
         this._time((Math.max(zero, Math.min(over, now)) - zero) / 1000);
-        if (k === n) { this.glide = null; this._settle(n); done(); return; }
-        const u = this.animated && now > from[k] ? (now - from[k]) / long(k) : 0, a = pace(k, k), b = pace(k, k + 1), frac = Math.max(0, Math.min(1, ((a + b - 2) * u + 3 - 2 * a - b) * u * u + a * u)), geo = frac > 0 ? moveGeometry(this.tokens[k]) : null;
+        if (k === n && !clock) { this.glide = null; this._settle(n); done(); return; }
+        const u = k < n && this.animated && now > from[k] ? (now - from[k]) / long(k) : 0, a = pace(k, k), b = pace(k, k + 1), frac = u ? Math.max(0, Math.min(1, ((a + b - 2) * u + 3 - 2 * a - b) * u * u + a * u)) : 0, geo = frac > 0 ? moveGeometry(this.tokens[k]) : null;
         if (k !== was) { this.at = this.tokens.slice(0, k); this.atState = this.stateAt(k); }
         if (k !== was || geo || !drawn) {
           this.glide = mine = geo ? { route: [{ tok: this.tokens[k], back: false }], done: 0, frac, resolve() {}, raf: 0 } : null;
@@ -814,6 +809,27 @@ class CubePlayer {
       requestAnimationFrame(frame);
     });
   }
+
+  // when each move begins and ends, in ms; zero: when the clock starts, over: when it stops
+  _times(rhythm) {
+    const from = [], to = [], timed = []; let t = 0;
+    for (let i = 0; i < this.tokens.length; i++) {
+      const { wait, ms, rest = 0, held } = rhythm[i], gone = !rhythm.whole && this.skip.some(s => i >= s[0] && i < s[1]);
+      from[i] = t += gone ? 0 : wait; to[i] = t += gone ? 0 : ms; t += gone ? 0 : rest; if (!held) timed.push(i);
+    }
+    // (in a video a turn has the moment it was done: the first one starts the clock)
+    return { from, to, zero: timed.length ? (rhythm.whole ? to : from)[timed[0]] : 0, over: timed.length ? to[timed[timed.length - 1]] : 0, end: t };
+  }
+
+  /** The moves with something else that plays them, a video: clock() tells the ms since the clock of the solve started, before that less than 0. Until it is stopped. */
+  async follow(rhythm, clock) {
+    if (!rhythm || rhythm.length !== this.tokens.length) return;
+    const run = ++this._run; this.playing = this.real = true; this.onChange();
+    await this._inRhythm(run, rhythm, clock);
+    if (run === this._run) { this.playing = false; this.onChange(); }
+  }
+  /** ms on the clock of the solve when its first k moves are done */
+  moment(rhythm, k) { const { to, zero } = this._times(rhythm); return k > 0 ? to[Math.min(k, to.length) - 1] - zero : (to.length ? Math.min(0, -zero) : 0); }
 
   // the time of the solve while it is simulated, in seconds; null: none is shown
   _time(s) { if (s !== this.clock) { this.clock = s; this.onClock(s); } }

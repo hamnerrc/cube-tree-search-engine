@@ -819,6 +819,11 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .critique-at { display: flex; flex-wrap: wrap; gap: 4px; }
 .film-clip { margin-top: 6px; } .film-clip video { display: block; max-width: 100%; max-height: min(60vh, 480px); background: #000; cursor: pointer; }
 .film-clip-row { margin-top: 4px; }
+.clip-stage .clip-close { position: absolute; right: 8px; top: 8px; min-width: 28px; font-size: var(--f); }
+.clip-stage .clip-speed { position: absolute; left: 8px; bottom: 8px; display: flex; } .film-clip .clip-speed { display: flex; margin-top: 4px; }
+.clip-stage .clip-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px 44px; text-align: center; color: #fff; }
+.clip-said { margin: 0; } .film-clip .clip-empty { display: grid; gap: 6px; justify-items: start; }
+.with-video:not(:has(> .clip-stage)) #cube-video { display: none; }
 .critique-way { margin-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
 .critique-way b { font-weight: 400; word-spacing: 0.09em; }
 .critique-fine { font-size: var(--big); }
@@ -832,6 +837,8 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .critique-solve:hover { background: var(--hover, rgba(0, 0, 0, 0.08)); }
 .solve-actions { display: grid; grid-template-columns: 2fr 1fr 1fr; margin-top: 12px; border: solid var(--line); border-width: 1px 0; }
 .solve-actions .btn { min-height: var(--row); border-width: 0 1px 0 0; } .solve-actions .btn:last-child { border-right: 0; }
+.solve-actions:has(#open-video:not([hidden])) { grid-template-columns: 1fr 1fr; }
+.solve-actions #open-video:not([hidden]) { border-right: 0; } .solve-actions:has(#open-video:not([hidden])) :is(#open-go, #open-video) { border-bottom-width: 1px; }
 #solve-list-end { display: block; height: 1px; }
 #solve-playback[inert] { opacity: 0.45; }
 .add-paste { display: block; width: 100%; box-sizing: border-box; min-height: 120px; margin-bottom: 10px; font-family: var(--mono); resize: vertical; }

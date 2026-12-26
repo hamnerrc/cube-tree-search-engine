@@ -14,7 +14,7 @@ const SolvesCube = (() => {
     const speed = Number((((cubeProfiles && cubeProfiles.active()) || {}).prefs || {}).animSpeed); player.speed = speed || 1; player.animated = speed !== 0;
     const on = (id, f) => $(id).addEventListener('click', () => { if (shown) f(); });
     on('solve-start', () => player.seek(0)); on('solve-end', () => player.seek(player.length)); on('solve-prev', () => player.seek(Math.max(0, player.pos - 1))); on('solve-next', () => player.seek(Math.min(player.length, player.pos + 1)));
-    on('solve-play', () => player.play(false)); on('solve-real', async () => { const x = open; if (typeof Rhythm === 'undefined') await api.before().catch(() => null); if (open === x) player.play(true); });
+    on('solve-play', () => player.play(false)); on('solve-real', async () => { if (typeof FilmClip !== 'undefined' && FilmClip.toggle()) return; const x = open; if (typeof Rhythm === 'undefined') await api.before().catch(() => null); if (open === x) player.play(true); });
     $('solve-scrub').addEventListener('input', () => { if (shown) player.seek(+$('solve-scrub').value); });
     $('solve-steps').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) player.seek(+b.dataset.to); });
     new ResizeObserver(() => { if ($('solve-stage').offsetWidth) cube.resize(); }).observe($('solve-stage'));
@@ -49,6 +49,6 @@ const SolvesCube = (() => {
   /** the open solve before its move k, standing */
   function seek(k) { if (!shown) return; player.pause(); player.seek(Math.max(0, Math.min(player.length, k)), false); }
   // before: gets what tells the time of a turn
-  const api = { show, seek, before: () => Promise.resolve() };
+  const api = { show, seek, player: () => player, rhythm, before: () => Promise.resolve() };
   return api;
 })();

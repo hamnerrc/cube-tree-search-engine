@@ -33,6 +33,55 @@ const FilmClip = (() => {
     if (!open || open.box.isConnected) return; const button = find(open.button.dataset.moment); if (!button) { close(); return; }
     open.button = button; button.setAttribute('aria-pressed', 'true'); button.closest('li').append(open.box); if (open.video) open.video.play().catch(() => {});
   }
-  return { keep, show, close, redrawn };
+  // ---- a whole solve, its cube turning along ----
+  const BEFORE = 1500, AFTER = 800, SPEEDS = [0.25, 0.5, 1]; let whole = null, speed = 1;
+  function shut() {
+    const me = whole; if (!me) return; whole = null; if (me.player) { me.player.onSeek = () => {}; me.player.pause(); }
+    if (me.url) { me.video.pause(); me.video.removeAttribute('src'); me.video.load(); URL.revokeObjectURL(me.url); } me.box.remove(); me.button.setAttribute('aria-pressed', 'false');
+    if (me.panel) { me.panel.classList.remove('with-video', 'tall'); dispatchEvent(new Event('resize')); }
+  }
+  /**
+   * The video of a solve beside its cube, from a moment before the first turn to one after the last. film: { bytes, from, at, long }; panel: with the cube, or under: where it stands without one;
+   * rhythm(): the moves as they were turned (Rhythm.filmed). A second press of the button closes it. The video leads and the cube follows; who goes to a move on the cube takes the video there.
+   */
+  function solve(button, { film, panel = null, under = null, player = null, rhythm = () => null }) {
+    const again = whole && whole.button === button; shut(); if (again) return;
+    const at = (film.at || []).flat(), zero = film.from + (at[0] || 0), a = Math.max(0, zero - BEFORE), b = film.from + (at.length ? at[at.length - 1] : film.long || 0) + AFTER, box = el('section', panel ? 'video-stage clip-stage' : 'film-clip'), me = whole = { button, box, panel, player, url: '', video: null };
+    box.setAttribute('aria-label', caption('clip.solve')); button.setAttribute('aria-pressed', 'true');
+    const x = el('button', 'btn tiny clip-close', '×'); x.type = 'button'; x.setAttribute('aria-label', caption('clip.close')); x.addEventListener('click', shut);
+    const said = el('p', 'clip-said', caption('clip.ask.solve')), ask = el('button', 'btn tiny', caption('clip.open')), pick = el('input'), empty = el('div', 'clip-empty'); ask.type = 'button'; pick.type = 'file'; pick.accept = 'video/*,.mov,.mp4,.m4v'; pick.hidden = true; empty.append(said, ask, pick);
+    ask.addEventListener('click', () => pick.click()); pick.addEventListener('change', () => { const f = pick.files[0]; if (!f || whole !== me) return; if (film.bytes && f.size !== film.bytes) { said.textContent = caption('clip.other'); return; } keep(f); play(f); });
+    const seek = ms => { me.video.currentTime = Math.max(a, Math.min(b, ms)) / 1000; };
+    // where the video is, in ms of the film
+    const now = () => me.video.currentTime * 1000;
+    function toggle() {
+      const v = me.video; if (!v) { pick.click(); return; } if (!v.paused) { v.pause(); return; }
+      if (now() >= b - 30 || now() < a - 50) seek(a); v.playbackRate = speed; v.play().catch(() => {});
+    }
+    me.toggle = toggle;
+    function play(file) {
+      const v = me.video = el('video'); v.muted = v.playsInline = true; v.preload = 'auto'; v.setAttribute('aria-label', caption('clip.solve')); me.url = URL.createObjectURL(file);
+      const bad = () => { if (whole !== me) return; said.textContent = caption('clip.bad'); ask.hidden = true; box.replaceChildren(empty, ...(panel ? [x] : [])); };
+      const watch = () => { if (whole !== me) return; if (!box.isConnected) { shut(); return; } if (now() >= b && !v.paused) v.pause(); requestAnimationFrame(watch); };
+      v.addEventListener('error', bad); v.addEventListener('click', toggle);
+      v.addEventListener('playing', async () => { const list = player && at.length ? rhythm() : null; if (!list || whole !== me) return; await player.follow(list, () => now() - zero); if (whole === me && !v.paused) v.pause(); });
+      v.addEventListener('pause', () => { if (whole === me && player && player.playing && player.real) player.pause(); });
+      v.addEventListener('loadedmetadata', () => {
+        if (whole !== me) return; if (a / 1000 >= v.duration) { bad(); return; }
+        if (panel) { const r = v.videoWidth / v.videoHeight; panel.classList.toggle('tall', r < 1.05); panel.style.setProperty('--ratio', r); dispatchEvent(new Event('resize')); }
+        if (under) box.scrollIntoView({ block: 'nearest' });
+        seek(a); toggle(); watch();
+      }, { once: true });
+      if (player) player.onSeek = (k) => { const list = whole === me && at.length ? rhythm() : null; if (!list) return; v.pause(); const i = Math.floor(k), t = player.moment(list, i); seek(zero + t + (k > i ? (k - i) * (player.moment(list, i + 1) - t) : 0)); };
+      const rates = el('span', 'clip-speed seg'); rates.setAttribute('role', 'group'); rates.setAttribute('aria-label', caption('clip.speed'));
+      for (const s of SPEEDS) { const c = el('button', 'btn tiny', { 0.25: '¼×', 0.5: '½×', 1: '1×' }[s]); c.type = 'button'; c.setAttribute('aria-pressed', String(s === speed)); c.addEventListener('click', () => { speed = s; v.playbackRate = s; [...rates.children].forEach(o => o.setAttribute('aria-pressed', String(o === c))); if (v.paused) toggle(); }); rates.append(c); }
+      box.replaceChildren(v, rates, ...(panel ? [x] : [])); v.src = me.url;
+    }
+    box.append(empty, ...(panel ? [x] : [])); if (panel) { panel.classList.add('with-video'); panel.prepend(box); dispatchEvent(new Event('resize')); } else { under.append(box); box.scrollIntoView({ block: 'nearest' }); }
+    if (film.bytes && files.has(film.bytes)) play(files.get(film.bytes));
+  }
+  /** Simulate and Pause beside an open video are the video's; false: none is open */
+  const toggle = () => { if (!whole || !whole.video) return false; whole.toggle(); return true; };
+  return { keep, show, close, redrawn, solve, shut, toggle, get playing() { return !!whole; } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmClip };

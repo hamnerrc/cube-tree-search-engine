@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29972090').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29972127').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -384,10 +384,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function bindVideo() {
     const file = $('video-file'), dropped = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
     video = VideoTimes.panel({ solve: filmedSolve, write: writeTimes, aim: () => { endPreview(); if (player) player.goTo(aimed = restPos(player.length)); } });
+    const unclip = () => { if (typeof FilmClip !== 'undefined') FilmClip.shut(); };
     $('video-open').addEventListener('click', () => { $('tools').open = false; file.value = ''; file.click(); });
-    file.addEventListener('change', () => { if (file.files[0]) video.open(file.files[0]); });
+    file.addEventListener('change', () => { if (file.files[0]) { unclip(); video.open(file.files[0]); } });
     document.addEventListener('dragover', (e) => { if (dropped(e)) e.preventDefault(); });
-    document.addEventListener('drop', (e) => { if (!dropped(e)) return; e.preventDefault(); if (e.dataTransfer.files[0] && !document.querySelector('dialog[open]')) video.open(e.dataTransfer.files[0]); });
+    document.addEventListener('drop', (e) => { if (!dropped(e)) return; e.preventDefault(); if (e.dataTransfer.files[0] && !document.querySelector('dialog[open]')) { unclip(); video.open(e.dataTransfer.files[0]); } });
   }
 
   // The whole solve, one step after the other: the first suggestion of each, once its search is over.
@@ -1029,7 +1030,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     }
     const play = $('pb-play');
     if (play && player) { play.textContent = player.playing && !player.real ? 'Pause' : 'Play'; $('pb-real').textContent = player.playing && player.real ? 'Pause' : 'Simulate'; }
-    drawStrip();
+    drawStrip(); clipButton();
     const lit = player && !previewing ? (stepGroups().find(x => player.pos > x.from && player.pos <= x.to) || { from: player.pos ? -1 : -2 }).from : null;
     if (!(scrubbing || (player && player.playing)) || lit !== litStep) layoutGutter();
     litStep = lit;
@@ -1040,6 +1041,12 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function filmOf(session) {
     const x = session && history_().list().find(y => y.film && y.scramble === cleanScramble(session.scramble)), f = x ? { ...x.film, was: x.film.was || x.text } : session && session._film;
     return f && !f.blank && (f.at || []).length ? f : undefined;
+  }
+  // (a solve from a video has a button for it; another solve closes it)
+  let clipFor = null;
+  function clipButton() {
+    const s = sessions.get(activeIndex), key = s ? `${activeIndex} ${s.scramble}` : ''; if (key === clipFor) return;
+    clipFor = key; if (typeof FilmClip !== 'undefined') FilmClip.shut(); $('cube-video').hidden = !s || !filmOf(s);
   }
   function playRhythm() {
     if (typeof Rhythm === 'undefined' || previewing) return null;
@@ -1141,7 +1148,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     on('pb-back', () => player.step(-1));
     on('pb-fwd', () => player.step(1));
     on('pb-play', () => player.play(false));
-    on('pb-real', () => player.play(true));
+    on('pb-real', () => { if (typeof FilmClip === 'undefined' || !FilmClip.toggle()) player.play(true); });
+    on('cube-video', async (e) => { const b = $('cube-video'), film = filmOf(sessions.get(activeIndex)); if (!film) return; try { if (typeof FilmClip === 'undefined') await addScript('js/film-clip.js'); } catch (x) { return; } endPreview(); manualPlayback = true; FilmClip.solve(b, { film, panel: $('cube-stage').closest('.panel'), player, rhythm: playRhythm }); });
     const scrub = $('scrub');
     if (scrub) {
       // the cube goes with the hand, and on to a whole move when it lets go; keys go a move at a time
@@ -1493,7 +1501,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29972090', 'js/paint-photo.js?v=29972090', 'js/paint-photo-ui.js?v=29972090', 'js/paint-cube-ui.js?v=29972090'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29972127', 'js/paint-photo.js?v=29972127', 'js/paint-photo-ui.js?v=29972127', 'js/paint-cube-ui.js?v=29972127'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();
