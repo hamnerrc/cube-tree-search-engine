@@ -55,6 +55,8 @@ const Critique = (() => {
   }
   const less = w => [w.turns > 0 ? caption(w.turns === 1 ? 'critique.turns.one' : 'critique.turns', { n: w.turns }) : '', w.rotations > 0 ? caption(w.rotations === 1 ? 'critique.turned.one' : 'critique.turned', { n: w.rotations }) : ''].filter(Boolean).join(', ');
   function faster(w) { const p = el('p', 'critique-way'); p.append(el('span', 'facts', caption('critique.faster')), ' ', el('b', '', w.toks.join(' '))); const l = less(w); if (l) p.append(' ', el('span', 'facts', `(${l})`)); return p; }
+  // where the general advice for it stands in the Trainer
+  const tipOf = p => (p.how === 'slow' ? 'slow' : p.how === 'rotations' ? 'slots' : p.how === 'way' ? (p.kind === 'cross' ? 'crosses' : /^pair/.test(p.kind) ? 'choice' : 'algs') : p.kind === 'cross' ? 'crosses' : p.kind === 'pair1' ? 'first' : /^pair/.test(p.kind) ? 'lookahead' : p.how === 'start' ? 'recognition' : 'algs');
   function press(text, act, cls = 'btn tiny') { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', act); return b; }
 
   /**
@@ -71,6 +73,7 @@ const Critique = (() => {
       for (const m of p.moments || []) seen.append(press(one ? clock(m.at) : caption('critique.solve', { n: m.solve + 1 }), () => go(list[m.solve].solve, place(list[m.solve].steps[m.step], m.after))));
       if (!i && p.normal) li.append(el('p', 'facts', [caption(p.how === 'slow' || p.how === 'rotations' ? 'critique.normal.count' : 'critique.normal', { at, t: p.how === 'rotations' ? p.normal : num(p.normal) }), !one && p.n ? caption('critique.in', { n: p.n, of: list.length }) : ''].filter(Boolean).join(' ')));
       const w = one && p.moments && p.moments[0].better; if (w) li.append(faster(w));
+      if (!i) { const a = li.appendChild(el('p', 'facts')).appendChild(el('a', '', caption('critique.tip', { topic: caption(`tips.${tipOf(p)}`) }))); a.href = `train.html#tip/${tipOf(p)}`; }
     });
     out.push(points.length ? ol : el('p', 'critique-fine', caption('critique.nothing', { at })));
     if (busy) out.push(el('p', 'facts critique-busy', caption('critique.busy')));

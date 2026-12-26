@@ -235,3 +235,9 @@ button.session-name:hover { color: var(--link); }
     .session[data-open="1"] .session-head { padding-right: 116px; min-height: 46px; border-top: 0; }
 }
 @media (hover: none) { .frame kbd { display: none; } }
+
+/* the topics of the Tips: a plain list, apart from the drills */
+.frame-lists .tip-list { display: block; margin: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
+.tip-list li { display: block; border: 0; }
+.tip-list .set-item { width: 100%; min-height: 0; justify-content: flex-start; padding: 7px 10px; border: 0; border-bottom: 1px solid var(--line); outline-offset: -2px; color: var(--link); text-align: left; }
+.tip-list .set-item[aria-current] { box-shadow: none; outline: 0; background: var(--on); color: inherit; }
