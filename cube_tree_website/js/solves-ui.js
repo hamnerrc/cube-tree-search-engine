@@ -57,7 +57,7 @@
   // ---- the best solutions of many scrambles
   async function best() {
     if (shared) return;
-    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970770`); } catch (e) { return; }
+    try { for (const s of ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch']) await load(`js/${s}.js?v=29970812`); } catch (e) { return; }
     if (SolveBatch.running()) return;
     const h = Hand.get(), line = $('batch-line'), words = line.querySelector('span');
     SolveBatch.open({ method: (((profile() || {}).answers || {}).method || {})[h] || 'CFOP', start: ({ id, of, next }) => {
@@ -83,9 +83,9 @@
     const end = () => { if (film) film.terminate(); film = null; $('film-add').disabled = false; stop.hidden = true; };
     line.hidden = false; stop.hidden = false; $('film-add').disabled = true; tell('film.load', { p: 0 }); stop.onclick = () => { end(); line.hidden = true; };
     try {
-      for (const s of ['random-state-scramble', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29970770`);
-      const model = await (await fetch('data/film-write.json?v=29970770')).json(), hand = Hand.get().slice(0, 2);
-      film = new Worker('js/film-worker.js?v=29970770');
+      for (const s of ['random-state-scramble', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29970812`);
+      const model = await (await fetch('data/film-write.json?v=29970812')).json(), hand = Hand.get().slice(0, 2);
+      film = new Worker('js/film-worker.js?v=29970812');
       film.onerror = (e) => { end(); tell('film.failed.error'); document.documentElement.dataset.film = String(e.message); };
       const heard = async (x) => {
         if (x.stage === 'load') tell('film.load', { p: x.p });
@@ -108,7 +108,7 @@
   async function addFile(file) {
     if (!file || shared) return;
     if (isFilm(file)) { addFilm(file); return; }
-    try { await load('js/cstimer-file.js?v=29970770'); await load('js/solves-add.js?v=29970770'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29970812'); await load('js/solves-add.js?v=29970812'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -143,7 +143,7 @@
     const box = $('solve-critique'), film = list.filter(x => x.film && x.text); critique = on && film.length > 0; if (critique && numbers) showNumbers(false);
     $('solves-critique').hidden = !film.length; $('solves-critique').setAttribute('aria-pressed', String(critique)); box.hidden = !critique; $('solve-open').hidden = critique || numbers || !list[at];
     if (!critique) return;
-    try { for (const s of ['time-model', 'solve-time', 'film-coach', 'critique']) await load(`js/${s}.js?v=29970770`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { for (const s of ['time-model', 'solve-time', 'film-coach', 'critique']) await load(`js/${s}.js?v=29970812`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (!critique) return;
     const some = film.filter(x => !picked.size || picked.has(x.scramble)).sort((a, b) => a.film.from - b.film.from);
     Critique.draw(box, some, { expect, go: (x, move) => { select(list.findIndex(y => y.scramble === x.scramble)); SolvesCube.seek(move); } });
@@ -152,7 +152,7 @@
     const box = $('solve-numbers'); numbers = on && list.length > 0; if (numbers && critique) showCritique(false);
     $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || critique || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29970770'); await load('js/solves-numbers.js?v=29970770'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { await load('js/solve-stats.js?v=29970812'); await load('js/solves-numbers.js?v=29970812'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 

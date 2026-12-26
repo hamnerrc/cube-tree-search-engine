@@ -56,7 +56,7 @@ const SolveBatch = (() => {
     const mine = run = { on: true }, alive = () => run === mine && mine.on, wait = () => new Promise(r => setTimeout(r, 60));
     let n = 0, tried = 0;
     try {
-      data = data || await (await fetch('data/train/steps.json?v=29970770')).json(); await AlgData.manifest();
+      data = data || await (await fetch('data/train/steps.json?v=29970812')).json(); await AlgData.manifest();
       const x = await setup(id), t0 = Date.now(); await x.guide.load();
       said({ n: 0, of, group: x.name });
       for (let i = 0; i < of && alive(); i++) {

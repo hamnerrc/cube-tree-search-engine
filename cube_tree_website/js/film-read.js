@@ -15,6 +15,8 @@ const FilmRead = (() => {
   const ROT = [[0, 1, 2, 3, 4, 5, 6, 7, 8], [6, 3, 0, 7, 4, 1, 8, 5, 2], [8, 7, 6, 5, 4, 3, 2, 1, 0], [2, 5, 8, 1, 4, 7, 0, 3, 6]];
   const TWIN = [3, 4, 2, 0, 1, 5];   // white read as yellow and red as orange are the usual mistakes in bad light
   const DEF = { tau: 100, floor: .02, garb: .5, mcost: 6, pres: .5, conf: .6, turn: .5, order: .97, half: 0, cal: null, fast: 0 };
+  // the turns: a picture with a layer on its way still tells about the others, and in dim light nearly all pictures of a fast solve are such
+  const TURNS = { conf: .5, turn: 1.1 };
   const DEG = 180 / Math.PI;
 
   // --- the cube: facelets U R F D L B, nine each, row by row from outside; built from the geometry
@@ -395,14 +397,39 @@ const FilmRead = (() => {
     return best;
   }
   /** The inspection before the end E: when the cube is still, and the evidence for its stickers. -> { a, c, A, n } or null */
+  /**
+   * Whether each picture shows the cube the evidence A is about: 1 yes, -1 no, 0 nothing to compare. A sticker A knows nothing about has no say:
+   * a side that comes into view for the first time is no other cube.
+   */
+  function agrees(e, A) {
+    const z = likeliest(A), known = new Uint8Array(54), say = new Int8Array(e.T);
+    for (let i = 0; i < 54; i++) { let top = -Infinity, next = -Infinity; for (let c = 0; c < 6; c++) { const v = A[i * 6 + c]; if (v > top) { next = top; top = v; } else if (v > next) next = v; } known[i] = top - next > 2 ? 1 : 0; }
+    for (let k = 0; k < e.T; k++) {
+      let off = 0, w = 0, seen = 0;
+      for (let f = 0; f < 6; f++) {
+        const wt = e.w[k * 6 + f]; if (!(wt > 0)) continue; w = Math.max(w, wt);
+        const at = k * 324 + f * 54, none = e.g[k * 6 + f]; let best = -1e9, most = -1e9, count = 0;
+        for (let r = 0; r < 4; r++) {
+          const rot = ROT[r]; let x = e.rp[k * 24 + f * 4 + r], y = x, n = 0;
+          for (let i = 0; i < 9; i++) {
+            const to = f * 9 + rot[i]; let m = -Infinity; for (let c = 0; c < 6; c++) m = Math.max(m, e.L[at + i * 6 + c]);
+            y += m; if (known[to] && i !== 4) { x += e.L[at + i * 6 + z[to]]; n++; } else x += m;
+          }
+          if (x > best) { best = x; count = n; } most = Math.max(most, y);
+        }
+        seen += count; off += wt * (logaddexp(best, none) - logaddexp(most, none));
+      }
+      say[k] = seen < 3 ? 0 : off > -4 * w ? 1 : -1;
+    }
+    return say;
+  }
   function inspection(o, u, E, prev, p, least = prev) {
     const b = still(o, u, E, least, p); if (!b) return null;
     let { from, to } = b, { A, n } = collect(emission(frames(o, from, to), p)), a = 0, c = 0;
     // further pictures of the same cube, before and after: where they begin to disagree the turning begins
-    for (let again = 0; again < 2; again++) {
-      const z = cubes(A, 1).Z[0], near = frames(o, Math.max(from - 9000, prev), E), t = near.t, T = t.length, e = emission(near, p);
-      const s = scoreStates(e, [z]), top = bestPossible(e), say = new Int8Array(T);
-      for (let k = 0; k < T; k++) { const w = Math.max(...e.w.subarray(k * 6, k * 6 + 6)); say[k] = w > 0 ? s[k] - top[k] > -4 * w ? 1 : -1 : 0; }
+    for (let again = 0; again < 3; again++) {
+      const near = frames(o, Math.max(from - 9000, prev), E), t = near.t, T = t.length, e = emission(near, p);
+      const say = agrees(e, A);
       const mid = Math.min(T - 1, lower(t, from + 1200)); let run = 0, most = -Infinity;
       for (let k = mid; k < T; k++) if ((run += say[k]) > most) { most = run; c = k; }
       run = 0; most = -Infinity;
@@ -435,10 +462,17 @@ const FilmRead = (() => {
     let k = lower(o.t, Math.max(least, E - 90000)); const seen = i => { for (let f = 0; f < 6; f++) if (o.present[i * 6 + f] >= .5) return true; return false; };
     while (k < T && o.t[k] < E && !seen(k)) k++;
     if (!(o.t[k] < E - 1500)) return best;
-    const { A, n } = collect(emission(frames(o, o.t[k], o.t[k] + 900), p)); return { a: o.t[k], c: o.t[k] + 150, A, n, open: true };
+    const { A, n } = collect(emission(frames(o, o.t[k], o.t[k] + 900), { ...p, ...TURNS })); return { a: o.t[k], c: o.t[k] + 150, A, n, open: true };
   }
   // most turns within a quarter of a second: more than anyone does means that something was joined by force
-  const RUSH = 6, rush = (r, t) => { const at = r.best.map(([k]) => t[k]).filter(x => x !== undefined); return Math.max(0, ...at.map(x => at.filter(y => y >= x && y < x + 250).length)); };
+  const RUSH = 8, rush = (r, t) => { const at = r.best.map(([k]) => t[k]).filter(x => x !== undefined); return Math.max(0, ...at.map(x => at.filter(y => y >= x && y < x + 250).length)); };
+  /** Whether the pictures before the first turn show another cube than the one the turns begin with: then the turns before were missed, and the start made up. */
+  function madeUp(r, e, t) {
+    const A = new Float64Array(324); for (let i = 0; i < 54; i++) A[i * 6 + r.state[i]] = 10;
+    const say = agrees(e, A), first = t[r.best[0][0]] - 30; let yes = 0, no = 0, from = first;
+    for (let k = 0; k < e.T && t[k] < first; k++) if (say[k] > 0) yes++; else if (say[k] < 0) { if (!no++) from = t[k]; }
+    return no >= 5 && no > yes && first - from >= 1000;      // (shorter: the first turn on its way, blurred)
+  }
   /** The cubes the turns read back from the end would begin with, and what the pictures along them say about it; scored by the first pictures as all the others. */
   function behind(e, A, r) {
     const all = new Map(), add = (z) => { const k = z.join(''); if (!all.has(k)) { let s = 0; for (let i = 0; i < 54; i++) s += A[i * 6 + z[i]]; all.set(k, [s, z]); } };
@@ -746,15 +780,15 @@ const FilmRead = (() => {
     for (let k = 0; k < El.length && !broke; k++) {
       const E = El[k], b = beginning(coarse, u, E, k ? El[k - 1] : -1e9, p); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
       const first = cubes(b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
-      const q = await more(b.c - 150, E + 400), one = solveOne(k, E, b, first, q).then((r) => { found_[k] = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
+      const q = await more(b.c - 150, E + 400), one = solveOne(k, E, b, first, q, p).then((r) => { found_[k] = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
       going.add(one); while (going.size >= crew) await Promise.race(going);
     }
     await Promise.all(going); if (broke) throw broke;
     for (const r of found_) if (r) { list.push(r.x); pics.push(r.pic); }
     return addHolds(list, pics);
 
-    async function solveOne(k, E, b, first, q) {
-      let { Z, z0 } = first; const e = emission(q, p);
+    async function solveOne(k, E, b, first, q, p) {
+      p = { ...p, ...TURNS }; let { Z, z0 } = first; const e = emission(q, p);
       if (z0[1] - z0[0] > -6) ({ Z, z0 } = cubes(await reveal(q, e, b.A, p, search, x => say({ solve: k, ...x }))));
       Z = Z.slice(0, 400); z0 = z0.slice(0, 400);
       const lead = z0.map(v => v - z0[0]); let r = found(await search(searchInput(q, e, Z, lead, p), ARGS.solve));
@@ -773,6 +807,7 @@ const FilmRead = (() => {
       if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
       if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
       if (r.best) retime(r, e);
+      if (r.best && madeUp(r, e, q.t)) r.best = null;      // (by the times as they are in the film)
       const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
       const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
       say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });
@@ -782,7 +817,7 @@ const FilmRead = (() => {
 
   return {
     solves, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, cutEmission, scoreStates, bestPossible,
-    collect, cubes, deduce, still, inspection, beginning, crossed, rush, behind, searchInput, reveal, retrace, canon, found, forced, retime, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
+    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, behind, searchInput, reveal, retrace, canon, found, forced, retime, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmRead };

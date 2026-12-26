@@ -3,7 +3,7 @@
  * in: { file }; out: { stage: 'load' | 'look' | 'solve' | 'done' | 'failed', ... }
  */
 'use strict';
-importScripts('../film/ort-1.31.1/ort.webgpu.min.js?v=29970770', 'film-video.js?v=29970770', 'film-eyes.js?v=29970770', 'film-read.js?v=29970770');
+importScripts('../film/ort-1.31.1/ort.webgpu.min.js?v=29970812', 'film-video.js?v=29970812', 'film-eyes.js?v=29970812', 'film-read.js?v=29970812');
 
 const SIZE = 25e6;      // of the two models; what the server says is what it sends packed
 const COARSE = 15, LOOKS = 3, START = Date.now();      // pictures a second of the first look
@@ -29,7 +29,7 @@ async function read(file) {
   const own = f => new URL(`../film/ort-1.31.1/${f}?v=1`, location.href).href; ort.env.wasm.wasmPaths = { mjs: own('ort-wasm-simd-threaded.asyncify.js'), wasm: own('ort-wasm-simd-threaded.asyncify.wasm') }; ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, (navigator.hardwareConcurrency || 4) - 1) : 1; ort.env.logLevel = 'error';
   const got = [0, 0], all = [1, 1]; let last = -1;
   const on = await FilmEyes.open(ort, '../film/cubevision-7/', (k, n, of) => { got[k] = n; all[k] = of || n; const p = Math.min(99, Math.round(100 * (got[0] + got[1]) / SIZE)); if (p !== last) say('load', { p: last = p }); });
-  for (let k = 0; k < CREW; k++) idle.push(new Worker('film-turns.js?v=29970770'));
+  for (let k = 0; k < CREW; k++) idle.push(new Worker('film-turns.js?v=29970812'));
   const film = new FilmEyes.Film(v.width, v.height, v.turned), times = v.samples.map(s => s.t).sort((a, b) => a - b), rate = (times.length - 1) / Math.max(1e-6, (times[times.length - 1] - times[0]) / 1e6), step = Math.max(1, Math.round(rate / COARSE)), chosen = new Set(times.filter((_, i) => i % step === 0)), boxes = [], coarse = [], end = times[times.length - 1] / 1000;
   // where the cube stands at a moment, between two looks
   const boxAt = (ms) => { let i = boxes.findIndex(b => b[0] >= ms); if (i < 0) i = boxes.length - 1; const [t1, b1] = boxes[i], [t0, b0] = boxes[Math.max(0, i - 1)]; if (!b0 || !b1) return b0 || b1; const k = t1 > t0 ? Math.min(1, Math.max(0, (ms - t0) / (t1 - t0))) : 1; return b0.map((p, j) => p + (b1[j] - p) * k); };
