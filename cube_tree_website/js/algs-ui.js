@@ -534,6 +534,7 @@
   }
   // what the list may show of a set, each with how many cases it has; what has none is not offered
   let cases = [];
+  let chosenIn = '';      // the set in which the cases to show were chosen
   const shows = (what, { set, k, i, c }) => { const id = NAMES[set][k][i][0]; return what === 'all' || (what === 'better' ? myRank(id, c) > 1 : what === 'mine' ? mainsOf(id).length > 0 : markOf(set, id) === (what === 'learn' ? '' : what)); };
   // what the simple page leaves out stays where it is in use (styles.css: the simple page)
   function showInUse() {
@@ -674,8 +675,10 @@
       const best = Moves.any() ? ordered(NAMES[S.id][k][i][0], c)[0] : c.top;
       if (best) { sum += AlgData.seconds(S.id, best, h); n++; }
       cases.push({ set: S.id, k, i, c });
-      if (shows(view.show, { set: S.id, k, i, c })) items.push({ set: S.id, k, i, c, head: [ks.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ') });
     }));
+    // (chosen in another set, and nothing here is like that: all of them)
+    if (view.show !== 'all' && chosenIn !== S.id && !cases.some(x => shows(view.show, x))) { view.show = 'all'; saveView(); }
+    for (const x of cases) if (shows(view.show, x)) items.push({ ...x, head: [ks.length > 1 ? S.subs[x.k][1] : '', x.c.sub].filter(Boolean).join(' · ') });
     if (n) $('subset-note').replaceChildren(...Pace.words('algs.step', { t: (sum / n * Pace.factor(hand(), { set: S.id })).toFixed(2) }, hand()));
     renderProgress();
     // (sorted, the groups fall away)
@@ -683,7 +686,7 @@
     if (by) { const v = new Map(items.map(x => [x, by(NAMES[S.id][x.k][x.i][0], x.c)])); items.sort((a, b) => v.get(b) - v.get(a)); for (const x of items) x.head = ''; }
     list = items;
     if (S.whole) renderChips(by ? [] : order.filter(k => items.some(x => x.k === k)));
-    if (!items.length) { closePanel(); message(view.show === 'better' ? 'algs.better.none' : view.show === 'mine' ? 'algs.mine.none' : view.show === 'learn' ? 'algs.allKnown' : view.show === 'learning' ? 'algs.noneLearning' : 'algs.noneKnown'); return; }
+    if (!items.length) { closePanel(); message(view.show === 'better' ? 'algs.better.none' : view.show === 'mine' ? 'algs.mine.none' : view.show === 'learn' ? 'algs.allKnown' : view.show === 'learning' ? 'algs.noneLearning' : 'algs.noneKnown'); if (view.show !== 'all') { const b = el('button', 'btn', caption('algs.show.all')); b.type = 'button'; b.addEventListener('click', () => { view.show = 'all'; saveView(); renderSet(); }); grid.append(b); } return; }
     draw(items, mine);
     keepSelected();
     performance.mark('algs-set-shown');
@@ -760,7 +763,7 @@
   let sheet = null;    // the pasted sheet the worker is reading: { id, got }
   function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29971814');
+      worker = new Worker('js/alg-search-worker.js?v=29971848');
       worker.onmessage = (e) => {
         if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
@@ -887,7 +890,7 @@
       m.addEventListener('keydown', (e) => { if (e.key === 'Escape' && m.open) { e.stopPropagation(); m.open = false; m.firstChild.focus(); } });
     }
     $('one-hand').addEventListener('click', () => { $('show-menu').open = false; pushHash('one-hand'); leavePlace(); worth = false; oneHand = true; showSets(false); updateSearch(); $('set-scroll').scrollTop = 0; });
-    document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; saveView(); if (sel) sel.linked = false; renderSet(); }));
+    document.querySelectorAll('#grid-tools [data-show]').forEach(b => b.addEventListener('click', () => { view.show = b.dataset.show; chosenIn = view.set; saveView(); if (sel) sel.linked = false; renderSet(); }));
     document.querySelectorAll('#table-heads [data-order]').forEach(b => b.addEventListener('click', () => { view.order = b.dataset.order; saveView(); renderSet(); }));
     document.querySelectorAll('#grid-tools [data-look]').forEach(b => b.addEventListener('click', () => { view.look = b.dataset.look; saveView(); if (learnMode) $('learn-mode').click(); updateSearch(); }));
     const learn = $('learn-mode');
@@ -1375,7 +1378,7 @@
     changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
     left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
   });
-  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29971814', 'js/solve-share.js?v=29971814', 'js/alg-paste.js?v=29971814'].map(script));
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29971848', 'js/solve-share.js?v=29971848', 'js/alg-paste.js?v=29971848'].map(script));
   async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
   // a link's algs; false: it holds none for a set there is
   async function openAlgLink() {
@@ -1433,7 +1436,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29971814');
+        await script('js/sheet.js?v=29971848');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
