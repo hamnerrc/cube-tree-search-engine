@@ -201,6 +201,7 @@ a.btn { color: var(--ink); }
 .cube-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage-step { position: absolute; left: 10px; top: 8px; pointer-events: none; font-size: var(--big); line-height: 1.1; }
 .stage-step small { margin-left: 4px; font-size: var(--small); color: var(--dim); }
+.stage-clock { position: absolute; left: 10px; top: calc(12px + 1.1 * var(--big)); pointer-events: none; font-size: var(--big); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stage-note { position: absolute; left: 10px; bottom: 8px; color: var(--dim); pointer-events: none; }
 .zoom { position: absolute; right: 8px; top: 8px; display: flex; gap: 3px; }
 .zoom .select { min-height: 28px; max-width: 124px; font-size: var(--small); }
@@ -595,6 +596,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .case-count { font-size: var(--small); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .case-panel #case-close { display: none; }
 .stage-step.at-right { left: auto; right: 10px; }
+.stage-step.at-right + .stage-clock { left: auto; right: 10px; }
 .grid4.slim > .btn { min-height: var(--slim); }
 .case-field { grid-template-columns: 4.6em minmax(0, 1fr); border-top: 1px solid var(--line); }
 .case-controls .playback { grid-template-columns: 1fr 1fr 1.5fr 1.8fr 1fr; }

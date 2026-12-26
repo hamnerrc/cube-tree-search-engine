@@ -9,7 +9,7 @@ const Rhythm = (() => {
   let loading = null;
   const model = () => (typeof TimeModel !== 'undefined' ? Promise.resolve() : loading || (loading = new Promise((ok, no) => {
     const s = document.createElement('script');
-    s.src = 'js/time-model.js?v=29972056';
+    s.src = 'js/time-model.js?v=29972090';
     s.onload = ok;
     s.onerror = () => { loading = null; s.remove(); no(new Error('time model')); };
     document.head.appendChild(s);
@@ -46,14 +46,16 @@ const Rhythm = (() => {
    * A whole solve: steps [{ moves, label }] and sets as SolveTime.of has them; factor: how much slower than the fastest solver.
    * One entry for each move of all steps, or null when a step cannot be timed. What is seen while the step before is turned makes the step itself shorter.
    */
-  const ROTATION = /^[xyz]/, TURNED = 150;
+  // (before the first turn there is time to look: the cube is held another way slowly, and stands still a moment)
+  const ROTATION = /^[xyz]/, HOLD = 600, STILL = 400, SPUN = 200;
+  const holding = list => { if (list.length) list[list.length - 1].rest = STILL; return list; };
   function solve(steps, sets, hand, factor = 1) {
     // (how the cube is held before the first turn belongs to the inspection)
     const held = [], list = steps.map(s => ({ label: s.label, toks: usual(split(s.moves), hand) })), h = hand.slice(0, 2);
-    for (const s of list) { while (s.toks.length && ROTATION.test(s.toks[0])) { s.toks.shift(); held.push({ wait: 0, ms: TURNED }); } if (s.toks.length) break; }
+    for (const s of list) { while (s.toks.length && ROTATION.test(s.toks[0])) { s.toks.shift(); held.push({ wait: 0, ms: HOLD, held: 1 }); } if (s.toks.length) break; }
     const T = SolveTime.of(list.map(s => ({ label: s.label, moves: s.toks.join(' ') })), sets, h);
     if (!T) return null;
-    return held.concat(list.flatMap(({ toks, label }, i) => {
+    return holding(held).concat(list.flatMap(({ toks, label }, i) => {
       if (!toks.length) return [];
       const wait = Math.max(0, T.waits[i]), turn = Math.max(0.02 * toks.length, T.turns[i] + Math.min(0, T.waits[i]));
       return scaled(moves(toks, h, !!SolveTime.setOf(label, sets)), turn * factor).map((ms, k) => ({ wait: k ? 0 : 1000 * wait * factor, ms }));
@@ -77,22 +79,30 @@ const Rhythm = (() => {
     else { while (i < n && j < m) { if (now[i] === old[j] && best[i][j] === best[i + 1][j + 1] + 1) { fill(a, i, c, j); out[i] = T[j]; a = ++i; c = ++j; } else if (best[i + 1][j] >= best[i][j + 1]) i++; else j++; } fill(a, n, c, m); }
     let k = 0; return lines.map(l => l.reduce((x, t) => x + (ROTATION.test(t) ? 0 : sideTurns(t)), 0)).filter(Boolean).map(x => out.slice(k, k += x));
   }
-  /** A filmed solve as it was turned: one entry for each move of the text; null without moments. */
-  const TURN = 130;
+  /**
+   * A filmed solve as it was turned: one entry for each move of the text; null without moments. A turn takes the time since the one before it, up to FLOWS;
+   * after more than that the hands stood still, and it takes TURN.
+   */
+  const TURN = 130, FLOWS = 170;
   function filmed(text, at, was) {
-    const rows = times(text, at, was), out = []; if (!rows) return null; const all = rows.flat(); let k = 0, last = null, held = 0;
+    const rows = times(text, at, was), out = []; if (!rows) return null; const read = rows.flat(), end = read[read.length - 1];
+    // (two turns at almost the same time may have been read in the wrong order: time never runs back, and the solve is not longer for it)
+    let latest = read[0]; const all = read.map(t => (latest = Math.max(latest, Math.min(t, end)))); let k = 0, last = null, held = 0;
     for (const t of written(text).flat()) {
       if (ROTATION.test(t)) { held++; continue; }
-      k += sideTurns(t); const gap = last === null ? null : Math.max(0, all[k - 1] - last), ms = gap === null ? TURN : Math.min(gap, TURN), spun = held, spin = gap === null ? TURN : (gap - ms) / Math.max(1, held);
+      k += sideTurns(t); const gap = last === null ? null : Math.max(0, all[k - 1] - last), spun = held, spin = spun && gap !== null ? Math.min(SPUN, gap * 0.5 / spun) : 0, left = gap === null ? 0 : gap - spin * spun, ms = gap === null || left > FLOWS ? TURN : left, wait = gap === null ? 0 : left - ms;
       // (the cube is turned over in the time before the turn)
-      for (; held; held--) out.push(gap === null ? { wait: 0, ms: TURN } : { wait: Math.max(0, spin - TURN), ms: Math.min(spin, TURN) });
-      out.push({ wait: gap === null || spun ? 0 : gap - ms, ms }); last = all[k - 1];
+      for (; held; held--) out.push(gap === null ? { wait: 0, ms: HOLD, held: 1 } : { wait: held === spun ? wait : 0, ms: spin });
+      if (gap === null) holding(out); out.push({ wait: spun ? 0 : wait, ms }); last = all[k - 1];
     }
-    for (; held; held--) out.push({ wait: 0, ms: TURN });
+    for (; held; held--) out.push({ wait: 0, ms: SPUN, held: 1 });
     out.whole = true;      // (what was taken back was turned all the same)
     return out;
   }
-  const total = list => list.reduce((a, { wait, ms }) => a + wait + ms, 0) / 1000;
-  return { model, turns, solve, times, filmed, total };
+  // (how long the solve takes, without how it was held before)
+  const total = list => list.reduce((a, { wait, ms, held }) => a + (held ? 0 : wait + ms), 0) / 1000;
+  /** the time of a simulated solve beside its cube; null: not shown */
+  const clock = (el, s) => { if (!el) return; el.hidden = s === null; if (s !== null) el.textContent = s < 60 ? s.toFixed(2) : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`; };
+  return { model, clock, turns, solve, times, filmed, total };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Rhythm };

@@ -1459,6 +1459,7 @@ const ZH = {
     'inverse': '逆序',
     'remove comments': '去掉注释',
     'filmed solve': '还原视频',
+    'time of the solve': '还原用时',
     'times from a video': '从视频取时间',
     'play as an alg': '作为公式播放',
     'best solution': '最佳解法',

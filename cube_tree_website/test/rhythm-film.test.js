@@ -6,6 +6,9 @@ const ends = []; let t = 0; for (const { wait, ms } of l) { assert.ok(wait >= 0 
 const zero = ends[2]; assert.deepStrictEqual([2, 3, 4, 6, 7, 8, 9, 10, 11].map(i => ends[i] - zero), [0, 150, 400, 900, 1000, 1500, 1600, 2300, 2400], 'each turn ends when it did');
 assert.ok(l[8].wait > 300, 'the lockup stands still');
 assert.strictEqual(R.filmed("R U", []), null);
+// turns read in the wrong order: no longer than the solve was
+{ const l = R.filmed('R U F D', [[0, 300, 200, 400]]); assert.strictEqual(Math.round(1000 * R.total(l)) - l[0].ms, 400); }
+for (const x of require('./film-solves.json')) { const a = x.film.at.flat(), l = R.filmed(x.text, x.film.at); assert.ok(Math.abs(1000 * R.total(l) - l.find(e => !e.held).ms - (a[a.length - 1] - a[0])) < 1, `${x.title}: as long as in the film`); }
 // changed by hand: what still stands there keeps its moment, a turn put in gets one between its neighbors, another turn in the place of one gets its moment; steps cut another way change nothing
 const now = (t) => { const r = []; let x = 0, k = 0; const l = R.filmed(t, at, text), toks = t.replace(/\/\/.*$/gm, '').split(/[\s().]+/).filter(Boolean); l.forEach(({ wait, ms }) => { x += wait + ms; const m = toks[k++]; r.push([m, Math.round(x)]); }); const z = r.find(y => !/^[xyz]/.test(y[0]))[1]; return r.filter(y => !/^[xyz]/.test(y[0])).map(y => [y[0], y[1] - z]); };
 assert.deepStrictEqual(now(text).map(x => x[1]), [0, 150, 400, 900, 1000, 1500, 1600, 2300, 2400]);

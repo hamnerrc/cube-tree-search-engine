@@ -10,7 +10,7 @@ const SolvesCube = (() => {
   function build() {
     if (cube) return;
     cube = new PixelCube($('solve-cube'), { resolution: 'smooth' }); theme();
-    player = new CubePlayer(cube, paint); player.rhythm = rhythm;
+    player = new CubePlayer(cube, paint); player.rhythm = rhythm; player.onClock = s => Rhythm.clock($('solve-clock'), s);
     const speed = Number((((cubeProfiles && cubeProfiles.active()) || {}).prefs || {}).animSpeed); player.speed = speed || 1; player.animated = speed !== 0;
     const on = (id, f) => $(id).addEventListener('click', () => { if (shown) f(); });
     on('solve-start', () => player.seek(0)); on('solve-end', () => player.seek(player.length)); on('solve-prev', () => player.seek(Math.max(0, player.pos - 1))); on('solve-next', () => player.seek(Math.min(player.length, player.pos + 1)));
@@ -24,7 +24,7 @@ const SolvesCube = (() => {
   function rhythm() {
     const x = open, seen = x.film && !x.film.blank ? Rhythm.filmed(x.text, x.film.at, x.film.was) : null; if (seen && seen.length === player.length) return seen;
     const parts = steps.map(s => ({ moves: player.tokens.slice(s.from, s.to).join(' '), label: s.name })), hand = x.hand || '2h';
-    try { const l = Rhythm.solve(parts, AlgData.sets(), hand, 1); return l && l.length === player.length ? l.map(({ wait, ms }) => { const k = x.result ? x.result / Rhythm.total(l) : Pace.factor(hand); return { wait: wait * k, ms: ms * k }; }) : null; } catch (e) { return null; }
+    try { const l = Rhythm.solve(parts, AlgData.sets(), hand, 1); return l && l.length === player.length ? l.map((m) => { const k = x.result ? x.result / Rhythm.total(l) : Pace.factor(hand); return m.held ? m : { wait: m.wait * k, ms: m.ms * k }; }) : null; } catch (e) { return null; }
   }
   function paint() {
     if (!player) return;

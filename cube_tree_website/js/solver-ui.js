@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29972056').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29972090').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -1031,7 +1031,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (play && player) { play.textContent = player.playing && !player.real ? 'Pause' : 'Play'; $('pb-real').textContent = player.playing && player.real ? 'Pause' : 'Simulate'; }
     drawStrip();
     const lit = player && !previewing ? (stepGroups().find(x => player.pos > x.from && player.pos <= x.to) || { from: player.pos ? -1 : -2 }).from : null;
-    if (!scrubbing || lit !== litStep) layoutGutter();
+    if (!(scrubbing || (player && player.playing)) || lit !== litStep) layoutGutter();
     litStep = lit;
   }
 
@@ -1083,7 +1083,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     pixelCube = new PixelCube(canvas, { resolution: 'smooth' });
     cubeTheme();
     player = new CubePlayer(pixelCube, renderPlayback);
-    player.rhythm = playRhythm;
+    player.rhythm = playRhythm; player.onClock = s => { if (typeof Rhythm !== 'undefined') Rhythm.clock($('cube-clock'), s); };
     player.setArrows(p.arrow === true);
     player.speed = p.animSpeed > 0 ? p.animSpeed : 1;
     player.animated = p.animSpeed > 0;
@@ -1493,7 +1493,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29972056', 'js/paint-photo.js?v=29972056', 'js/paint-photo-ui.js?v=29972056', 'js/paint-cube-ui.js?v=29972056'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29972090', 'js/paint-photo.js?v=29972090', 'js/paint-photo-ui.js?v=29972090', 'js/paint-cube-ui.js?v=29972090'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();
