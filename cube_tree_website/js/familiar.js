@@ -12,7 +12,7 @@ const Familiar = (() => {
   /** the table; done() once it is there */
   function load(done = () => null) {
     if (seen) return true;
-    loading = loading || fetch('data/train/familiar.json?v=29971342').then(r => r.json()).then((d) => { seen = Object.fromEntries(Object.entries(d).map(([h, s]) => [h, new Set(s.split('|'))])); }, () => { loading = null; });
+    loading = loading || fetch('data/train/familiar.json?v=29971416').then(r => r.json()).then((d) => { seen = Object.fromEntries(Object.entries(d).map(([h, s]) => [h, new Set(s.split('|'))])); }, () => { loading = null; });
     loading.then(() => seen && done());
     return false;
   }

@@ -838,7 +838,8 @@ const FilmRead = (() => {
    *   more(from, to): resolves to the readings of all pictures between two moments
    *   search(input, args): runs the search on the bytes and resolves to its parsed output; args follow the two file names
    *     ('/algs.bin' among them stands for the file of last-layer algs)
-   *   say(progress): { stage: 'ends' | 'still' | 'open' | 'read' | 'none', .. }, optional
+   *   closer(from, to): the same pictures read anew with the cube followed more closely, optional
+   *   say(progress): { stage: 'ends' | 'still' | 'open' | 'read' | 'none' | 'hard' (those left were not found the usual way), .. }, optional
    *   timed: what a timer kept of the solves: [{ state: the scrambled cube (54 numbers), time: seconds without the penalty, plus2, dnf, date: ms }], looked at anew for every solve; optional
    *   stopped: a promise; when it is kept the solves read by then are the answer, optional
    *   habits: Float32Array(19*19*18), optional: how turns follow each other, for a solve that is not found without
@@ -861,7 +862,7 @@ const FilmRead = (() => {
     const A = new Float64Array(324); for (let i = 0; i < 54; i++) A[i * 6 + SOLVED[i]] = 10;
     return { a: o.t[k], c: o.t[last], A, n: new Float64Array(6).fill(1) };
   }
-  async function solves(coarse, { more, search, say = () => {}, habits: table = null, crew = 1, timed = [], stopped = new Promise(() => {}), done = new Map(), upto = Infinity }) {
+  async function solves(coarse, { more, closer = null, search, say = () => {}, habits: table = null, crew = 1, timed = [], stopped = new Promise(() => {}), done = new Map(), upto = Infinity }) {
     const u = solvedness(coarse), El = ends(coarse), p = { ...DEF, cal: colors(coarse, u), fast: 40 }, list = [], pics = [];
     // (the cubes of a solve's beginning are asked for twice, mostly from the same pictures)
     const cubesAt = [], cubesOf = (k, A) => { const was = cubesAt[k]; if (was && was.A.every((v, i) => v === A[i])) return was.c; const c = cubes(A); cubesAt[k] = { A, c }; return c; };
@@ -884,10 +885,12 @@ const FilmRead = (() => {
       const E = El[k], b = beginning(coarse, u, E, before(k), p); if (early) done.set(E, { before: before(k), r: null }); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
       const first = cubesOf(k, b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
       const q = await until(more(b.c - 150, E + 400)); if (over) break;
-      const keep = (r) => { if (r.later) { if (!early) later.push(() => r.later().then(keep, fail)); return; } found_[k] = r; if (early && r.x.joined && r.x.margin >= LEAD) done.get(E).r = r; }, fail = (x) => { broke = broke || x; };
+      const keep = (r) => { if (r.later) { if (!early) later.push(() => again(r).then(keep, fail)); return; } found_[k] = r; if (early && r.x.joined && r.x.margin >= LEAD) done.get(E).r = r; }, fail = (x) => { broke = broke || x; };
+      // (the same pictures read anew with a crop that keeps up with a quick cube; if that tells no more, the wide search)
+      const again = async (r) => { const near = closer && await until(closer(b.c - 150, E + 400)); if (over) return r; const s = near && await solveOne(k, E, b, first, near, p); return s && s.x && s.x.joined ? s : r.later(); };
       await run(() => solveOne(k, E, b, first, q, p).then(keep, fail));
     }
-    await until(Promise.all(going)); for (const work of later) if (!broke && !over) await run(work);
+    await until(Promise.all(going)); for (const work of later) if (!broke && !over) { say({ stage: 'hard' }); await run(work); }
     await until(Promise.all(going)); if (broke) throw broke;      // (stopped: with the solves read by then)
     if (early) return null;
     if (!over) await byTimer();

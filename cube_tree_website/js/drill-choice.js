@@ -89,7 +89,7 @@ const ChoiceDrill = (() => {
     foot: () => ({ go: now && now.phase === 'done' ? caption('train.next') : '' }),
     cant: () => (cubes && !(cubes[hand()] || []).length ? caption('choice.none') : ''),
     init: () => {},
-    open: async () => { now = null; if (!cubes) { const r = await fetch('data/train/choice.json?v=29971342', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); cubes = await r.json(); } return true; },
+    open: async () => { now = null; if (!cubes) { const r = await fetch('data/train/choice.json?v=29971416', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); cubes = await r.json(); } return true; },
     start: () => { order = []; deal(); },
     close: () => { now = null; },
     refresh: () => { order = []; if (TrainFrame.state === 'running') { if ((cubes[hand()] || []).length) deal(); else TrainFrame.stop(caption('choice.none')); } },
