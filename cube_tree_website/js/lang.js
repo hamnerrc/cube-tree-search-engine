@@ -57,7 +57,7 @@ const Lang = (() => {
     }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTES });
   }
   // (written into the page, so that it runs before what follows)
-  if (page && document.readyState === 'loading' && now() === 'zh') document.write('<script src="js/zh.js?v=29972036"><\/script>');
+  if (page && document.readyState === 'loading' && now() === 'zh') document.write('<script src="js/zh.js?v=29972056"><\/script>');
   return { CHOICES, now, locale, choose, word, caption, use };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Lang };
