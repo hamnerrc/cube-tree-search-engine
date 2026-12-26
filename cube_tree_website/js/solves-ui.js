@@ -58,7 +58,7 @@
   }
   async function addTimes(file) {
     if (!file || !film) return; const near = film.near;
-    try { await load('js/cstimer-file.js?v=29970988'); await load('js/solves-add.js?v=29970988'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29971047'); await load('js/solves-add.js?v=29971047'); } catch (e) { return; }
     const l = SolvesAdd.look(await file.text()).rows.flatMap(r => r.solves).map(x => kept(SolvesAdd.solve(x, '', '2h', ''))).filter(readable); if (!film) return;
     if (l.length) { run.times = l; tellTimes(l, near); } timesSaid = caption(!l.length ? 'film.times.none' : l.length === 1 ? 'film.times.one' : 'film.times.n', { n: l.length.toLocaleString() }); ask();
   }
@@ -95,7 +95,7 @@
   const SEARCH = ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch'];
   async function best() {
     if (shared) return;
-    try { for (const s of SEARCH) await load(`js/${s}.js?v=29970988`); } catch (e) { return; }
+    try { for (const s of SEARCH) await load(`js/${s}.js?v=29971047`); } catch (e) { return; }
     if (SolveBatch.running()) return;
     if (looking) { looking = null; SolveBatch.stop(); }
     const h = Hand.get(), line = $('batch-line'), words = line.querySelector('span');
@@ -130,10 +130,10 @@
     // (while solves are read, a first press keeps those read by then)
     let solving = 0; stop.onclick = () => { if (solving === 1 && film) { solving = 2; now.next.length = 0; film.postMessage({ enough: true }); tell('film.stopping'); return; } now.next.length = 0; end(); if (now.n) showFilm(now.group); line.hidden = true; };
     try {
-      for (const s of ['stay-awake', 'random-state-scramble', 'film-hands', 'film-timer', 'scramble-slip', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29970988`);
-      const model = await (await fetch('data/film-write.json?v=29970988')).json(), hand = Hand.get().slice(0, 2);
+      for (const s of ['stay-awake', 'random-state-scramble', 'film-hands', 'film-timer', 'scramble-slip', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29971047`);
+      const model = await (await fetch('data/film-write.json?v=29971047')).json(), hand = Hand.get().slice(0, 2);
       if (opening !== me) return;      // (stopped while it was still loading)
-      film = new Worker('js/film-worker.js?v=29970988'); film.near = file.lastModified || Date.now(); ask();
+      film = new Worker('js/film-worker.js?v=29971047'); film.near = file.lastModified || Date.now(); ask();
       film.onerror = (e) => { end(); tell('film.failed.error'); document.documentElement.dataset.film = String(e.message); };
       const heard = async (x) => {
         Awake.on(); if (solving === 2 && x.stage === 'solve') return;
@@ -165,7 +165,7 @@
     if (!file || shared) return;
     if (isFilm(file)) { addFilms([file]); return; }
     if (film) { addTimes(file); return; }
-    try { await load('js/cstimer-file.js?v=29970988'); await load('js/solves-add.js?v=29970988'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29971047'); await load('js/solves-add.js?v=29971047'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -200,7 +200,7 @@
     const box = $('solve-critique'), film = list.filter(x => x.film && x.text && !x.film.part); critique = on && film.length > 0; if (critique && numbers) showNumbers(false);
     $('solves-critique').hidden = !film.length; $('solves-critique').setAttribute('aria-pressed', String(critique)); box.hidden = !critique; $('solve-open').hidden = critique || numbers || !list[at];
     if (!critique) return;
-    try { for (const s of ['time-model', 'rhythm', 'solve-time', 'film-coach', 'film-habits', 'critique']) await load(`js/${s}.js?v=29970988`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { for (const s of ['time-model', 'rhythm', 'solve-time', 'film-coach', 'film-habits', 'critique']) await load(`js/${s}.js?v=29971047`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (!critique) return;
     // (habits are one solver's, with one method and hand: the most there are of)
     const every = film.filter(x => !picked.size || picked.has(x.scramble)), sort = x => `${x.who || ''}|${x.hand}|${methodOf(x)}`, n = new Map(); for (const x of every) n.set(sort(x), (n.get(sort(x)) || 0) + 1);
@@ -216,7 +216,7 @@
     const id = some.map(keyOf).join('\n'); if (looking && looking.id === id) { looking.show = show; return; }
     const mine = looking = { id, show }, alive = () => looking === mine && critique;
     try {
-      for (const s of [...SEARCH, 'solve-review']) await load(`js/${s}.js?v=29970988`);
+      for (const s of [...SEARCH, 'solve-review']) await load(`js/${s}.js?v=29971047`);
       for (const x of todo) {
         if (!alive() || SolveBatch.running()) break;
         const found = [], steps = x.steps.map(s => ({ toks: [...s.held, ...s.toks], label: s.name })), time = expect(x.steps), secs = (x.steps[x.steps.length - 1].at.slice(-1)[0] - x.steps[0].at[0]) / 1000, pace = time ? Math.max(1, secs / time.seconds) : 1;
@@ -231,7 +231,7 @@
     const box = $('solve-numbers'); numbers = on && list.length > 0; if (numbers && critique) showCritique(false);
     $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || critique || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29970988'); await load('js/solves-numbers.js?v=29970988'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { await load('js/solve-stats.js?v=29971047'); await load('js/solves-numbers.js?v=29971047'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => group && list.some(x => x.who === 'other') ? 0 : Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 

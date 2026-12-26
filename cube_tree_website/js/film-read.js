@@ -504,7 +504,7 @@ const FilmRead = (() => {
     const A = new Float64Array(324); for (let i = 0; i < 54; i++) A[i * 6 + r.state[i]] = 10;
     const say = agrees(e, A), first = t[r.best[0][0]] - 30; let yes = 0, no = 0, from = first;
     for (let k = 0; k < e.T && t[k] < first; k++) if (say[k] > 0) yes++; else if (say[k] < 0) { if (!no++) from = t[k]; }
-    return no >= 5 && no > yes && first - from >= 1000;      // (shorter: the first turn on its way, blurred)
+    return no >= 5 && no > 5.7 * yes && first - from >= 1000;      // (shorter: the first turn on its way, blurred)
   }
   /** The cubes the turns read back from the end would begin with, and what the pictures along them say about it; scored by the first pictures as all the others. */
   function behind(e, A, r) {
