@@ -11,5 +11,7 @@ const names = r => r && r.out.map(s => s.name);
 // the last layer in one alg is ZBLL, also with the top left to turn; with a PLL after it the first half is OLL
 { const F2L = ["R' F D2 L B' D", "U R U' R' U F' U' F", "U' R' U R U R' U' R", "U2 L U' L' U' L U L'", "U' L' U L F' L F L'"], Z = "R U2 R2 D' R U2 R' D R2 U' R' U2 R U2 R'", last = (...l) => FilmSolve.steps(...(x => [x.start, x.turns])(of(...F2L, ...l).x)).out.slice(4).map(s => s.name);
   console.log(last(Z), last(Z, 'U')); assert.strictEqual(last(Z).at(-1), 'ZBLL'); assert.strictEqual(last(Z, 'U').at(-1), 'ZBLL');
-  const A_ = "R2 B2 R F R' B2 R F' R"; assert.strictEqual(last(A_).at(-1), 'PLL'); assert.strictEqual(last(A_, 'U2').at(-1), 'PLL'); }
+  const A_ = "R2 B2 R F R' B2 R F' R"; assert.strictEqual(last(A_).at(-1), 'PLL'); assert.strictEqual(last(A_, 'U2').at(-1), 'PLL');
+  // edges first, then all the rest in one alg: two steps, also with a turn taken back between them
+  const E_ = "F R U R' U' F'"; for (const m of ['', "D' D", 'U']) assert.deepStrictEqual(last(`${E_} ${m} ${Z}`.replace(/ +/g, ' ')).slice(-2), ['EO', 'ZBLL'], m); }
 console.log('film-solve passes');

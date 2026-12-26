@@ -166,7 +166,7 @@ const CompPage = (() => {
     if (round) { phase = round.solves.length >= C.SOLVES ? 'over' : 'ready'; delete round.late; }
     choices(); paint();
     await arrived(); paint();
-    fetch('data/finals.json?v=29971990').then(r => r.json()).then((x) => { finals = x; choices(); if (link) $('comp-from').value = 'link'; paint(); }).catch(() => null);
+    fetch('data/finals.json?v=29972000').then(r => r.json()).then((x) => { finals = x; choices(); if (link) $('comp-from').value = 'link'; paint(); }).catch(() => null);
     $('comp-start').addEventListener('click', start);
     // (one line on a phone, a list elsewhere)
     { const narrow = matchMedia('(max-width: 760px), (pointer: coarse)'), size = () => { $('comp-from').size = narrow.matches ? 1 : 20; }; narrow.addEventListener('change', size); size(); }

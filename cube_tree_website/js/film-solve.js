@@ -92,6 +92,7 @@ const FilmSolve = (() => {
     return null;
   }
   /** start: the 54 stickers, each named by the side its color belongs to; turns: [[side, quarters]]: [{ name, from, to }] (turns from..to-1), by a cross; null when the turns do not solve the cube or no cross is made on the way */
+  const LOOK = 5;      // turns of an alg, at least
   function steps(start, turns) {
     const at = [[...start].map(c => HOME[9 * SIDES.indexOf(c)]).join('')]; for (const [s, n] of turns) at.push(F.applyAlgorithm(at[at.length - 1], SIDES[s] + END[n - 1]));
     if (at[at.length - 1] !== HOME) return null;
@@ -110,6 +111,12 @@ const FilmSolve = (() => {
       // (only the top left to turn: no step of its own)
       const end = out[out.length - 1];
       if (out.length > 1 && turns.slice(end.from, end.to).every(x => x[0] === PARTS[d].up)) { out.pop(); const l = out[out.length - 1]; l.to = n; if (l.name === 'OLL') l.name = skipped(at, turns, d, l.from) ? 'PLL' : AXES[d].some(a => oriented(at[l.from], a)) ? 'ZBLL' : 'last layer'; }
+      // two algs: the first turns the edges the right way up, the second does the rest
+      const all = out[out.length - 1];
+      if (all.name === 'last layer') {
+        const flat = i => l[i].pairs === 4 && AXES[d].some(a => oriented(at[i], a)), k = l.findIndex((x, i) => i >= all.from + LOOK && i <= n - LOOK && flat(i));
+        if (k > 0) { all.name = 'EO'; all.to = k; out.push({ name: 'ZBLL', from: k, to: n }); }
+      }
       if (!best || full + first < best.full + best.first) best = { full, first, out, d };
     }
     // (a cross that stands only after half of the turns, or with all four pairs at once, was not built first: this is another method, or it was read wrong)
