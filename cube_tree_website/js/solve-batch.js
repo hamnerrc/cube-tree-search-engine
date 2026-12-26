@@ -56,7 +56,7 @@ const SolveBatch = (() => {
     const mine = run = { on: true }, alive = () => run === mine && mine.on, wait = () => new Promise(r => setTimeout(r, 60));
     let n = 0, tried = 0;
     try {
-      data = data || await (await fetch('data/train/steps.json?v=29971206')).json(); await AlgData.manifest();
+      data = data || await (await fetch('data/train/steps.json?v=29971244')).json(); await AlgData.manifest();
       const x = await setup(id), t0 = Date.now(); await x.guide.load();
       said({ n: 0, of, group: x.name });
       for (let i = 0; i < of && alive(); i++) {
@@ -77,7 +77,7 @@ const SolveBatch = (() => {
     if (run || hand !== Hand.get()) return false;
     const mine = run = { on: true, review: true };
     try {
-      data = data || await (await fetch('data/train/steps.json?v=29971206')).json(); await AlgData.manifest();
+      data = data || await (await fetch('data/train/steps.json?v=29971244')).json(); await AlgData.manifest();
       const x = await setup(id, false), M = a => (Hand.mirrored() ? AlgTools.mirrorAlg(a) : a); await x.guide.load();
       await SolveReview.run({ guide: x.guide, start: applyAlgorithm(SOLVED_FACELETS, scramble), moves: scramble, steps, cancel: x.cancel, seconds: (m, isAlg) => (m ? TimeModel.seconds(M(m), hand, isAlg) : 0), wait: () => new Promise(r => setTimeout(r, 60)), alive: () => mine.on && alive(), onStep });
       return true;

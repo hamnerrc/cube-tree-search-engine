@@ -939,24 +939,28 @@ const FilmRead = (() => {
       Z = Z.slice(0, 400); z0 = z0.slice(0, 400);
       ({ Z, z0 } = likely(Z, z0, b.A, timed.map(x => x.state)));
       const held = !crossed(Z[0]) && !b.open ? Z[0] : null, sure = z0[1] - z0[0] < -HELD;      // (the scrambled cube, whatever becomes of the turns)
-      const lead = z0.map(v => v - z0[0]), Z1 = Z, wide = async () => { Z = Z1; return found(await search(searchInput(q, e, Z1, lead, p), ARGS.solve)); };
-      // (most solves are found by a search a third as wide; one that leaves a doubt is looked for in full)
-      let r = found(await search(searchInput(q, e, Z, lead, p), ARGS.quick));
-      if (r.best && (b.open || rush(r, q.t) > RUSH || r.total - (r.alt_total === undefined ? -Infinity : r.alt_total) < CLEAR)) r = await wide();
-      for (let again = 0; again < 3 && !r.best && r.free && r.free.length; again++) {
-        const was = Z[0], next = retrace(e, b.A, r.free); if (again && next.Z[0].every((v, j) => v === was[j])) break;
-        Z = next.Z.slice(0, 400); z0 = next.z0.slice(0, 400); say({ stage: 'again', solve: k });
-        r = found(await search(searchInput(q, e, Z, z0.map(v => v - z0[0]), p), ARGS.quick));
-      }
-      const top = z0[0]; let kept = r.best && !(b.open || rush(r, q.t) > RUSH) ? r : null;
-      for (let again = 0; again < 3 && !kept && r.backs && r.backs.length; again++) {
-        const next = behind(e, b.A, r), was = r; say({ stage: 'again', solve: k });
-        r = found(await search(searchInput(q, e, next.Z, next.z0.map(v => v - top), p), ARGS.quick)); Z = next.Z;
-        if (r.best && rush(r, q.t) <= RUSH) { kept = r; break; }
-        if (!r.best && was.best) r = was;
-      }
-      // (nothing yet: once in full, from the cubes it began with)
-      if (!kept && !r.best) { const w = await wide(); if (w.best) { r = w; if (!b.open && rush(r, q.t) <= RUSH) kept = r; } }
+      const Z1 = Z, z1 = z0, top = z0[0], lead = z0.map(v => v - top), doubtful = r => b.open || rush(r, q.t) > RUSH, look = async (Z, z, args) => found(await search(searchInput(q, e, Z, z, p), args));
+      // A search from the likeliest beginnings; what does not join tells better ones, from its turns read forwards and backwards. -> { r, kept: joined and not doubtful }
+      const round = async (args) => {
+        Z = Z1; z0 = z1; let r = await look(Z1, lead, args);
+        if (args !== ARGS.solve && r.best && (doubtful(r) || r.total - (r.alt_total === undefined ? -Infinity : r.alt_total) < CLEAR)) r = await look(Z1, lead, args = ARGS.solve);
+        for (let again = 0; again < 3 && !r.best && r.free && r.free.length; again++) {
+          const was = Z[0], next = retrace(e, b.A, r.free); if (again && next.Z[0].every((v, j) => v === was[j])) break;
+          Z = next.Z.slice(0, 400); z0 = next.z0.slice(0, 400); say({ stage: 'again', solve: k });
+          r = await look(Z, z0.map(v => v - z0[0]), args);
+        }
+        const from = z0[0]; let kept = r.best && !doubtful(r) ? r : null;
+        for (let again = 0; again < 3 && !kept && r.backs && r.backs.length; again++) {
+          const next = behind(e, b.A, r), was = r; say({ stage: 'again', solve: k });
+          r = await look(next.Z, next.z0.map(v => v - from), args); Z = next.Z;
+          if (r.best && rush(r, q.t) <= RUSH) { kept = r; break; }
+          if (!r.best && was.best) r = was;
+        }
+        return { r, kept, Z, z0, wide: args === ARGS.solve };
+      };
+      // (most solves are found by a search a third as wide; one that leaves a doubt is looked for in full, and so is one that is not found by it)
+      let had = await round(ARGS.quick); if (!had.kept && !had.wide) { const full = await round(ARGS.solve); if (full.r.best || !had.r.best) had = full; }
+      let r = had.r; const kept = had.kept; ({ Z, z0 } = had);
       if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
       if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
       if (r.best) retime(r, e);
