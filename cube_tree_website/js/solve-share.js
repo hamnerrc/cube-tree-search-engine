@@ -25,7 +25,7 @@ const SolveShare = (() => {
   // a filmed solve: where in the film it begins and when each turn of each step was made, in ms; unsure: its end may be another
   function film(x) {
     if (!x || typeof x !== 'object' || !whole(x.from, 1e9) || !Array.isArray(x.at) || !x.at.length || x.at.length > 100 || !x.at.every(l => Array.isArray(l) && l.length && l.length <= 200 && l.every(t => whole(t, 1e8)))) return null;
-    return { from: x.from, at: x.at.map(l => [...l]), ...(x.unsure ? { unsure: 1 } : {}) };
+    return { from: x.from, at: x.at.map(l => [...l]), ...(x.unsure ? { unsure: 1 } : {}), ...(x.part ? { part: 1 } : {}) };
   }
   function solve([scramble, solution, hand, method, t, title, result, other, filmed]) {
     const x = { t: Number.isFinite(t) && t > 0 && t < 1e14 ? t : 0, scramble: text(scramble, 1000), text: text(solution, 20000), hand: hand === 'oh' ? 'oh' : '2h' };

@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970883').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29970988').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -1470,7 +1470,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29970883', 'js/paint-photo.js?v=29970883', 'js/paint-photo-ui.js?v=29970883', 'js/paint-cube-ui.js?v=29970883'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29970988', 'js/paint-photo.js?v=29970988', 'js/paint-photo-ui.js?v=29970988', 'js/paint-cube-ui.js?v=29970988'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();

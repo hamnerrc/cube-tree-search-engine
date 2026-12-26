@@ -42,9 +42,9 @@ const FilmCoach = (() => {
    * r: what read() gave; better(solve, step): a clearly faster way there, { lost: seconds, ... }, or null.
    * [{ kind (pair24: all of the 2nd to 4th), how: 'start' | 'stops' | 'way', seconds: stood, normal, loss, n: solves it is in, count: stops, moments: [{ solve, step, at, after, better }] }] the main point first;
    * nobody stood still too long: [{ how: 'long', kind, seconds, normal, moments }] (one step took far more than its part), [{ how: 'rotations', n, normal }], [{ how: 'slow', tps, normal }] or []
-   * two: held in two hands; the usual turns a second are known for that only
+   * two: held in two hands; the usual turns a second are known for that only. habits: of FilmHabits, they stand in line with the steps; rest: gets what was found but is not said
    */
-  function points(r, better = () => null, two = true) {
+  function points(r, better = () => null, two = true, habits = [], rest = []) {
     const { t, solves } = r, N = solves.length, cap = N > 1 ? 0.1 * t : Infinity, by = new Map();
     solves.forEach((x, solve) => x.steps.forEach((s, step) => {
       const over = Math.max(0, s.stood - normal(s.kind, t)), way = better(solve, step), loss = Math.min(cap, over + (way ? way.lost : 0));
@@ -58,7 +58,7 @@ const FilmCoach = (() => {
     let list = [...by].map(([kind, l]) => point(kind, l));
     const later = list.filter(p => /^pair[234]$/.test(p.kind) && p.loss >= also(t));
     if (N > 1 && later.length === 3) { const l = ['pair2', 'pair3', 'pair4'].flatMap(k => by.get(k)), p = point('pair24', l); p.seconds *= l.length / N; p.normal *= l.length / N; list = [...list.filter(x => !later.includes(x)), p]; }
-    const often = N > 1 ? Math.max(2, N / 3) : 1, place = p => (p.kind === 'pair24' ? 2 : ORDER.indexOf(p.kind)); list = list.filter(p => p.n >= often);
+    const often = N > 1 ? Math.max(2, N / 3) : 1, place = p => (p.kind === 'pair24' ? 2 : p.kind ? ORDER.indexOf(p.kind) : ORDER.length); list = [...list, ...habits].filter(p => p.n >= often);
     const most = Math.max(0, ...list.map(p => p.loss)), slack = least(t);
     if (most < slack) {
       const tps = mean(solves.map(x => x.tps)), turned = mean(solves.map(x => x.rotations));
@@ -68,7 +68,8 @@ const FilmCoach = (() => {
     }
     // about the same: what stands still before a longer way, then the earlier step, for what goes wrong there goes on
     const near = list.filter(p => p.loss >= most - slack && p.loss >= slack).sort((a, b) => (a.how === 'way') - (b.how === 'way') || place(a) - place(b)), main = near[0];
-    return [main, ...list.filter(p => p !== main && p.loss >= also(t)).sort((a, b) => b.loss - a.loss).slice(0, 2).sort((a, b) => place(a) - place(b))];
+    const more = list.filter(p => p !== main).sort((a, b) => b.loss - a.loss), said = more.filter(p => p.loss >= also(t)).slice(0, 2); rest.push(...more.filter(p => !said.includes(p) && p.loss >= 0.1));
+    return [main, ...said.sort((a, b) => place(a) - place(b))];
   }
   return { read, points, kindOf, normal };
 })();

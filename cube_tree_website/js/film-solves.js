@@ -5,29 +5,41 @@
 
 const FilmSolves = (() => {
   const lib = typeof module !== 'undefined' && module.exports, SURE = 30;
-  const { FilmWrite: W, FilmSolve: S, RandomStateScramble: R, FilmHands: H, applyAlgorithm: turn, SOLVED_FACELETS: HOME } = lib ? { ...require('./film-write.js'), ...require('./film-solve.js'), ...require('./random-state-scramble.js'), ...require('./film-hands.js'), ...require('./facelet-cube.js') } : { FilmWrite, FilmSolve, RandomStateScramble, FilmHands, applyAlgorithm, SOLVED_FACELETS };
+  const { FilmWrite: W, FilmSolve: S, RandomStateScramble: R, FilmHands: H, FilmTimer: T, ScrambleSlip: P, applyAlgorithm: turn, SOLVED_FACELETS: HOME } = lib ? { ...require('./film-write.js'), ...require('./film-solve.js'), ...require('./random-state-scramble.js'), ...require('./film-hands.js'), ...require('./film-timer.js'), ...require('./scramble-slip.js'), ...require('./facelet-cube.js') } : { FilmWrite, FilmSolve, RandomStateScramble, FilmHands, FilmTimer, ScrambleSlip, applyAlgorithm, SOLVED_FACELETS };
   const solved = f => [0, 1, 2, 3, 4, 5].every(k => new Set(f.slice(9 * k, 9 * k + 9)).size === 1);
   function scrambleTo(cube) {
+    if (cube === HOME) return "U U'";      // (from a solved cube: a scramble that does nothing)
     for (let k = 0; k < 6; k++) { const s = R.scrambleTo(cube); if (s && turn(HOME, s) === cube) return s; }
     return null;
   }
-  /** list: of FilmRead.solves; model: of the way pros write; group: the name of the film; date: of its first picture. -> { solves, unread: [ms: where a solve ended that could not be read] } */
-  function of(list, { model, group, date = Date.now(), hand = '2h', who = '' }) {
+  /** the cube after a scramble, as FilmRead names its stickers */
+  const named = (scramble) => [...turn(HOME, scramble)].map(c => 'URFDLB'[Math.floor(HOME.indexOf(c) / 9)]).join('');
+  // what went wrong with the scramble, and the scramble that was on the cube
+  function slipOf(own, cube, sure, others) {
+    const s = P.find(own.scramble, cube); if (!s) return {};
+    if (s.at) { const m = own.scramble.split(/\s+/), did = [...m.slice(0, s.at - 1), s.did, ...m.slice(s.at)].filter(Boolean).join(' '); return { slip: s, scramble: turn(HOME, did) === cube ? did : null }; }
+    // (another cube altogether, or held another way: worth a word where the others were as the timer said)
+    return { slip: others && (s.held || sure) ? s : null };
+  }
+  /** timed: solves of a timer { scramble, time (without the penalty), plus2, dnf, date, result }: the one that belongs to a solve gives its time, its scramble, and whether that was on the cube.
+   *  first: how many solves of the same average came before, from another film.
+   *  list: of FilmRead.solves; model: of the way pros write; group: the name of the film; date: of its first picture. -> { solves, unread: [ms: where a solve ended that could not be read] } */
+  function of(list, { model, group, date = Date.now(), hand = '2h', who = '', timed = [], first = 0 }) {
     const L = list.filter(x => x.joined), unread = list.filter(x => !x.joined).map(x => x.solved); let best = null;
     // one direction of the camera for the whole film: the one from which all solves read most like how people turn
     for (let spin = 0; spin < 24 && L.length; spin++) { const cost = L.reduce((n, x) => { const r = S.write(x, model, { spin }); return n + (r ? r.cost : 1e6); }, 0); if (!best || cost < best.cost) best = { cost, spin }; }
     // the hand: what a solve shows by itself, else the whole film; else the one given, to be asked for
     const all = H.tell(L.flatMap(x => x.palms || [])).hand, handOf = x => H.tell(x.palms || []).hand || all;
-    const solves = [];
+    const solves = [], done = L.filter(x => !x.open), ends = x => x.at[x.at.length - (x.plus2 ? 2 : 1)], m = T.match(done.map(x => ({ state: x.start, begin: x.at[0], end: ends(x) })), timed.map(y => ({ ...y, state: named(y.scramble) }))), some = m.same.some(Boolean);
     for (const x of L) {
-      const r = S.write(x, model, { spin: best.spin }), cube = [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), scramble = r && scrambleTo(cube);
-      if (!scramble || !solved(turn(cube, `${r.lead} ${r.steps.map(s => s.toks.join(' ')).join(' ')}`.trim()))) { unread.push(x.solved); continue; }
+      const r = S.write(x, model, { spin: best.spin }), cube = [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], wrong = own && !m.same[j] ? slipOf(own, cube, x.margin >= SURE, some) : {}, scramble = r && (own && m.same[j] ? own.scramble : wrong.scramble || scrambleTo(cube));
+      if (!scramble || !x.open && !solved(turn(cube, `${r.lead} ${r.steps.map(s => s.toks.join(' ')).join(' ')}`.trim()))) { unread.push(x.solved); continue; }
       const from = Math.round(r.steps[0].at[0]);
-      solves.push({ t: Math.round(date + from), scramble, text: r.text, hand: handOf(x) || hand, ...(who ? { who } : {}), ...(r.way ? { method: r.way } : {}), title: '', result: Math.round(r.seconds * 100) / 100, group, film: { from, at: r.steps.map(s => s.at.map(t => Math.max(0, Math.round(t - from)))), ...(handOf(x) ? {} : { hands: '?' }), ...(x.margin < SURE ? { unsure: 1 } : {}) } });
+      solves.push({ t: Math.round(date + from), scramble, text: r.text, hand: handOf(x) || hand, ...(who ? { who } : {}), ...(r.way ? { method: r.way } : {}), title: own && own.dnf ? 'DNF' : own && own.plus2 ? '+2' : '', ...(x.open ? {} : own && own.dnf ? {} : { result: own && own.time && Math.abs(own.time - r.seconds) < 3 ? own.result : Math.round(r.seconds * 100) / 100 }), group, film: { from, at: r.steps.map(s => s.at.map(t => Math.max(0, Math.round(t - from)))), ...(handOf(x) ? {} : { hands: '?' }), ...(x.open ? { part: 1 } : {}), ...(wrong.slip ? { slip: wrong.slip } : {}), ...(own ? { timer: own.scramble } : {}), ...(x.plus2 && own && !own.plus2 ? { plus2: 1 } : {}), ...(x.margin < SURE ? { unsure: 1 } : {}) } });
     }
-    solves.forEach((x, i) => { x.title = `${group} ${i + 1}`; });
+    solves.forEach((x, i) => { x.title = `${group} ${first + i + 1}${x.title ? ` (${x.title})` : ''}`; });
     return { solves, unread: unread.sort((a, b) => a - b) };
   }
-  return { of };
+  return { of, named };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmSolves };

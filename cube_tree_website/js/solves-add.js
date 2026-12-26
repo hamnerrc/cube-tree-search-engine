@@ -11,7 +11,7 @@ const SolvesAdd = (() => {
   function written(x) { if (!x.moves) return ''; const t = CsTimerFile.turns(x); return t.ok ? [t.hold, ...t.turns.map(y => y.move)].filter(Boolean).join(' ') : ''; }
   // one solve as the history has it
   function solve(x, group, hand, method) {
-    const dnf = x.penalty === 'DNF', time = x.time === null ? 0 : Math.round((x.time + (dnf ? 0 : x.penalty || 0)) * 1000) / 1000, title = [dnf ? `DNF${time ? ` (${time.toFixed(2)})` : ''}` : '', x.comment.trim().replace(/\s+/g, ' ').slice(0, 100)].filter(Boolean).join(' · ');
+    const dnf = x.penalty === 'DNF', time = x.time === null ? 0 : Math.round((x.time + (dnf ? 0 : x.penalty || 0)) * 1000) / 1000, title = [dnf ? `DNF${time ? ` (${time.toFixed(2)})` : ''}` : x.penalty === 2 ? '+2' : '', x.comment.trim().replace(/\s+/g, ' ').slice(0, 100)].filter(Boolean).join(' · ');
     return { t: x.date || 0, scramble: x.scramble.replace(/&sup2;/g, '2').replace(/\s+/g, ' ').trim(), text: written(x), hand, ...(method ? { method } : {}), ...(title ? { title } : {}), ...(!dnf && time ? { result: time } : {}), group };
   }
   /** what a file holds for this page: { rows: [{ name, hand, solves: with a scramble, all: how many, from, to, turns }], others: sessions of other puzzles or of parts, skipped } */

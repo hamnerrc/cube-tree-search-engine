@@ -133,6 +133,7 @@ const FilmRead = (() => {
   }
 
   /** When the cube is solved for good after not having been. */
+  const SOON = 6000;
   function ends(o, few = 6, many = 9) {
     const t = o.t, seen = new Uint8Array(t.length), u = solvedness(o, few, seen), r = []; let since = -1, before = -1e9, good = 0;
     for (let k = 0; k < t.length; k++) {
@@ -143,10 +144,16 @@ const FilmRead = (() => {
       // solved for a moment with two sides in view, or for longer with only one
       // (or for as long as the film goes on: many stop it at once)
       const at = t[since], long = t[k] - at, last = t[t.length - 1] - t[k] < 100;
-      if (!(((long >= 350 && good >= 2) || long >= 900 || (last && good >= 2)) && at - before < 1500 && (!r.length || at - r[r.length - 1] > 2500))) continue;
+      if (!(((long >= 350 && good >= 2) || long >= 900 || (last && good >= 2)) && at - before < 1500 && at !== r[r.length - 1])) continue;
       let n = 0, open = 0;
       for (let j = lower(t, at - 3000, true); t[j] < at - 100; j++) if (!Number.isNaN(u[j])) { n++; if (u[j] < .88) open++; }
-      if (n > 5 && open / n > .8) r.push(at);
+      // (single sides look solved all through the last layer)
+      if (!(n > 5 && open / n > .55)) continue;
+      const was = r[r.length - 1]; if (was === undefined || at - was > SOON) { r.push(at); continue; }
+      // solved again soon after: the first time it was only nearly solved, if calm pictures of two sides said so and it was turned on at once
+      let sum = 0, calm = 0, on = 0, more = 0, j = lower(t, was); for (; t[j] < at && !(u[j] < .8); j++) if (seen[j] >= 2 * many - 2 && o.turn[j] < .3) { calm++; sum += u[j]; }
+      for (; t[j] < at; j++) if (u[j] < .8) { on = on || t[j]; more++; }
+      if (calm > 1 && sum / calm < .95 && more >= 5 && on - was < 1500) r[r.length - 1] = at;
     }
     return r;
   }
@@ -155,9 +162,26 @@ const FilmRead = (() => {
    * What each picture says about each side: { T, w [T,6] weight, g [T,6] log-likelihood of a misreading,
    * rp [T,6,4] of each rotation, L [T,6,9,6] of each color }.
    */
+  // White centers carry the maker's logo and are taken for another color: how often a side read as each color, with no white one beside it, is the white one.
+  const LOGO = [0, .1, .1, .1, .1, .1], NONE = -1e9;
+  /** The same for one film, from cubes that are known: list of [readings, cube]. */
+  function logos(list, p) {
+    const n = new Float64Array(6).fill(9), white = new Float64Array(6).fill(1);
+    for (const [o, z] of list) {
+      const e = emission(o, p); for (let k = 0; k < e.T; k++) {
+        if (e.w[k * 6] > 0) continue;
+        for (let f = 1; f < 6; f++) {
+          if (!(e.w[k * 6 + f] > 0)) continue; const at = k * 324 + f * 54, fit = (g) => { let b = -1e9; for (const rot of ROT) { let x = 0; for (let i = 0; i < 9; i++) if (i !== 4) x += e.L[at + i * 6 + z[g * 9 + rot[i]]]; b = Math.max(b, x); } return b; }, own = fit(f), other = fit(0);
+          if (Math.abs(own - other) > 5) { n[f]++; if (other > own) white[f]++; }
+        }
+      }
+    }
+    // (it comes in runs, one view long: where it happens at all, it is no surprise in any one picture)
+    return Array.from(white, (v, f) => { const s = v / n[f]; return !f ? 0 : n[f] < 30 ? LOGO[f] : s > .04 ? Math.min(.9, Math.max(.4, s)) : s; });
+  }
   function emission(o, p) {
     const T = o.t.length, { t, st, present, turn, thumb } = o, { floor, cal } = p;
-    const w = new Float64Array(T * 6), g = new Float64Array(T * 6), rp = new Float64Array(T * 24), L = new Float64Array(T * 324);
+    const w = new Float64Array(T * 6), g = new Float64Array(T * 6), rp = new Float64Array(T * 24), L = new Float64Array(T * 324), logo = new Float32Array(T * 6).fill(NONE), price = p.logo || LOGO;
     const dt = new Float64Array(T), motion = new Float64Array(T), q = new Float64Array(6), ok = new Uint8Array(6);
     for (let k = 1; k < T; k++) {
       dt[k] = t[k] - t[k - 1]; let s = 0;
@@ -193,20 +217,23 @@ const FilmRead = (() => {
         let near = 0; for (let j = -2; j <= 2; j++) near = Math.max(near, motion[((k + j) % T + T) % T]);
         tau += (p.fast - p.tau) * Math.min(1, Math.max(0, (near - .015) / .03));
       }
+      // (no white side read: one of these may be it; then the way the others stand is told wrong too)
+      let odd = 0; if (!ok[0]) for (let f = 1; f < 6; f++) if (ok[f]) odd = Math.max(odd, price[f]);
       for (let f = 0; f < 6; f++) {
         if (ok[f]) w[k * 6 + f] = Math.min(1, dt[k] / tau);
-        for (let r = 0; r < 4; r++) rp[k * 24 + f * 4 + r] = keep + (sides > 1 ? r ? aside : straight : 0);
+        const mine = odd && f ? price[f] : 0; if (mine && ok[f]) logo[k * 6 + f] = keep + Math.log(mine / 4);
+        for (let r = 0; r < 4; r++) rp[k * 24 + f * 4 + r] = keep + Math.log(1 - mine) + (sides > 1 ? odd ? Math.log((1 - odd) * Math.exp(r ? aside : straight) + odd / 4) : r ? aside : straight : 0);
       }
     }
-    return { T, w, g, rp, L };
+    return { T, w, g, rp, L, logo };
   }
   /** The evidence of the first T pictures. */
-  const cutEmission = (e, T) => ({ T, w: e.w.subarray(0, T * 6), g: e.g.subarray(0, T * 6), rp: e.rp.subarray(0, T * 24), L: e.L.subarray(0, T * 324) });
+  const cutEmission = (e, T) => ({ T, w: e.w.subarray(0, T * 6), g: e.g.subarray(0, T * 6), rp: e.rp.subarray(0, T * 24), L: e.L.subarray(0, T * 324), logo: e.logo && e.logo.subarray(0, T * 6) });
   const logaddexp = (a, b) => a > b ? a + Math.log1p(Math.exp(b - a)) : b + Math.log1p(Math.exp(a - b));
 
   /** How well each cube of `states` explains each picture: [T, states]. */
   function scoreStates(e, states) {
-    const { T, w, g, rp, L } = e, S = states.length, out = new Float32Array(T * S);
+    const { T, w, g, rp, L, logo } = e, S = states.length, out = new Float32Array(T * S);
     for (let k = 0; k < T; k++) for (let f = 0; f < 6; f++) {
       const wt = w[k * 6 + f]; if (!(wt > 0)) continue;
       const at = k * 324 + f * 54;
@@ -215,6 +242,9 @@ const FilmRead = (() => {
         for (let r = 0; r < 4; r++) {
           const rot = ROT[r]; let x = rp[k * 24 + f * 4 + r];
           for (let i = 0; i < 9; i++) x += L[at + i * 6 + c[f * 9 + rot[i]]];
+          if (x > best) best = x;
+          if (!logo || logo[k * 6 + f] === NONE) continue;
+          x = logo[k * 6 + f]; for (let i = 0; i < 9; i++) if (i !== 4) x += L[at + i * 6 + c[rot[i]]];
           if (x > best) best = x;
         }
         out[k * S + s] += wt * logaddexp(best, g[k * 6 + f]);
@@ -416,6 +446,9 @@ const FilmRead = (() => {
             y += m; if (known[to] && i !== 4) { x += e.L[at + i * 6 + z[to]]; n++; } else x += m;
           }
           if (x > best) { best = x; count = n; } most = Math.max(most, y);
+          if (!e.logo || e.logo[k * 6 + f] === NONE) continue;
+          x = e.logo[k * 6 + f]; n = 0; for (let i = 0; i < 9; i++) if (i !== 4) { const to = rot[i]; if (known[to]) { x += e.L[at + i * 6 + z[to]]; n++; } else { let m = -Infinity; for (let c = 0; c < 6; c++) m = Math.max(m, e.L[at + i * 6 + c]); x += m; } }
+          if (x > best) { best = x; count = n; }
         }
         seen += count; off += wt * (logaddexp(best, none) - logaddexp(most, none));
       }
@@ -465,7 +498,7 @@ const FilmRead = (() => {
     const { A, n } = collect(emission(frames(o, o.t[k], o.t[k] + 900), { ...p, ...TURNS })); return { a: o.t[k], c: o.t[k] + 150, A, n, open: true };
   }
   // most turns within a quarter of a second: more than anyone does means that something was joined by force
-  const RUSH = 8, rush = (r, t) => { const at = r.best.map(([k]) => t[k]).filter(x => x !== undefined); return Math.max(0, ...at.map(x => at.filter(y => y >= x && y < x + 250).length)); };
+  const RUSH = 8, rush = (r, t) => { const at = r.best.map(([k]) => t[k]).filter(x => x !== undefined); const most = w => Math.max(0, ...at.map(x => at.filter(y => y >= x && y < x + w).length)); return Math.max(most(250), most(500) - 5); };      // (the fastest make 12 in half a second)
   /** Whether the pictures before the first turn show another cube than the one the turns begin with: then the turns before were missed, and the start made up. */
   function madeUp(r, e, t) {
     const A = new Float64Array(324); for (let i = 0; i < 54; i++) A[i * 6 + r.state[i]] = 10;
@@ -482,6 +515,13 @@ const FilmRead = (() => {
 
   // --- the turns
   /** The input of the search. lm: { pc, hand } costs of turns after each other, named as seen from the hands. */
+  // Pictures of the solved cube after the last one: the search has to find the turn that was missing when the timer was stopped.
+  function thenSolved(o, e, p, n = 8) {
+    const T = e.T, last = o.t[T - 1], keep = Math.log(1 - p.garb), t = new Float64Array(T + n); t.set(o.t); for (let k = 0; k < n; k++) t[T + k] = last + 33 * (k + 1);
+    const more = (l, w, v) => { const r = new Float64Array((T + n) * w); r.set(l); for (let k = T * w; k < r.length; k++) r[k] = v(k - T * w); return r; }, true_ = Math.log(1 - 5 * p.floor), other = Math.log(p.floor);
+    return [{ ...o, t }, { T: T + n, w: more(e.w, 6, () => 1), g: more(e.g, 6, () => Math.log(p.garb) + 8 * Math.log(1 / 6)), rp: more(e.rp, 24, i => keep + (i % 4 ? Math.log((1 - p.order) / 3) : Math.log(p.order))), logo: Float32Array.from({ length: (T + n) * 6 }, (_, i) => (i < T * 6 && e.logo ? e.logo[i] : NONE)), L: more(e.L, 324, i => (i % 54 / 6 | 0) === 4 ? 0 : (i % 324 / 54 | 0) === i % 6 ? true_ : other) }];
+  }
+
   function searchInput(o, e, Z, z0, p, back = 1, lm = null) {
     const T = e.T, mc = new Float32Array(T * 18), B = new Float32Array(T * 360);
     for (let i = 0; i < mc.length; i++) mc[i] = p.mcost + (i % 3 === 1 ? p.half : 0);
@@ -491,13 +531,13 @@ const FilmRead = (() => {
       B.set(e.L.subarray(at * 54, at * 54 + 54), to + 6);
     }
     const parts = [Int32Array.of(T, lm ? 1 : 0, back, Z.length), ...P, ...Z, Float32Array.from(z0), SOLVED, Float32Array.from(o.t), mc,
-      lm ? lm.hand : Uint8Array.from({ length: T * 18 }, (_, i) => i % 18), lm ? lm.pc : new Float32Array(19 * 19 * 18), B];
+      lm ? lm.hand : Uint8Array.from({ length: T * 18 }, (_, i) => i % 18), lm ? lm.pc : new Float32Array(19 * 19 * 18), B, ...(e.logo ? [e.logo.slice()] : [])];
     const all = new Uint8Array(parts.reduce((s, x) => s + x.byteLength, 0)); let at = 0;
     for (const x of parts) { all.set(new Uint8Array(x.buffer, x.byteOffset, x.byteLength), at); at += x.byteLength; }
     return all;
   }
   // what follows the input and output files on the search's command line: beam, delta, and for whole last layers the file of algs and their costs
-  const ARGS = { reveal: ['6000', '40'], solve: ['8000', '60', '/algs.bin', '2', '8'], habits: ['12000', '70', '/algs.bin', '2', '8'] };
+  const ARGS = { open: ['8000', '60'], reveal: ['6000', '40'], solve: ['8000', '60', '/algs.bin', '2', '8', '10', '6'], habits: ['12000', '70', '/algs.bin', '2', '8', '10', '6'] };
 
   /**
    * The stickers never in view before the start: the first turns with these left open; what they bring into view goes
@@ -736,6 +776,13 @@ const FilmRead = (() => {
    * those of the end. first: the place of its start among the likeliest cubes of the inspection; margin: how much worse
    * the second reading is; back: stickers in which the start differs from the one read from the end alone.
    */
+  // The last turn is in no picture: from the one before it on, the cube looks like it did without that turn.
+  function unturned(r, e, least = 3) {
+    const mv = r.best.map(x => x[1]), n = mv.length; if (n < 3) return false;
+    const prev = mv.slice(0, -1).reduce(turned, Uint8Array.from(r.state)), X = scoreStates(e, [prev, turned(prev, mv[n - 1])]); let d = 0; for (let k = r.best[n - 2][0]; k < e.T; k++) d += X[2 * k] - X[2 * k + 1];
+    return d > least;
+  }
+
   function describe({ name, E, c, Z, r, t }) {
     const x = { name, solved: E, still: c, joined: !!r.best }; if (!r.best) return x;
     const { turns, at } = canon(r.best.map(y => y[1]), r.best.map(y => t[y[0]])), back = r.backs && r.backs[0] ? r.backs[0].state : r.state;
@@ -770,27 +817,99 @@ const FilmRead = (() => {
    *   search(input, args): runs the search on the bytes and resolves to its parsed output; args follow the two file names
    *     ('/algs.bin' among them stands for the file of last-layer algs)
    *   say(progress): { stage: 'ends' | 'still' | 'open' | 'read' | 'none', .. }, optional
+   *   timed: what a timer kept of the solves: [{ state: the scrambled cube (54 numbers), time: seconds without the penalty, plus2, dnf, date: ms }], looked at anew for every solve; optional
+   *   stopped: a promise; when it is kept the solves read by then are the answer, optional
    *   habits: Float32Array(19*19*18), optional: how turns follow each other, for a solve that is not found without
    */
-  async function solves(coarse, { more, search, say = () => {}, habits: table = null, crew = 1 }) {
+  // a solve without its end is taken when its start is clearly another than the next likely one, and the pictures agree with the turns about as well as they can
+  const LEAD = 6, SHORT = 2;
+  // The cubes a timer's list names, among those the pictures suggest: each is worth HINT more than what is seen of it, for there are only a few of them.
+  const HINT = 25;
+  function likely(Z, z0, A, known) {
+    if (!known.length) return { Z, z0 };
+    const worth = (z) => { let s = 0; for (let i = 0; i < 54; i++) s += A[i * 6 + z[i]]; return s; }, same = (a, b) => a.every((v, i) => v === b[i]), off = z0[0] - worth(Z[0]), l = Z.map((z, i) => [z0[i] + (known.some(k => same(k, z)) ? HINT : 0), z]);
+    for (const k of known) if (!Z.some(z => same(z, k))) l.push([worth(k) + off + HINT, k]);
+    l.sort((a, b) => b[0] - a[0]); l.length = Math.min(l.length, Math.max(1, Z.length)); return { Z: l.map(x => x[1]), z0: l.map(x => x[0]) };
+  }
+  /** The film begins with a solved cube: the turns are counted from there. */
+  function begunSolved(o, u) {
+    const k = u.findIndex(v => !Number.isNaN(v)); if (k < 0) return null;
+    let j = k, last = k, n = 0; while (j < u.length && !(u[j] < .88)) { if (u[j] >= .88) { last = j; n++; } j++; }
+    if (n < 5 || o.t[last] - o.t[k] < 300) return null;
+    const A = new Float64Array(324); for (let i = 0; i < 54; i++) A[i * 6 + SOLVED[i]] = 10;
+    return { a: o.t[k], c: o.t[last], A, n: new Float64Array(6).fill(1) };
+  }
+  async function solves(coarse, { more, search, say = () => {}, habits: table = null, crew = 1, timed = [], stopped = new Promise(() => {}) }) {
     const u = solvedness(coarse), El = ends(coarse), p = { ...DEF, cal: colors(coarse, u), fast: 40 }, list = [], pics = [];
+    p.logo = logos(El.map((E, k) => beginning(coarse, u, E, k ? El[k - 1] : -1e9, p)).filter(Boolean).map(b => [b, cubes(b.A)]).filter(([, c]) => c.z0[1] - c.z0[0] < -8).map(([b, c]) => [frames(coarse, b.a, b.c), c.Z[0]]), p);
     say({ stage: 'ends', ends: El });
     // the pictures are read solve by solve; what they mean is worked out beside that, `crew` solves at a time
-    const going = new Set(), found_ = []; let broke = null;
-    for (let k = 0; k < El.length && !broke; k++) {
+    const going = new Set(), found_ = []; let broke = null, over = false; const until = x => Promise.race([x, stopped]); stopped.then(() => { over = true; });
+    for (let k = 0; k < El.length && !broke && !over; k++) {
       const E = El[k], b = beginning(coarse, u, E, k ? El[k - 1] : -1e9, p); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
       const first = cubes(b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
-      const q = await more(b.c - 150, E + 400), one = solveOne(k, E, b, first, q, p).then((r) => { found_[k] = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
-      going.add(one); while (going.size >= crew) await Promise.race(going);
+      const q = await until(more(b.c - 150, E + 400)); if (over) break;
+      const one = solveOne(k, E, b, first, q, p).then((r) => { found_[k] = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
+      going.add(one); while (going.size >= crew && !over) await until(Promise.race(going));
     }
-    await Promise.all(going); if (broke) throw broke;
-    for (const r of found_) if (r) { list.push(r.x); pics.push(r.pic); }
+    await until(Promise.all(going)); if (broke) throw broke;      // (stopped: with the solves read by then)
+    if (!over) await byTimer();
+    for (const r of [...found_]) if (r) { list.push(r.x); pics.push(r.pic); }
+    // no solve ends in it: what is turned in it all the same
+    if (!El.length) { const r = await unfinished(); if (r) { list.push(r.x); pics.push(r.pic); } }
     return addHolds(list, pics);
+
+    // Solves of the timer that are not among those read: its dates say where in the film they ended, its scrambles what they began with.
+    async function byTimer() {
+      if (!timed.length) return;
+      const of = found_.filter(r => r && r.x.joined), m = (typeof FilmTimer !== 'undefined' ? FilmTimer : require('./film-timer.js').FilmTimer).match(of.map(r => ({ state: r.x.start, begin: r.x.at[0], end: r.x.at[r.x.at.length - 1] })), timed.map(y => ({ ...y, state: [...y.state].map(c => FACES[c]).join('') })));
+      const pairs = timed.map((y, i) => [y, of[m.of[i]], m.at[i]]), last = coarse.t[coarse.t.length - 1];
+      const off = (x, y) => Math.abs((x.at[x.at.length - (x.plus2 ? 2 : 1)] - x.at[0]) / 1000 - y.time);
+      for (const [y, r] of pairs) if (r) lateTurn(r.x, y);
+      for (const [y, r, E] of pairs) {
+        if (E === null || !y.time || y.dnf || over || (r && off(r.x, y) < 1)) continue;      // (much shorter than the timer says: taken for solved too early)
+        const from = E - 1000 * y.time - 2500, to = E + 1500; if (E < 0 || E > last + 1500) continue;
+        // (where another solve was read for sure, this one is not)
+        const there = of.filter(r => r.x.joined && r.x.at[0] < E - 500 && r.x.at[r.x.at.length - 1] > from + 2500), k = r ? found_.indexOf(r) : found_.findIndex(r => r && !r.x.joined && Math.abs(r.x.solved - E) < 4000);
+        if (there.some(z => z !== r && pairs.some(p => p[1] === z))) continue;
+        const got = await until(oneTimed(y, Math.max(0, from), Math.min(last, to), E, y.plus2).then(g => g || y.plus2 || over ? g : oneTimed(y, Math.max(0, from), Math.min(last, to), E, true))); if (over || !got || (r && off(got.x, y) > off(r.x, y))) continue;
+        if (k >= 0) found_[k] = got; else found_.push(got);
+        for (const z of there) if (found_.includes(z)) found_.splice(found_.indexOf(z), 1);
+      }
+      found_.sort((a, b) => (a ? a.x.solved : 0) - (b ? b.x.solved : 0));
+    }
+    // plus2: it was not solved when the timer was stopped. Few mark that, so it is tried where nothing else fits
+    async function oneTimed(y, from, to, E, plus2) {
+      const q = await more(from, to); if (q.t.length < 20) return null;
+      const P2 = { ...p, ...TURNS }, seen = emission(q, P2), [o, e] = plus2 ? thenSolved(q, seen, P2) : [q, seen], r = found(await search(searchInput(o, e, [y.state], [0], P2), ARGS.solve));
+      if (!r.best) return null;
+      r.state = Array.from(y.state); retime(r, e); if ((r.fit[1] - r.fit[0]) / Math.max(1, sum(e.w)) > SHORT + 1) return null;
+      const x = describe({ name: found_.length, E, c: from, Z: [y.state], r, t: o.t }); if (plus2 || unturned(r, e)) x.plus2 = true; else { lateTurn(x, y); if (unturned(r, e, -3)) x.margin = 0; }      // (not seen solved)
+      return { x, pic: q };
+    }
+    // the last turn made after the timer was stopped: by its time the solve ended before it
+    // (where the timer's list says nothing of it, only if the time says so clearly)
+    function lateTurn(x, { time, plus2 }) { const n = x.at.length, whole = (x.at[n - 1] - x.at[0]) / 1000, less = (x.at[n - 2] - x.at[0]) / 1000; if (n > 2 && time && whole - less > 0.25 && Math.abs(less - time) < Math.abs(whole - time) && (plus2 || (whole - time > 0.5 && time - less < 1))) x.plus2 = true; }
+
+    async function unfinished() {
+      const t = coarse.t, E = t[t.length - 1], b = begunSolved(coarse, u) || beginning(coarse, u, E, -1e9, p); if (!b || E - b.c < 1000) return null;
+      say({ stage: 'ends', ends: [E] });
+      const { Z, z0 } = cubes(b.A), q = await more(b.c - 150, E), P2 = { ...p, ...TURNS }, e = emission(q, P2), free = (await search(searchInput(q, e, Z.slice(0, 400), z0.slice(0, 400).map(v => v - z0[0]), P2, 0), ARGS.open)).free || [];
+      const { turns, at } = canon(free.map(x => x[1]), free.map(x => x[0])); if (turns.length < 4) return null;
+      // which start the turns belong to is not told: the one that explains the pictures along them best
+      const mv = turns.map((m, i) => [at[i], m]).sort((x, y) => x[0] - y[0]), tried = Z.slice(0, 20).map((z, i) => { const S = [z]; for (const [, m] of mv) S.push(turned(S[S.length - 1], m)); return { z, total: z0[i] - z0[0] + forced(scoreStates(e, S), S.length, 2).total }; }).sort((x, y) => y.total - x.total);
+      const r = { best: mv, state: tried[0].z, total: tried[0].total, alt_total: tried[1] ? tried[1].total : undefined, doubt: [] }; retime(r, e);
+      const x = { ...describe({ name: 0, E, c: b.c, Z, r, t: q.t }), open: true, short: (r.fit[1] - r.fit[0]) / Math.max(1, sum(e.w)) };
+      say({ stage: 'read', solve: 0, joined: true, turns: words(mv.map(y => y[1])), by: 'open', pictures: r.fit });
+      if (x.margin < LEAD || x.short > SHORT) { x.joined = false; return { x, pic: null }; }
+      return { x, pic: join([frames(coarse, b.c - 1500, q.t.length ? q.t[0] - 1e-6 : E), q]) };
+    }
 
     async function solveOne(k, E, b, first, q, p) {
       p = { ...p, ...TURNS }; let { Z, z0 } = first; const e = emission(q, p);
       if (z0[1] - z0[0] > -6) ({ Z, z0 } = cubes(await reveal(q, e, b.A, p, search, x => say({ solve: k, ...x }))));
       Z = Z.slice(0, 400); z0 = z0.slice(0, 400);
+      ({ Z, z0 } = likely(Z, z0, b.A, timed.map(x => x.state)));
       const lead = z0.map(v => v - z0[0]); let r = found(await search(searchInput(q, e, Z, lead, p), ARGS.solve));
       for (let again = 0; again < 3 && !r.best && r.free && r.free.length; again++) {
         const was = Z[0], next = retrace(e, b.A, r.free); if (again && next.Z[0].every((v, j) => v === was[j])) break;
@@ -816,8 +935,8 @@ const FilmRead = (() => {
   }
 
   return {
-    solves, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, cutEmission, scoreStates, bestPossible,
-    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, behind, searchInput, reveal, retrace, canon, found, forced, retime, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
+    solves, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, logos, cutEmission, scoreStates, bestPossible,
+    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, behind, likely, searchInput, reveal, retrace, canon, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmRead };

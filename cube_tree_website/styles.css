@@ -811,7 +811,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .critique-way { margin-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
 .critique-way b { font-weight: 400; word-spacing: 0.09em; }
 .critique-fine { font-size: var(--big); }
-.critique-steps summary { padding: 4px 0; cursor: pointer; }
+.critique-rest li { padding: 2px 0; } .critique-rest summary, .critique-steps summary { padding: 4px 0; cursor: pointer; }
 .critique-steps table { width: 100%; border-collapse: collapse; }
 .critique-steps :is(th, td) { padding: 3px 0; border-top: 1px solid var(--line); text-align: right; font-weight: 400; }
 .critique-steps :is(th, td):first-child { text-align: left; }

@@ -25,5 +25,18 @@ const file = (f) => { const b = fs.readFileSync(at(f)); return { size: b.length,
   let other = start; for (const m of [3, 0, 5, 2]) other = turned(other, m);
   const A = new Float64Array(324); for (let x = 0; x < 54; x++) for (let c = 0; c < 6; c++) A[x * 6 + c] = c === other[x] ? 0 : -5;
   assert.notDeepStrictEqual(Array.from(FilmRead.cubes(A, 5).Z[0]), start); assert.deepStrictEqual(Array.from(FilmRead.retrace(e, A, path_).Z[0]), start);
+  // a film that stops before the end: the turns as far as they go, no time, not in the critique
+  { const x = { ...list.find(y => y.joined) }, k = x.turns.length - 9, cut = { ...x, turns: x.turns.slice(0, k), at: x.at.slice(0, k), fit: x.fit.slice(0, k), open: true }, { solves: [p] } = FilmSolves.of([cut], { model, group: 'Part', date: 1000 });
+    assert.ok(p && p.film.part && !('result' in p) && p.scramble && /cross \(/.test(p.text) && !/undefined|solve/.test(p.text), p && p.text); assert.strictEqual(p.text.split('\n').filter(l => !/inspection/.test(l)).length, p.film.at.length); assert.strictEqual(FilmSolves.of([{ ...cut, open: false }], { model, group: 'Part' }).solves.length, 0); }
+  // a timer's list: its scramble and time for the solve that begins with that cube, also where the pictures left another one a little ahead
+  { const x = list.find(y => y.joined), own = { scramble: solves[0].scramble, time: 99, result: 99 }, sec = solves[0].result; assert.strictEqual(FilmSolves.named(own.scramble), x.start);
+    const near = FilmSolves.of([x], { model, group: 'T', timed: [{ scramble: 'R', time: 1, result: 1 }, { ...own, time: sec + 0.2, result: sec + 0.2 }] }).solves[0]; assert.strictEqual(near.scramble, own.scramble); assert.strictEqual(near.result, solves[0].result + 0.2); assert.strictEqual(FilmSolves.of([x], { model, group: 'T', timed: [own] }).solves[0].result, solves[0].result, 'another time altogether');
+    // a +2 and a DNF of the timer; the last turn of a +2 came after the time and is no part of a step
+    const one = (y, l = [x]) => FilmSolves.of(l, { model, group: 'T', timed: [y] }).solves[0], plus = one({ ...own, time: sec, result: sec + 2, plus2: true }, [{ ...x, plus2: true }]); assert.strictEqual(plus.result, sec + 2); assert.strictEqual(plus.title, 'T 1 (+2)');
+    assert.ok(/\/\/ \+2 \(/.test(plus.text), plus.text); assert.strictEqual(plus.text.split('\n').filter(l => !/inspection/.test(l)).length, plus.film.at.length); const dnf = one({ ...own, time: sec, result: 0, dnf: true }); assert.ok(!('result' in dnf) && dnf.title === 'T 1 (DNF)');
+    // the timer's scramble with another turn than the cube had: told, and the solve keeps the scramble that was on the cube
+    const m = own.scramble.split(' '), k = 3, meant = m[k][0] + (m[k][1] === '2' ? '' : '2'), said = m.with(k, meant).join(' '), slip = one({ scramble: said, time: sec, result: sec }); assert.deepStrictEqual(slip.film.slip, { at: k + 1, meant, did: m[k] }); assert.strictEqual(slip.scramble, own.scramble); assert.strictEqual(slip.film.timer, said);
+    const B = new Float64Array(324); for (let i = 0; i < 54; i++) for (let c = 0; c < 6; c++) B[i * 6 + c] = c === start[i] ? -0.5 : c === other[i] ? -0.3 : -4; const C = FilmRead.cubes(B, 50), l = FilmRead.likely(C.Z, C.z0, B, [Uint8Array.from(start)]);
+    assert.notDeepStrictEqual(Array.from(C.Z[0]), start); assert.deepStrictEqual(Array.from(l.Z[0]), start); assert.ok(l.z0.every((v, i) => !i || v <= l.z0[i - 1])); assert.strictEqual(FilmRead.likely(C.Z, C.z0, B, []).Z, C.Z); }
   console.log('film passes');
 })().catch((x) => { console.error(x); process.exit(1); });

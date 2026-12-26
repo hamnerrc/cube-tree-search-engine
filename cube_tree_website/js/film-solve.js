@@ -50,13 +50,29 @@ const FilmSolve = (() => {
     }
     return best;
   }
+  /** the same as far as it goes when the turns end before the cube is solved; null: no cross in it */
+  function sofar(start, turns) {
+    const at = [[...start].map(c => HOME[9 * SIDES.indexOf(c)]).join('')]; for (const [s, n] of turns) at.push(F.applyAlgorithm(at[at.length - 1], SIDES[s] + END[n - 1]));
+    let best = null; const n = turns.length; if (at[0] === HOME) return null;
+    for (let d = 0; d < 6; d++) {
+      const l = at.map(f => look(f, d)), first = l.findIndex(x => x.cross); if (first <= 0) continue;
+      const out = [{ name: ['cross', 'xcross', 'xxcross', 'xxxcross', 'xxxxcross'][l[first].pairs], from: 0, to: first }]; let have = l[first].pairs, from = first;
+      for (let i = first + 1; i <= n; i++) if (l[i].cross && l[i].pairs > have) { out.push({ name: ordinal(have + 1, l[i].pairs), from, to: i }); have = l[i].pairs; from = i; }
+      const oll = have === 4 ? l.findIndex((x, i) => i > from && x.up && x.pairs === 4) : -1; if (oll > 0) { out.push({ name: 'OLL', from, to: oll }); from = oll; }
+      if (from < n) out.push({ name: have < 4 ? ordinal(have + 1, have + 1) : oll > 0 ? 'PLL' : 'OLL', from, to: n });
+      if (!best || have > best.have || (have === best.have && first < best.first)) best = { have, first, out, d };
+    }
+    return best;
+  }
   /**
    * x: { start, turns, at (ms of each), holds, fit (cost of each hold before each turn) }. -> { text, seconds, steps: [{ name, toks, look, turn }], turns }.
    * begun: when the solve began (ms), if a clock says so; else with its first turn.
    */
   function write(x, model, { spin = 0, begun = x.at[0], weight = 1 } = {}) {
     // (no cross on the way: another method, written as one step)
-    const p = steps(x.start, x.turns) || { out: [{ name: 'solve', from: 0, to: x.turns.length }], other: true };
+    const p = (x.open ? sofar : steps)(x.start, x.turns) || { out: [{ name: 'solve', from: 0, to: x.turns.length }], other: true };
+    // (+2: the turn that was missing when the timer was stopped is no part of the solve)
+    if (x.plus2) { const l = p.out[p.out.length - 1]; if (l.to - l.from > 1) l.to--; else p.out.pop(); p.out.push({ name: '+2', from: x.turns.length - 1, to: x.turns.length }); }
     const ids = new Map(W.HOLDS.map((h, i) => [h.join(''), i])), R = W.HOLDS[spin], to = x.holds.map(h => ids.get(R.map(k => h[k]).join('')));
     const fit = x.fit.map(l => { const r = []; l.forEach((v, h) => { r[to[h]] = v; }); return r; });
     const w = W.write(x.turns, { model, at: x.at, seen: (i, h) => weight * fit[i][h] }), out = []; let last = begun;
@@ -64,13 +80,13 @@ const FilmSolve = (() => {
       // (a slice across the border of two steps stays with the first)
       const a = out.length ? out[out.length - 1].k : 0; let k = a; while (k < w.toks.length && (w.from[k] === null ? w.from.slice(k).find(z => z !== null) : w.from[k]) < s.to) k++;
       const first = x.at[s.from], end = x.at[s.to - 1];
-      out.push({ name: s.name, toks: w.toks.slice(a, k), look: Math.max(0, first - last) / 1000, turn: (end - Math.max(first, last)) / 1000, seconds: (end - last) / 1000, at: x.at.slice(s.from, s.to), k }); last = end;
+      out.push({ name: s.name, toks: w.toks.slice(a, k), look: Math.max(0, first - last) / 1000, turn: (end - Math.max(first, last)) / 1000, seconds: (end - last) / 1000, at: x.at.slice(s.from, s.to), k }); if (s.name !== '+2') last = end;
     }
     // (turns of the cube before the first layer turns belong to the inspection)
     let h = w.hold; while (out.length && out[0].toks.length && /^[xyz]/.test(out[0].toks[0])) h = W.after(h, out[0].toks.shift());
     const lead = W.rotation(h);
     return { cost: w.cost, ...(p.other ? {} : { way: 'CFOP' }), hold: w.hold, lead, steps: out, seconds: (last - begun) / 1000, text: [...(lead ? [`${lead} // inspection`] : []), ...out.map(s => `${s.toks.join(' ')} // ${s.name} (${s.seconds.toFixed(2)})`)].join('\n') };
   }
-  return { steps, write };
+  return { steps, sofar, write };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmSolve };
