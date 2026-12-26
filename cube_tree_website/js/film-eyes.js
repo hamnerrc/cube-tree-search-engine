@@ -4,16 +4,17 @@
 'use strict';
 
 const FilmEyes = (() => {
-  const SEE = 320, READ = 224, SURE = 0.5, THUMB = 24;
-  let ort = null, finder = null, reader = null, small = null, large = null, on = '';
+  const SEE = 320, READ = 224, SURE = 0.5, THUMB = 24, HAND = 192, WIDE = 3;
+  let ort = null, finder = null, reader = null, hands = null, small = null, large = null, palm = null, on = '';
   const canvas = n => new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: true, alpha: false });
   /** runtime: onnxruntime-web; where: address of the models */
-  async function open(runtime, where, said = () => {}) {
-    ort = runtime; small = canvas(SEE); large = canvas(READ);
+  async function open(runtime, where, said = () => {}, palms = '') {
+    ort = runtime; small = canvas(SEE); large = canvas(READ); palm = canvas(HAND);
     const get = async (name, k) => { const r = await fetch(`${where}${name}?v=7`); if (!r.ok) throw new Error(name); const all = +r.headers.get('content-length') || 0, parts = [], s = r.body.getReader(); let n = 0; for (;;) { const { done, value } = await s.read(); if (done) break; parts.push(value); n += value.length; said(k, n, all); } const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; };
-    const [a, b] = await Promise.all([get('cube-detector.fp16.onnx', 0), get('cube-reader.fp16.onnx', 1)]);
+    // (without the one for palms everything else works)
+    const [a, b, c] = await Promise.all([get('cube-detector.fp16.onnx', 0), get('cube-reader.fp16.onnx', 1), palms ? get(palms, 2).catch(() => null) : null]);
     let gpu = false; try { const x = typeof navigator !== 'undefined' && navigator.gpu && await navigator.gpu.requestAdapter(); gpu = !!x && x.features.has('shader-f16'); } catch (e) { /* none */ }
-    for (const ep of [...(gpu ? ['webgpu'] : []), 'wasm']) { try { finder = await ort.InferenceSession.create(a, { executionProviders: [ep] }); reader = await ort.InferenceSession.create(b, { executionProviders: [ep] }); on = ep; return ep; } catch (e) { finder = reader = null; if (ep === 'wasm') throw e; } }
+    for (const ep of [...(gpu ? ['webgpu'] : []), 'wasm']) { try { finder = await ort.InferenceSession.create(a, { executionProviders: [ep] }); reader = await ort.InferenceSession.create(b, { executionProviders: [ep] }); on = ep; if (c) try { hands = await ort.InferenceSession.create(c, { executionProviders: [ep] }); } catch (e) { hands = null; } return ep; } catch (e) { finder = reader = null; if (ep === 'wasm') throw e; } }
     return '';
   }
   // the pixels of a canvas as the models want them: three layers, 0 to 1
@@ -57,6 +58,14 @@ const FilmEyes = (() => {
       const b = await this.find(f);
       if (!b) { if (++this.missed > 8) this.now = null; } else { this.missed = 0; this.now = this.now && over(this.now, b) >= 0.3 ? this.now.map((p, i) => p + (b[i] - p) * 0.6) : b; }
       return this.now;
+    }
+    /** the sides of the cube a palm is at (FilmHands.sides), null: not looked for */
+    async palms(f, box) {
+      if (!hands) return null;
+      const w = Math.max(box[2], box[3]), side = w * WIDE; this.put(palm, HAND, f, box[0] + box[2] / 2 - side / 2, box[1] + box[3] / 2 - side / 2, side, '#000');
+      const p = palm.getImageData(0, 0, HAND, HAND).data, v = new Float32Array(3 * HAND * HAND); for (let i = 0, k = 0; i < p.length; i += 4) { v[k++] = p[i] / 255; v[k++] = p[i + 1] / 255; v[k++] = p[i + 2] / 255; }
+      const r = Object.values(await hands.run({ [hands.inputNames[0]]: new ort.Tensor('float32', v, [1, HAND, HAND, 3]) })), get = async n => { const t = r.find(x => x.dims[2] === n); return t.getData ? t.getData() : t.data; };
+      return FilmHands.sides(FilmHands.palms(await get(18), await get(1), WIDE), box[2] / w, box[3] / w);
     }
     /** the reading of a picture whose cube stands in this box */
     async read(f, box) {

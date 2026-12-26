@@ -62,7 +62,7 @@ const Critique = (() => {
   /**
    * into box. go(solve, move): shows a solve at a move; better(solve, step): way() of it, as far as it is known; busy: more may come
    */
-  function draw(box, solves, { go, better = () => null, busy = false }) {
+  function draw(box, solves, { go, better = () => null, busy = false, of = '' }) {
     const list = solves.map(read).filter(Boolean);
     if (!list.length) { box.replaceChildren(el('p', 'facts', caption('critique.none'))); return; }
     const r = FilmCoach.read(list), one = list.length === 1, two = list.every(x => x.solve.hand !== 'oh'), points = FilmCoach.points(r, better, two), out = [], at = r.t >= 10 ? Math.round(r.t) : num(r.t), open = (box.querySelector('details') || {}).open;
@@ -76,6 +76,7 @@ const Critique = (() => {
       if (!i) { const a = li.appendChild(el('p', 'facts')).appendChild(el('a', '', caption('critique.tip', { topic: caption(`tips.${tipOf(p)}`) }))); a.href = `train.html#tip/${tipOf(p)}`; }
     });
     out.push(points.length ? ol : el('p', 'critique-fine', caption('critique.nothing', { at })));
+    if (of) out.push(el('p', 'facts critique-of', of));
     if (busy) out.push(el('p', 'facts critique-busy', caption('critique.busy')));
     if (one) {
       const d = el('details', 'critique-steps'), t = el('table', 'num'), head = t.createTHead().insertRow(), body = t.createTBody(); d.open = !!open; d.append(el('summary', '', caption('critique.each')), t);

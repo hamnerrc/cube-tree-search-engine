@@ -35,15 +35,31 @@
     const box = $('solve-list');
     box.querySelectorAll('.solve-row').forEach(r => r.remove()); if ($('solve-open').parentElement === box) $('solves-main').append($('solve-open'));
     const every = store().list(), names = [...new Set(every.map(x => x.group).filter(Boolean))];
-    if (every.length && !group && every.every(SolveHistory.computed)) group = names[0];
     if (group && group !== HERE && !names.includes(group)) group = '';
-    list = every.filter(x => (!group ? !SolveHistory.computed(x) : group === HERE ? !x.group : x.group === group)).sort((a, b) => (b.t || 0) - (a.t || 0));
-    groups(names, every);
+    if (names.length && !group && !shared && !every.some(own)) group = names[0];
+    list = every.filter(x => (!group ? shared || own(x) : group === HERE ? !x.group : x.group === group)).sort((a, b) => (b.t || 0) - (a.t || 0));
+    groups(names, every); ask();
     for (const s of [...picked]) if (!list.some(x => x.scramble === s)) picked.delete(s);
     drawn = 0; more();
     const i = keep === null ? -1 : list.findIndex(x => x.scramble === keep);
     select(i >= 0 ? i : wide.matches && list.length ? Math.max(0, Math.min(at, list.length - 1)) : -1);
     bar();
+  }
+  // ---- a film's solves: whose, and with how many hands. Until both are said they count in no average ----
+  const own = SolveHistory.own;
+  let filmWho = '?';
+  function ask() {
+    const box = $('film-ask'), l = film || shared ? [] : list.filter(x => x.film && x.group === group), rows = [];
+    const row = (name, options) => { const r = el('span', 'ask', name), s = r.appendChild(el('span', 'seg')); s.setAttribute('role', 'group'); s.setAttribute('aria-label', name); for (const [v, text, on, act] of options) { const b = s.appendChild(el('button', 'chip', text)); b.type = 'button'; b.dataset.v = v; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', act); } rows.push(r); };
+    const whose = (is, act) => row(caption('film.whose'), [['', caption('film.whose.own'), is(''), () => act('')], ['other', caption('film.whose.other'), is('other'), () => act('other')]]);
+    if (film) whose(v => filmWho === v, (v) => { filmWho = v; ask(); });
+    else if (l.length) {
+      const some = l.filter(x => picked.has(x.scramble)), all = some.length ? some : l, H = store(), keep = (x, hand, who, film) => H.save(x.scramble, x.text, hand, Date.now(), x.method || '', { title: x.title, result: x.result, who, film }), done = () => draw(at >= 0 && list[at] ? list[at].scramble : null);
+      whose(v => all.every(x => (x.who || '') === v), (v) => { for (const x of all) keep(x, x.hand, v); done(); });
+      row(caption('film.hands'), ['2h', 'oh'].map(h => [h, h.toUpperCase(), all.every(x => x.hand === h && x.film.hands !== '?'), () => { for (const x of all) { const { hands, ...rest } = x.film; keep(x, h, x.who || '', rest); } done(); }]));
+      if (all.some(x => x.who === '?' || x.film.hands === '?')) rows.push(el('span', 'facts', caption('film.ask')));
+    }
+    box.hidden = !rows.length; box.replaceChildren(...rows);
   }
   // written here, and one for each session that was added
   const HERE = ' ';
@@ -52,13 +68,15 @@
     const s = $('solves-group'), n = new Map(); s.hidden = !names.length;
     if (s.hidden) return;
     for (const x of every) n.set(x.group || HERE, (n.get(x.group || HERE) || 0) + 1);
-    s.replaceChildren(...[['', caption('solves.group.all')], ...(n.get(HERE) ? [[HERE, caption('solves.group.here')]] : []), ...names.map(x => [x, x])].map(([v, t]) => { const o = el('option', '', v ? `${t} (${n.get(v).toLocaleString()})` : t); o.value = v; o.selected = v === group; return o; }));
+    const option = ([v, t]) => { const o = el('option', '', v ? `${t} (${n.get(v).toLocaleString()})` : t); o.value = v; o.selected = v === group; return o; }, others = new Set(every.filter(x => x.who === 'other').map(x => x.group)), of = names.filter(x => others.has(x));
+    s.replaceChildren(...[['', caption(of.length ? 'solves.group.own' : 'solves.group.all')], ...(n.get(HERE) ? [[HERE, caption('solves.group.here')]] : []), ...names.filter(x => !others.has(x)).map(x => [x, x])].map(option));
+    if (of.length) { const g = s.appendChild(el('optgroup')); g.label = caption('film.whose.other'); g.append(...of.map(x => option([x, x]))); }
   }
   // ---- the best solutions of many scrambles
   const SEARCH = ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch'];
   async function best() {
     if (shared) return;
-    try { for (const s of SEARCH) await load(`js/${s}.js?v=29970827`); } catch (e) { return; }
+    try { for (const s of SEARCH) await load(`js/${s}.js?v=29970883`); } catch (e) { return; }
     if (SolveBatch.running()) return;
     if (looking) { looking = null; SolveBatch.stop(); }
     const h = Hand.get(), line = $('batch-line'), words = line.querySelector('span');
@@ -82,12 +100,12 @@
   async function addFilm(file) {
     if (!file || shared || film) return;
     const line = $('film-line'), words = line.querySelector('span'), stop = $('film-stop'), tell = (key, x) => { words.textContent = caption(key, x); }, name = file.name.replace(/\.\w+$/, '').slice(0, 60) || 'Video';
-    const end = () => { if (film) film.terminate(); film = null; $('film-add').disabled = false; stop.hidden = true; };
+    const end = () => { if (film) film.terminate(); film = null; $('film-add').disabled = false; stop.hidden = true; ask(); };
     line.hidden = false; stop.hidden = false; $('film-add').disabled = true; tell('film.load', { p: 0 }); stop.onclick = () => { end(); line.hidden = true; };
     try {
-      for (const s of ['random-state-scramble', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29970827`);
-      const model = await (await fetch('data/film-write.json?v=29970827')).json(), hand = Hand.get().slice(0, 2);
-      film = new Worker('js/film-worker.js?v=29970827');
+      for (const s of ['random-state-scramble', 'film-hands', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29970883`);
+      const model = await (await fetch('data/film-write.json?v=29970883')).json(), hand = Hand.get().slice(0, 2);
+      film = new Worker('js/film-worker.js?v=29970883'); filmWho = '?'; ask();
       film.onerror = (e) => { end(); tell('film.failed.error'); document.documentElement.dataset.film = String(e.message); };
       const heard = async (x) => {
         if (x.stage === 'load') tell('film.load', { p: x.p });
@@ -96,7 +114,7 @@
         else if (x.stage === 'failed') { end(); tell(`film.failed.${x.why}`); if (x.text) console.warn(x.text); document.documentElement.dataset.film = x.text || x.why; }
         else if (x.stage === 'done') {
           let group = name, k = 2; const names = new Set(store().list().map(y => y.group)); while (names.has(group)) group = `${name} (${k++})`;
-          const { solves, unread } = FilmSolves.of(x.list, { model, group, hand, date: file.lastModified || Date.now() }), at = unread.map(ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`).join(', ');
+          const { solves, unread } = FilmSolves.of(x.list, { model, group, hand, who: filmWho, date: file.lastModified || Date.now() }), at = unread.map(ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`).join(', ');
           await Records.here.add(solves); words.textContent = [caption(!x.list.length ? 'film.done.none' : solves.length === 1 ? 'film.done.one' : 'film.done', { n: solves.length }), unread.length ? caption('film.unread', { at }) : ''].filter(Boolean).join(' ');
           document.documentElement.dataset.film = JSON.stringify({ ...x.spent, on: x.on, pictures: x.pictures, read: x.read });
           end(); if (solves.length) showFilm(group);
@@ -110,7 +128,7 @@
   async function addFile(file) {
     if (!file || shared) return;
     if (isFilm(file)) { addFilm(file); return; }
-    try { await load('js/cstimer-file.js?v=29970827'); await load('js/solves-add.js?v=29970827'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29970883'); await load('js/solves-add.js?v=29970883'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -145,10 +163,12 @@
     const box = $('solve-critique'), film = list.filter(x => x.film && x.text); critique = on && film.length > 0; if (critique && numbers) showNumbers(false);
     $('solves-critique').hidden = !film.length; $('solves-critique').setAttribute('aria-pressed', String(critique)); box.hidden = !critique; $('solve-open').hidden = critique || numbers || !list[at];
     if (!critique) return;
-    try { for (const s of ['time-model', 'solve-time', 'film-coach', 'critique']) await load(`js/${s}.js?v=29970827`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { for (const s of ['time-model', 'solve-time', 'film-coach', 'critique']) await load(`js/${s}.js?v=29970883`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (!critique) return;
-    const some = film.filter(x => !picked.size || picked.has(x.scramble)).sort((a, b) => a.film.from - b.film.from);
-    const show = (busy = false) => Critique.draw(box, some, { go: (x, move) => { select(list.findIndex(y => y.scramble === x.scramble)); SolvesCube.seek(move); }, better: (i, k) => (ways.get(keyOf(filmed[i].solve)) || [])[k] || null, busy });
+    // (habits are one solver's, with one method and hand: the most there are of)
+    const every = film.filter(x => !picked.size || picked.has(x.scramble)), sort = x => `${x.who || ''}|${x.hand}|${methodOf(x)}`, n = new Map(); for (const x of every) n.set(sort(x), (n.get(sort(x)) || 0) + 1);
+    const most = [...n].sort((a, b) => b[1] - a[1])[0], some = every.filter(x => most && sort(x) === most[0]).sort((a, b) => (a.t || 0) - (b.t || 0)), of = n.size > 1 ? caption('critique.only', { n: some.length, of: every.length, what: `${methodOf(some[0])} ${some[0].hand === 'oh' ? 'OH' : '2H'}` }) : '';
+    const show = (busy = false) => Critique.draw(box, some, { go: (x, move) => { select(list.findIndex(y => y.scramble === x.scramble)); SolvesCube.seek(move); }, better: (i, k) => (ways.get(keyOf(filmed[i].solve)) || [])[k] || null, busy, of });
     const filmed = some.map(Critique.read).filter(Boolean), todo = filmed.filter(x => !x.solve.film.unsure && !ways.has(keyOf(x.solve)));
     show(todo.length > 0); if (todo.length) lookForWays(todo, some, show);
   }
@@ -159,7 +179,7 @@
     const id = some.map(keyOf).join('\n'); if (looking && looking.id === id) { looking.show = show; return; }
     const mine = looking = { id, show }, alive = () => looking === mine && critique;
     try {
-      for (const s of [...SEARCH, 'solve-review']) await load(`js/${s}.js?v=29970827`);
+      for (const s of [...SEARCH, 'solve-review']) await load(`js/${s}.js?v=29970883`);
       for (const x of todo) {
         if (!alive() || SolveBatch.running()) break;
         const found = [], steps = x.steps.map(s => ({ toks: [...s.held, ...s.toks], label: s.name })), time = expect(x.steps), secs = (x.steps[x.steps.length - 1].at.slice(-1)[0] - x.steps[0].at[0]) / 1000, pace = time ? Math.max(1, secs / time.seconds) : 1;
@@ -174,8 +194,8 @@
     const box = $('solve-numbers'); numbers = on && list.length > 0; if (numbers && critique) showCritique(false);
     $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || critique || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29970827'); await load('js/solves-numbers.js?v=29970827'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
-    if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
+    try { await load('js/solve-stats.js?v=29970883'); await load('js/solves-numbers.js?v=29970883'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => group && list.some(x => x.who === 'other') ? 0 : Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 
   // ---- the open solve ----

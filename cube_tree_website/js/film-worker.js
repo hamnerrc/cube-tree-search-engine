@@ -3,10 +3,10 @@
  * in: { file }; out: { stage: 'load' | 'look' | 'solve' | 'done' | 'failed', ... }
  */
 'use strict';
-importScripts('../film/ort-1.31.1/ort.webgpu.min.js?v=29970827', 'film-video.js?v=29970827', 'film-eyes.js?v=29970827', 'film-read.js?v=29970827');
+importScripts('../film/ort-1.31.1/ort.webgpu.min.js?v=29970883', 'film-video.js?v=29970883', 'film-hands.js?v=29970883', 'film-eyes.js?v=29970883', 'film-read.js?v=29970883');
 
-const SIZE = 25e6;      // of the two models; what the server says is what it sends packed
-const COARSE = 15, LOOKS = 3, START = Date.now();      // pictures a second of the first look
+const SIZE = 29e6;      // of the three models; what the server says is what it sends packed
+const COARSE = 15, LOOKS = 3, HANDS = 5 /* every so many of these it looks for palms */, START = Date.now();      // pictures a second of the first look
 const say = (stage, x = {}) => postMessage({ stage, ...x });
 // searches beside this one, each in a worker of its own
 const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)), idle = [], queue = [];
@@ -27,20 +27,20 @@ async function read(file) {
   const v = await FilmVideo.open(file); if (!v || !v.samples.length) { say('failed', { why: 'file' }); return; }
   if (!await FilmVideo.can(v)) { say('failed', { why: 'codec', codec: v.codec }); return; }
   const own = f => new URL(`../film/ort-1.31.1/${f}?v=1`, location.href).href; ort.env.wasm.wasmPaths = { mjs: own('ort-wasm-simd-threaded.asyncify.js'), wasm: own('ort-wasm-simd-threaded.asyncify.wasm') }; ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, (navigator.hardwareConcurrency || 4) - 1) : 1; ort.env.logLevel = 'error';
-  const got = [0, 0], all = [1, 1]; let last = -1;
-  const on = await FilmEyes.open(ort, '../film/cubevision-7/', (k, n, of) => { got[k] = n; all[k] = of || n; const p = Math.min(99, Math.round(100 * (got[0] + got[1]) / SIZE)); if (p !== last) say('load', { p: last = p }); });
-  for (let k = 0; k < CREW; k++) idle.push(new Worker('film-turns.js?v=29970827'));
+  const got = [0, 0, 0], all = [1, 1, 1]; let last = -1;
+  const on = await FilmEyes.open(ort, '../film/cubevision-7/', (k, n, of) => { got[k] = n; all[k] = of || n; const p = Math.min(99, Math.round(100 * (got[0] + got[1] + got[2]) / SIZE)); if (p !== last) say('load', { p: last = p }); }, '../palm-1/palm-detector.onnx');
+  for (let k = 0; k < CREW; k++) idle.push(new Worker('film-turns.js?v=29970883'));
   const film = new FilmEyes.Film(v.width, v.height, v.turned), times = v.samples.map(s => s.t).sort((a, b) => a - b), rate = (times.length - 1) / Math.max(1e-6, (times[times.length - 1] - times[0]) / 1e6), step = Math.max(1, Math.round(rate / COARSE)), chosen = new Set(times.filter((_, i) => i % step === 0)), boxes = [], coarse = [], end = times[times.length - 1] / 1000;
   // where the cube stands at a moment, between two looks
   const boxAt = (ms) => { let i = boxes.findIndex(b => b[0] >= ms); if (i < 0) i = boxes.length - 1; const [t1, b1] = boxes[i], [t0, b0] = boxes[Math.max(0, i - 1)]; if (!b0 || !b1) return b0 || b1; const k = t1 > t0 ? Math.min(1, Math.max(0, (ms - t0) / (t1 - t0))) : 1; return b0.map((p, j) => p + (b1[j] - p) * k); };
   let begun = Date.now();
   // the cube is looked for in every third picture; in those before it stands in between
-  const held = [];
+  const held = [], palms = [];      // palms: the sides of the cube they are at, in the pictures that show any
   async function group() {
     if (!held.length) return;
     try {
       const box = await film.track(held[held.length - 1]); boxes.push([held[held.length - 1].timestamp / 1000, box]);
-      for (const f of held) { const ms = f.timestamp / 1000, b = boxAt(ms); coarse.push({ t: ms, r: b ? await film.read(f, b) : null }); }
+      for (const f of held) { const ms = f.timestamp / 1000, b = boxAt(ms); coarse.push({ t: ms, r: b ? await film.read(f, b) : null }); if (b && coarse.length % HANDS === 0) { const p = await film.palms(f, b); if (p && p.length) palms.push({ t: ms, p }); } }
       const ms = coarse[coarse.length - 1].t; say('look', { at: ms, of: end, left: (Date.now() - begun) * (end - ms) / Math.max(1, ms) / 1000 });
     } finally { held.forEach(f => f.close()); held.length = 0; }
   }
@@ -58,6 +58,7 @@ async function read(file) {
     crew: CREW + 1, search: async (input, args) => { const t0 = Date.now(), r = await search(input, args); spent.search += Date.now() - t0; return r; },
     say: (x) => { if (x.stage === 'ends') of = x.ends.length; else if (x.stage === 'read' || x.stage === 'none') done++; if (/^(ends|read|none)$/.test(x.stage) && of) say('solve', { i: Math.min(of, done + 1), of, left: done ? (Date.now() - begun) / done * (of - done) / 1000 : undefined }); },
   });
+  for (const x of list) if (x.joined) x.palms = palms.filter(y => y.t >= x.at[0] && y.t <= x.at[x.at.length - 1]).map(y => y.p);
   say('done', { list, spent, on, pictures: times.length, read: coarse.length });
 }
 onmessage = e => read(e.data.file).catch(x => say('failed', { why: 'error', text: String((x && x.stack) || x).slice(0, 600) }));

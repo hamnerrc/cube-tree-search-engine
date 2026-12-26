@@ -1,5 +1,5 @@
 /**
- * Every solve written on the Solve page, newest first: { t, scramble, text, hand, method (if it was chosen for this solve), title, result (seconds), other: a second way, m: changed since }.
+ * Every solve written on the Solve page, newest first: { t, scramble, text, hand, method (if it was chosen for this solve), title, result (seconds), other: a second way, who: solved it if not the owner, m: changed since }.
  * Kept per profile in this browser, by records.js where there is a larger store; else here, as one list.
  */
 'use strict';
@@ -20,8 +20,8 @@ const SolveHistory = (() => {
       list: read,
       gone,
       // one entry per scramble: writing on changes it, without moving it
-      save(scramble, text, hand, t = Date.now(), method = '', { title = '', result = 0, other } = {}) {
-        const l = read(), at = l.findIndex(x => x.scramble === scramble), was = l[at] || null, now = B.edit(was, { text, hand, t, method, title, result, other }, scramble);
+      save(scramble, text, hand, t = Date.now(), method = '', { title = '', result = 0, other, film, who } = {}) {
+        const l = read(), at = l.findIndex(x => x.scramble === scramble), was = l[at] || null, now = B.edit(was, { text, hand, t, method, title, result, other, film, who }, scramble);
         if (!scramble || now === was) return;
         if (!was) l.unshift(now); else if (now) l[at] = now; else { forget(scramble); l.splice(at, 1); }
         write(l);
@@ -37,6 +37,8 @@ const SolveHistory = (() => {
   const moves = text => text.split('\n').map(l => l.replace(/\/\/.*$/, '').trim()).filter(Boolean).join(' ');
   // solves the site worked out (solve-batch.js), not somebody's own
   const computed = x => String(x.group || '').startsWith(`${BEST} `);
-  return { KEY, BEST, open, moves, computed };
+  // the solver's own, by hands that are known: what counts in an average. who: 'other' somebody else's, '?' not said yet
+  const own = x => !computed(x) && !x.who && !(x.film && x.film.hands === '?');
+  return { KEY, BEST, open, moves, computed, own };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolveHistory };

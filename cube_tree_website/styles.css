@@ -786,6 +786,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .solves-tools { flex: none; display: flex; align-items: stretch; background: var(--btn); border: solid var(--line); border-width: 1px 0; }
 .solves-tools .check { padding: 0 10px; } .solves-tools .select { flex: 1 1 0; min-width: 0; margin: 5px 4px 5px 0; }
 .solves-tools .btn { flex: 1 1 0; min-height: var(--slim); border-width: 0 0 0 1px; }
+.film-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; } .film-ask[hidden] { display: none; } .film-ask label, .film-ask .ask { display: inline-flex; align-items: center; gap: 8px; } .film-ask .facts { flex-basis: 100%; }
 .solves-said { flex: none; padding: 5px 10px; background: var(--btn-on); border-top: 1px solid var(--line); }
 #solves-none { padding: 10px; border-top: 1px solid var(--line); }
 .solve-row { display: grid; grid-template-columns: 18px minmax(3.6em, auto) 3.2em minmax(0, 1fr); gap: 0 8px; align-items: center; height: 38px; padding: 0 10px; border-bottom: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums; }

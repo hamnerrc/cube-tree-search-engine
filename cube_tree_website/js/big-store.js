@@ -15,15 +15,15 @@ const BigStore = (() => {
   const plain = x => JSON.parse(JSON.stringify(x));
 
   /** what writing does to a saved solve: the solve as it is then, the same one when nothing changed, null when there is none (left) */
-  function edit(was, { text, hand, t, method = '', title = '', result = 0, first = 0, group = '', other, film }, scramble) {
+  function edit(was, { text, hand, t, method = '', title = '', result = 0, first = 0, group = '', other, film, who }, scramble) {
     const clean = text.trim(), as = { ...(method ? { method } : {}), title: title || undefined, result: result || undefined };
     // (the second way: '' takes it away, left out it stays as it is)
     const way = other === undefined ? (was || {}).other : other.trim() || undefined; if (way || (was && was.other)) as.other = way;
     // (a solve that came with only its scramble and time stays when what was written for it goes)
     if (!clean && !(was ? was.group : group)) return null;
     // (first: brought back, with the time it had)
-    if (!was) return { t: first || t, scramble, text: clean, hand, ...as, ...(group ? { group } : {}), ...(film ? { film } : {}), ...(first ? { m: t } : {}) };
-    return was.text === clean && was.hand === hand && was.title === as.title && was.result === as.result && was.other === as.other ? was : { ...was, text: clean, hand, ...as, m: t };
+    if (!was) return { t: first || t, scramble, text: clean, hand, ...as, ...(group ? { group } : {}), ...(film ? { film } : {}), ...(who ? { who } : {}), ...(first ? { m: t } : {}) };
+    return was.text === clean && was.hand === hand && was.title === as.title && was.result === as.result && was.other === as.other && (who === undefined || (was.who || '') === who) && (film === undefined || film === was.film) ? was : { ...was, text: clean, hand, ...as, ...(film === undefined ? {} : { film }), ...(who === undefined ? {} : { who: who || undefined }), m: t };
   }
 
   function open(idb, Range) {

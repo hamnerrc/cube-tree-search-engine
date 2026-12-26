@@ -2,10 +2,10 @@
  * One search at a time for the turns of a filmed solve (film/film-search.wasm), beside the film reader. in: { input, args }; out: { answer } or { failed }
  */
 'use strict';
-importScripts('../film/film-search.js?v=29970827');
+importScripts('../film/film-search.js?v=29970883');
 
 const ready = (async () => {
-  const [wasm, algs] = await Promise.all(['../film/film-search.wasm?v=29970827', '../film/algs.bin?v=29970827'].map(async (a) => { const r = await fetch(a); if (!r.ok) throw new Error(a); return new Uint8Array(await r.arrayBuffer()); }));
+  const [wasm, algs] = await Promise.all(['../film/film-search.wasm?v=29970883', '../film/algs.bin?v=29970883'].map(async (a) => { const r = await fetch(a); if (!r.ok) throw new Error(a); return new Uint8Array(await r.arrayBuffer()); }));
   return { program: await WebAssembly.compile(wasm), algs };
 })();
 ready.catch(() => {});      // (told with the first question)
