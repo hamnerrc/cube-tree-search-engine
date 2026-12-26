@@ -10,17 +10,19 @@ function solve(stops = {}, turn = 100) {
 }
 const say = (l, better, two) => FilmCoach.points(FilmCoach.read(l), better, two), kinds = l => l.map(p => `${p.kind || ''} ${p.how}`.trim());
 assert.deepStrictEqual(say([solve()]), []);
-let p = say([solve({ 2: [1.2] })]); assert.deepStrictEqual(kinds(p), ['pair2 start']); assert.ok(Math.abs(p[0].seconds - 1.2) < 0.01 && Math.abs(p[0].normal - 0.05 * 8.1) < 0.02);
+let p = say([solve({ 2: [1.2] })]); assert.deepStrictEqual(kinds(p), ['pair2 start']); assert.ok(Math.abs(p[0].loss - (1.2 - 0.05 * 8.1)) < 0.03);
 assert.deepStrictEqual(kinds(say([solve({ 3: [0, 1.2] })])), ['pair3 stops']);
-// about the same: the earlier step leads; no more than three
-p = say([solve({ 1: [1.2], 2: [1.35], 4: [1], 5: [0.9] })]); assert.strictEqual(p.length, 3); assert.strictEqual(p[0].kind, 'pair1');
+// the same in several pairs is one point
+p = say([solve({ 1: [1.2], 2: [1.35], 4: [1], 5: [0.9] })]); assert.deepStrictEqual(p.map(x => x.kinds), [['pair1', 'pair2', 'pair4']]);
 // clearly more: the later one
 assert.strictEqual(say([solve({ 1: [0.9], 4: [2.2] })])[0].kind, 'pair4');
 // a faster way where nothing stood still, and together with a stop
 p = say([solve()], (i, k) => (k === 2 ? { lost: 0.6, toks: ['R'] } : null)); assert.deepStrictEqual(kinds(p), ['pair2 way']); assert.ok(p[0].moments[0].better);
 // several solves: only what comes back; the three later pairs are one point
 const N = [solve({ 1: [2] }), solve({ 5: [0.8] }), solve({ 5: [0.9] }), solve({ 5: [1] })]; p = say(N); assert.deepStrictEqual(kinds(p), ['oll start']); assert.strictEqual(p[0].n, 3); assert.strictEqual(p[0].moments[0].solve, 3);
-assert.deepStrictEqual(kinds(say([1, 2, 3].map(() => solve({ 2: [1.1], 3: [1.1], 4: [1.1] })))), ['pair24 start']);
+assert.deepStrictEqual(kinds(say([1, 2, 3].map(() => solve({ 2: [1.1], 3: [1.1], 4: [1.1] })))), ['pair2 start']); assert.deepStrictEqual(say([1, 2, 3].map(() => solve({ 2: [1.1], 3: [1.1], 4: [1.1] })))[0].kinds, ['pair2', 'pair3', 'pair4']);
+// what is lost before a pair, inside it and by a lockup in an alg are told apart
+{ const l = say([solve({ 2: [1.3, 1.3] })]); assert.deepStrictEqual(kinds(l).sort(), ['pair2 start', 'pair2 stops']); assert.ok(l.every(x => !x.lock)); assert.ok(say([solve({ 5: [0, 1.4] })])[0].lock); }
 // one step far longer than its part, without a stop
 const slow = solve(); slow.steps[0].at = slow.steps[0].at.map((t, i) => i * 400); slow.steps.slice(1).forEach((s) => { s.at = s.at.map(t => t + 3000); }); assert.deepStrictEqual(kinds(say([slow])).map(k => k.split(' ')[0]), ['cross']);
 // spelled another way

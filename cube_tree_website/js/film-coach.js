@@ -6,7 +6,8 @@
 const FilmCoach = (() => {
   const sum = l => l.reduce((a, b) => a + b, 0), mean = l => (l.length ? sum(l) / l.length : 0), middle = (l) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
   // a stop in the middle of a step: longer than this, and than three usual turns
-  const STOP = 0.15, ORDER = ['cross', 'fb', 'b222', 'b223', 'eo', 'sb', 'pair1', 'pair2', 'pair3', 'pair4', 'f2l', 'cmll', 'oll', 'pll', 'last', 'lse', 'solve'];
+  // (a lockup: as film-solves.js writes it)
+  const STOP = 0.15, LOCK = 0.55, ORDER = ['cross', 'fb', 'b222', 'b223', 'eo', 'sb', 'pair1', 'pair2', 'pair3', 'pair4', 'f2l', 'cmll', 'oll', 'pll', 'last', 'lse', 'solve'];
   const NAMED = { fb: 'fb', sb: 'sb', cmll: 'cmll', lse: 'lse', '2x2x2': 'b222', '2x2x3': 'b223', eo: 'eo', f2l: 'f2l', solve: 'solve' };
   /** the part of a solve a step belongs to: cross, pair1.. pair4 (by the pair it begins with), oll, pll, last; the steps of Roux and Petrus by their own names */
   function kindOf(name) {
@@ -48,10 +49,10 @@ const FilmCoach = (() => {
       const usual = middle(gaps); let last = all[0]; const first = last;
       const steps = x.steps.map((s, i) => {
         const a = s.at[0], b = s.at[s.at.length - 1], look = Math.max(0, a - last) / 1000, stops = [], seconds = (b - last) / 1000;
-        const slips = corrected(s.toks, s.at).map(y => ({ ...y, at: s.at[y.from], seconds: (s.at[y.to] - s.at[y.from]) / 1000 + usual }));
-        for (let k = 1; k < s.at.length; k++) { if (slips.some(y => k > y.from && k <= y.to)) continue; const g = (s.at[k] - s.at[k - 1]) / 1000; if (g > Math.max(STOP, 3 * usual)) stops.push({ at: s.at[k - 1], seconds: g - usual, after: k }); }
+        const slips = corrected(s.toks, s.at).map(y => ({ ...y, at: s.at[y.from], end: s.at[y.to], seconds: (s.at[y.to] - s.at[y.from]) / 1000 + usual }));
+        for (let k = 1; k < s.at.length; k++) { if (slips.some(y => k > y.from && k <= y.to)) continue; const g = (s.at[k] - s.at[k - 1]) / 1000; if (g > Math.max(STOP, 3 * usual)) stops.push({ at: s.at[k - 1], seconds: g - usual, after: k, ...(k >= 3 && k < s.at.length - 1 && g >= Math.max(LOCK, 5 * usual) && LASTS.test(kindOf(s.name)) ? { lock: true } : {}) }); }
         last = b; const still = i ? Math.max(0, look - usual) : 0;
-        return { name: s.name, kind: kindOf(s.name), at: a, seconds, moves: s.toks.filter(t => !/^[xyz]/.test(t)).length, still, stops, slips, stood: still + sum(stops.map(y => y.seconds)) };
+        return { name: s.name, kind: kindOf(s.name), at: a, end: b, seconds, moves: s.toks.filter(t => !/^[xyz]/.test(t)).length, still, stops, slips, stood: still + sum(stops.map(y => y.seconds)) };
       });
       const seconds = (last - first) / 1000, moves = sum(steps.map(s => s.moves)), stood = sum(steps.map(s => s.stood));
       const rotations = sum(x.steps.filter(s => /^(cross|pair)/.test(kindOf(s.name))).map((s, i) => { const from = i ? 0 : s.toks.findIndex(t => !/^[xyz]/.test(t)); return s.toks.slice(from).filter(t => /^[xyz]/.test(t)).length; }));
@@ -61,40 +62,46 @@ const FilmCoach = (() => {
   }
   /**
    * r: what read() gave; better(solve, step): a clearly faster way there, { lost: seconds, ... }, or null.
-   * [{ kind (pair24: all of the 2nd to 4th), how: 'start' | 'stops' | 'way', seconds: stood, normal, loss, n: solves it is in, count: stops, moments: [{ solve, step, at, after, better }] }] the main point first;
+   * [{ kind, kinds: all it is about, how: 'start' | 'stops' | 'way', lock: mostly lockups, loss: seconds a solve, n: solves it is in, count: stops, moments: [{ solve, step, at, after, better }] }] the main point first;
    * nobody stood still too long: [{ how: 'long', kind, seconds, normal, moments }] (one step took far more than its part), [{ how: 'rotations', n, normal }], [{ how: 'slow', tps, normal }] or []
-   * two: held in two hands; the usual turns a second are known for that only. habits: of FilmHabits, they stand in line with the steps; rest: gets what was found but is not said
+   * two: held in two hands; the usual turns a second are known for that only. habits: of FilmHabits, they stand in line with the steps
    */
-  function points(r, better = () => null, two = true, habits = [], rest = []) {
+  function points(r, better = () => null, two = true, habits = []) {
     const { t, solves } = r, N = solves.length, cap = N > 1 ? 0.1 * t : Infinity, by = new Map();
     solves.forEach((x, solve) => x.steps.forEach((s, step) => {
       const over = Math.max(0, s.stood - normal(s.kind, t)), way = better(solve, step), loss = Math.min(cap, over + (way ? way.lost : 0));
       if (!by.has(s.kind)) by.set(s.kind, []); by.get(s.kind).push({ solve, step, s, over, way, loss });
     }));
-    const point = (kind, l) => {
-      const hit = l.filter(x => x.loss > 0).sort((a, b) => b.loss - a.loss), stood = mean(l.map(x => x.s.stood)), still = mean(l.map(x => x.s.still)), over = mean(l.map(x => x.over)), top = hit[0];
-      return { kind, how: !over ? 'way' : still >= 0.6 * stood ? 'start' : 'stops', seconds: stood, normal: mean(l.map(x => normal(x.s.kind, t))), loss: sum(l.map(x => x.loss)) / N, n: new Set(hit.map(x => x.solve)).size, count: top ? top.s.stops.length + (top.s.still > STOP ? 1 : 0) : 0,
-        moments: hit.slice(0, 3).map(({ solve, step, s, way }) => { const stop = [...s.stops].sort((a, b) => b.seconds - a.seconds)[0], inside = stop && stop.seconds > s.still; return { solve, step, at: inside ? stop.at : s.at, after: inside ? stop.after : 0, better: way }; }) };
+    // Why time is lost, each cause by itself: stood before the step began ('start'), stopped in the middle of it ('stops'; lock: mostly as a lockup), a slower way ('way').
+    // What is usual at this speed is allowed for the look before the step; what is over that and was lost inside counts as stops.
+    const inside = x => Math.min(x.over, sum(x.s.stops.map(y => y.seconds))), CAUSE = { start: x => x.over - inside(x), stops: inside, way: x => (x.way ? x.way.lost : 0) };
+    const point = (how, kind, l) => {
+      const all = l.map(x => ({ ...x, lost: Math.min(cap, CAUSE[how](x)) })), hit = all.filter(x => x.lost > 0.05).sort((a, b) => b.lost - a.lost), locks = sum(hit.map(x => sum(x.s.stops.filter(y => y.lock).map(y => y.seconds))));
+      return { kind, kinds: [kind], how, loss: sum(all.map(x => x.lost)) / N, n: new Set(hit.map(x => x.solve)).size, count: hit.length, ...(how === 'stops' && locks > 0.5 * sum(hit.map(x => x.lost)) ? { lock: true } : {}), hit,
+        moments: hit.slice(0, 3).map(({ solve, step, s, way }) => { const stop = how === 'stops' && [...s.stops].sort((a, b) => b.seconds - a.seconds)[0]; return { solve, step, ...(stop ? { a: stop.at, b: stop.at + 1000 * stop.seconds } : how === 'start' ? { a: s.at - 1000 * s.still, b: s.at } : { a: s.at, b: s.end }), at: stop ? stop.at : s.at, after: stop ? stop.after : 0, better: how === 'way' ? way : null }; }) };
     };
-    const slipped = []; let list = [...by].map(([kind, l]) => point(kind, l));
-    const later = list.filter(p => /^pair[234]$/.test(p.kind) && p.loss >= also(t));
-    if (N > 1 && later.length === 3) { const l = ['pair2', 'pair3', 'pair4'].flatMap(k => by.get(k)), p = point('pair24', l); p.seconds *= l.length / N; p.normal *= l.length / N; list = [...list.filter(x => !later.includes(x)), p]; }
+    const slipped = []; let list = [...by].flatMap(([kind, l]) => Object.keys(CAUSE).map(how => point(how, kind, l))).filter(p => p.count);
+    // the same in more than one pair, or in both algs of the last layer, is one thing to work on (where it is about as bad)
+    for (const how of ['start', 'stops']) for (const same of [/^pair[1-4]$/, /^(oll|pll)$/]) {
+      const like = list.filter(p => p.how === how && same.test(p.kind)), worst = Math.max(0, ...like.map(p => p.loss)), l = like.filter(p => p.loss >= Math.max(0.1, worst / 2)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)); if (l.length < 2) continue;
+      const hit = l.flatMap(p => p.hit).sort((a, b) => b.lost - a.lost), seen = new Set(), moments = l.flatMap(p => p.moments.map((m, i) => [p.hit[i].lost, m])).sort((a, b) => b[0] - a[0]).map(x => x[1]).filter(m => !seen.has(m.solve) && seen.add(m.solve) || N < 2).slice(0, 3);
+      list = [...list.filter(p => !l.includes(p)), { kind: l[0].kind, kinds: l.map(p => p.kind), how, loss: sum(l.map(p => p.loss)), n: new Set(hit.map(x => x.solve)).size, count: hit.length, ...(l.every(p => p.lock) ? { lock: true } : {}), hit, moments }];
+    }
     for (const [how, is] of [['auf', (y, s) => y.top && LASTS.test(s.kind)], ['back', (y, s) => !(y.top && LASTS.test(s.kind))]]) {
-      const l = solves.flatMap((x, solve) => x.steps.flatMap((s, step) => s.slips.filter(y => is(y, s)).map(y => ({ solve, step, at: y.at, after: y.from, to: y.to, seconds: y.seconds })))); if (!l.length) continue;
+      const l = solves.flatMap((x, solve) => x.steps.flatMap((s, step) => s.slips.filter(y => is(y, s)).map(y => ({ solve, step, a: y.at, b: y.end, at: y.at, after: y.from, to: y.to, seconds: y.seconds })))); if (!l.length) continue;
       const loss = sum(l.map(y => y.seconds)) / N; slipped.push({ how, count: l.length, seconds: loss, loss, n: new Set(l.map(y => y.solve)).size, moments: [...l].sort((a, b) => b.seconds - a.seconds).slice(0, 3) });
     }
-    const often = N > 1 ? Math.max(2, N / 3) : 1, place = p => (p.kind === 'pair24' ? 2 : p.kind ? ORDER.indexOf(p.kind) : ORDER.length); list = [...list, ...habits, ...slipped].filter(p => p.n >= (p.how === 'auf' || p.how === 'back' ? Math.min(2, N) : often));
+    const often = N > 1 ? Math.max(2, N / 3) : 1, place = p => (p.kind ? ORDER.indexOf(p.kind) : ORDER.length); list = [...list, ...habits, ...slipped].filter(p => p.n >= (p.how === 'auf' || p.how === 'back' ? Math.min(2, N) : often));
     const most = Math.max(0, ...list.map(p => p.loss)), slack = least(t);
     if (most < slack) {
       const tps = mean(solves.map(x => x.tps)), turned = mean(solves.map(x => x.rotations));
-      const long = [...by].map(([kind, l]) => ({ kind, how: 'long', seconds: mean(l.map(x => x.s.seconds)), normal: SHARE[kind] * t, n: l.length, moments: [...l].sort((a, b) => b.s.seconds - a.s.seconds).slice(0, 3).map(({ solve, step, s, way }) => ({ solve, step, at: s.at, after: 0, better: way })) }))
+      const long = [...by].map(([kind, l]) => ({ kind, how: 'long', seconds: mean(l.map(x => x.s.seconds)), normal: SHARE[kind] * t, n: l.length, moments: [...l].sort((a, b) => b.s.seconds - a.s.seconds).slice(0, 3).map(({ solve, step, s, way }) => ({ solve, step, a: s.at, b: s.end, at: s.at, after: 0, better: way })) }))
         .filter(p => p.n >= often && p.seconds - p.normal >= 0.06 * t).sort((a, b) => (b.seconds - b.normal) - (a.seconds - a.normal));
       return long.length ? long.slice(0, 1) : turned >= many(t) ? [{ how: 'rotations', n: Math.round(turned), normal: t < 12.5 ? 3 : 4 }] : two && tps && tps < SLOW * turnsAt(t) ? [{ how: 'slow', tps, normal: turnsAt(t) }] : [];
     }
-    // about the same: what stands still before a longer way, then the earlier step, for what goes wrong there goes on
-    const near = list.filter(p => p.loss >= most - slack && p.loss >= slack).sort((a, b) => (a.how === 'way') - (b.how === 'way') || place(a) - place(b)), main = near[0];
-    const more = list.filter(p => p !== main).sort((a, b) => b.loss - a.loss), said = more.filter(p => p.loss >= also(t)).slice(0, 2); rest.push(...more.filter(p => !said.includes(p) && p.loss >= 0.1));
-    return [main, ...said.sort((a, b) => place(a) - place(b))];
+    // the most first; as much as each other: the earlier step, for what goes wrong there goes on
+    const tenth = p => Math.round(p.loss * 10), l = list.sort((a, b) => tenth(b) - tenth(a) || place(a) - place(b));
+    return l.filter((p, i) => p.loss >= (i ? also(t) : slack)).slice(0, 3);
   }
   return { read, points, kindOf, normal, corrected };
 })();

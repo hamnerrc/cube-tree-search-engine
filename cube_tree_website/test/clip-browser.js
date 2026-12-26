@@ -1,0 +1,20 @@
+// A mistake in the critique opens its moment of the video, slowly and again and again; without the video at hand it is asked for.  node test/clip-browser.js [screenshot dir]
+'use strict';
+const assert = require('assert'), fs = require('fs'), path = require('path'), at = f => path.join(__dirname, f), FILM = JSON.parse(fs.readFileSync(at('film-solves.json'), 'utf8')), SIZE = fs.statSync(at('film-clips/plain.mp4')).size;
+require('./browser-page.js')(async (p) => {
+  const give = async (file) => { const { root } = (await p.send('DOM.getDocument')).result, { nodeId } = (await p.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.film-clip input' })).result; await p.send('DOM.setFileInputFiles', { nodeId, files: [file] }); }, said = () => p.ev("(document.querySelector('.film-clip') || {}).textContent");
+  await p.go('solves.html'); await p.ev("(() => { const q = cubeProfiles.create({ name: 'Robin', onboarded: true, answers: { speed: 6 } }); cubeProfiles.signIn(q.id); return 1; })()"); await p.go('solves.html'); await p.until("document.documentElement.dataset.ready === '1'");
+  await p.ev(`Records.here.add(${JSON.stringify(FILM.map(x => ({ ...x, film: { ...x.film, bytes: SIZE } })))}), 1`); await p.sleep(400); await p.go('solves.html'); await p.until("document.documentElement.dataset.ready === '1' && document.querySelectorAll('.solve-row').length > 0");
+  await p.ev("document.getElementById('solves-critique').click(), 1"); await p.until("document.querySelectorAll('.critique li .critique-at button').length > 0");
+  await p.ev("document.querySelector('.critique-at button').click(), 1"); assert.match(await said(), /open the video again/); await p.shot('clip-ask');
+  await give(at('film-clips/parts.mp4')); await p.until("/another video/.test(document.querySelector('.film-clip').textContent)", 4000);
+  // the moment, for a video as short as this one
+  await p.ev("(() => { const b = document.querySelector('.critique-at button'), li = b.closest('li'); window.cubed = 0; FilmClip.close(); FilmClip.show(b, li, { size: " + SIZE + ", a: 500, b: 700, cube: () => { cubed = 1; } }); return 1; })()"); await give(at('film-clips/plain.mp4'));
+  await p.until("document.querySelector('.film-clip video') && document.querySelector('.film-clip video').currentTime > 0.1", 8000); const seen = JSON.parse(await p.ev("new Promise(done => { const v = document.querySelector('.film-clip video'), l = [], t0 = performance.now(); (function look() { l.push(v.currentTime); if (performance.now() - t0 > 7000) done(JSON.stringify({ l, rate: v.playbackRate, wide: document.documentElement.scrollWidth <= innerWidth })); else setTimeout(look, 40); })(); })"));
+  const back = seen.l.filter((t, i) => i && t < seen.l[i - 1] - 0.3).length; console.log('from', Math.min(...seen.l), 'to', Math.max(...seen.l), 'again', back); assert.ok(seen.rate === 0.25 && seen.wide && back >= 1 && Math.min(...seen.l) >= 0.1 && Math.max(...seen.l) < 1.2, JSON.stringify(seen).slice(0, 300)); await p.shot('clip-plays');
+  // known from now on; a second press closes it; on the cube when that is wanted
+  await p.ev("(() => { const b = document.querySelector('.critique-at [aria-pressed=\"true\"]'), li = b.closest('li'), o = { size: " + SIZE + ", a: 500, b: 700, cube: () => { cubed = 1; } }; FilmClip.show(b, li, o); window.wasShut = !document.querySelector('.film-clip'); FilmClip.show(b, li, o); return 1; })()"); assert.ok(await p.ev("wasShut && !!document.querySelector('.film-clip video')")); await p.ev("[...document.querySelectorAll('.film-clip button')].pop().click(), 1"); assert.ok(await p.ev("cubed === 1 && !document.querySelector('.film-clip')"));
+  // the real button: a moment this short video doesn't have
+  await p.ev("document.querySelector('.critique-at button').click(), 1"); await p.until("/cannot play/.test(document.querySelector('.film-clip').textContent)", 8000); await p.ev("[...document.querySelectorAll('.film-clip button')].pop().click(), 1"); await p.until("!document.getElementById('solve-open').hidden", 4000);
+  console.log('clip passes');
+});

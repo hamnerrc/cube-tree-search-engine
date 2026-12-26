@@ -46,24 +46,29 @@ const Critique = (() => {
     return lost >= (set ? 0.2 : 0.3) && (set || a - c >= 3 || b > d) ? { toks: entry.best.toks, lost, turns: a - c, rotations: b - d } : null;
   }
 
-  const step = kind => caption(`critique.of.${kind}`), num = s => s.toFixed(1);
-  function title(p, one) {
-    if (p.how === 'slow') return caption('critique.slow', { tps: num(p.tps) });
-    if (p.how === 'rotations') return caption('critique.rotations', { n: p.n });
-    if (p.how === 'way') return caption('critique.way', { step: step(p.kind) });
-    if (p.how === 'auf' || p.how === 'back') return caption(`critique.${p.how}${one ? '.one' : ''}`, { t: num(p.seconds) });
-    if (p.how === 'turn') return caption('critique.turn', { move: p.move, t: num(p.loss) });
-    if (p.how === 'held') return caption('critique.held', { n: num(p.count), t: num(p.loss) });
-    if (p.how === 'rush') return caption('critique.rush', { t: num(p.stop) });
-    if (p.how === 'long') return caption('critique.long', { step: step(p.kind), t: num(p.seconds) });
-    return caption(p.how === 'start' ? (one ? 'critique.start' : 'critique.start.mean') : !one ? 'critique.stops.mean' : p.count === 1 ? 'critique.stops.one' : 'critique.stops', { step: step(p.kind), n: p.count, t: num(p.seconds) });
+  const step = kind => caption(`critique.of.${kind}`), num = s => s.toFixed(1), ALG = /^(oll|pll|last|cmll)$/;
+  // the parts as they stand in a sentence: the 2nd and 3rd pairs
+  function parts(p) {
+    const kinds = p.kinds || [p.kind], pairs = kinds.filter(k => /^pair/.test(k)), and = l => (l.length < 2 ? l.join('') : caption('critique.and', { a: l.slice(0, -1).join(caption('critique.comma')), b: l[l.length - 1] }));
+    if (pairs.length === 4) return caption('critique.the.pairs.all');
+    return pairs.length > 1 ? caption('critique.the.pairs', { list: and(pairs.map(k => caption(`critique.nth.${k.slice(4)}`))) }) : and(kinds.map(k => caption(`critique.the.${k}`)));
   }
+  // what goes wrong, as one word for its sentences: a lockup and a stop are two things, and so are an alg and a pair
+  const cause = p => (p.how === 'stops' && p.lock ? 'lock' : p.how);
+  /** "You would save 1.2 s off your average if you didn't pause before the 2nd pair." of: one solve, own solves or somebody else's */
+  function title(p, one, other) {
+    const c = cause(p), who = other ? '.other' : '';
+    if (c === 'slow' || c === 'rotations') return caption(`critique.${c}${who}`);
+    return caption(`critique.save${one ? '.one' : ''}${who}`, { t: num(p.how === 'long' ? p.seconds - p.normal : p.loss), what: caption(`critique.if.${c === 'way' && ALG.test(p.kind) ? 'algs' : c}`, { step: p.kind ? parts(p) : '', move: p.move || '' }) });
+  }
+  // what to do about it
+  const advice = p => { const c = cause(p); return caption(`critique.do.${c === 'start' ? (ALG.test(p.kind) ? 'case' : p.kind === 'pair1' && !(p.kinds || [])[1] ? 'first' : 'next') : c === 'stops' ? (ALG.test(p.kind) ? 'alg' : p.kind === 'cross' ? 'cross' : 'pair') : c === 'way' || c === 'long' ? (ALG.test(p.kind) ? 'algs' : p.kind === 'cross' ? 'cross' : c) : c}`); };
   // the turns that were corrected, as they are written: U U'
   function fixedAs(step, { after, to }) { let j = 0; const out = []; for (const t of step.toks) { if (!turning(t)) { if (j > after && j <= to) out.push(t); continue; } if (j >= after && j <= to) out.push(t); j += /^[MES]/.test(t) ? 2 : 1; } return out.join(' '); }
   const less = w => [w.turns > 0 ? caption(w.turns === 1 ? 'critique.turns.one' : 'critique.turns', { n: w.turns }) : '', w.rotations > 0 ? caption(w.rotations === 1 ? 'critique.turned.one' : 'critique.turned', { n: w.rotations }) : ''].filter(Boolean).join(', ');
   function faster(w) { const p = el('p', 'critique-way'); p.append(el('span', 'facts', caption('critique.faster')), ' ', el('b', '', w.toks.join(' '))); const l = less(w); if (l) p.append(' ', el('span', 'facts', `(${l})`)); return p; }
   // where the general advice for it stands in the Trainer
-  const tipOf = p => (p.how === 'auf' ? 'recognition' : p.how === 'back' ? 'lookahead' : /^(slow|rush)$/.test(p.how) ? 'slow' : p.how === 'rotations' ? 'slots' : p.how === 'held' ? 'edges' : p.how === 'turn' ? 'algs' : /^(fb|sb|lse|b222|b223|eo|f2l|solve)$/.test(p.kind) ? 'lookahead' : p.how === 'way' ? (p.kind === 'cross' ? 'crosses' : /^pair/.test(p.kind) ? 'choice' : 'algs') : p.kind === 'cross' ? 'crosses' : p.kind === 'pair1' ? 'first' : /^pair/.test(p.kind) ? 'lookahead' : p.how === 'start' ? 'recognition' : 'algs');
+  const tipOf = p => (p.how === 'auf' ? 'recognition' : p.how === 'back' ? 'lookahead' : /^(slow|rush)$/.test(p.how) ? 'slow' : p.how === 'rotations' ? 'slots' : p.how === 'held' ? 'edges' : p.how === 'turn' ? 'algs' : /^(fb|sb|lse|b222|b223|eo|f2l|solve)$/.test(p.kind) ? 'lookahead' : p.how === 'way' ? (p.kind === 'cross' ? 'crosses' : /^pair/.test(p.kind) ? 'choice' : 'algs') : p.kind === 'cross' ? 'crosses' : p.kind === 'pair1' && !(p.kinds || [])[1] ? 'first' : /^pair/.test(p.kind) ? 'lookahead' : p.how === 'start' ? 'recognition' : 'algs');
   function press(text, act, cls = 'btn tiny') { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', act); return b; }
 
   /**
@@ -72,22 +77,19 @@ const Critique = (() => {
   function draw(box, solves, { go, better = () => null, caseOf = () => '', busy = false, of = '', model = () => null }) {
     const list = solves.map(read).filter(Boolean);
     if (!list.length) { box.replaceChildren(el('p', 'facts', caption('critique.none'))); return; }
-    const r = FilmCoach.read(list), one = list.length === 1, two = list.every(x => x.solve.hand !== 'oh'), rest = [], points = FilmCoach.points(r, better, two, one || typeof FilmHabits === 'undefined' ? [] : FilmHabits.of(list, r, model), rest), out = [], at = r.t >= 10 ? Math.round(r.t) : num(r.t), open = (box.querySelector('.critique-steps') || {}).open;
+    const r = FilmCoach.read(list), one = list.length === 1, two = list.every(x => x.solve.hand !== 'oh'), other = list.every(x => x.solve.who === 'other'), points = FilmCoach.points(r, better, two, one || typeof FilmHabits === 'undefined' ? [] : FilmHabits.of(list, r, model)), out = [], at = r.t >= 10 ? Math.round(r.t) : num(r.t), open = (box.querySelector('.critique-steps') || {}).open;
     const ol = el('ol', 'critique');
+    // the moment in the video; on the cube where there is no video to have
+    const see = (button, li, m) => { const { solve, steps } = list[m.solve], s = r.solves[m.solve].steps[m.step], cube = () => go(solve, place(steps[m.step], m.after)); if (typeof FilmClip === 'undefined' || !solve.film.bytes) { cube(); return; } FilmClip.show(button, li, { size: solve.film.bytes, a: m.a === undefined ? s.at - 1000 * s.still : m.a, b: m.b === undefined ? s.end : m.b, cube, also: !one && m.better ? faster(m.better) : null }); };
     points.forEach((p, i) => {
-      const li = ol.appendChild(el('li', i ? '' : 'first')), top = li.appendChild(el('p', 'critique-top')); li.dataset.what = `${p.how} ${p.kind || ''}`.trim(); top.append(el('b', '', title(p, one)));
+      const li = ol.appendChild(el('li', i ? '' : 'first')), top = li.appendChild(el('p', 'critique-top')); li.dataset.what = `${p.how} ${p.kind || ''}`.trim(); top.append(el('b', '', title(p, one, other)));
       const seen = top.appendChild(el('span', 'critique-at'));
-      for (const m of p.moments || []) seen.append(press(one ? clock(m.at) : [caption('critique.solve', { n: m.solve + 1 }), caseOf(m.solve, m.step)].filter(Boolean).join(', '), () => go(list[m.solve].solve, place(list[m.solve].steps[m.step], m.after))));
-      if (!i && p.normal) li.append(el('p', 'facts', [caption(p.how === 'slow' || p.how === 'rotations' ? 'critique.normal.count' : 'critique.normal', { at, t: p.how === 'rotations' ? p.normal : num(p.normal) }), !one && p.n ? caption('critique.in', { n: p.n, of: list.length }) : ''].filter(Boolean).join(' ')));
-      if (/^(auf|back)$/.test(p.how)) li.append(el('p', 'facts', one ? p.moments.map(m => fixedAs(list[m.solve].steps[m.step], m)).join('; ') : caption('critique.corrected', { n: p.count, of: list.length })));
-      if (p.how === 'turn') li.append(el('p', 'facts', caption('critique.turn.why', { n: num(p.count), a: p.each.toFixed(2), b: p.usual.toFixed(2) })));
-      if (p.how === 'held') li.append(el('p', 'facts', caption('critique.held.why', { t: p.each.toFixed(2) })));
-      if (p.how === 'rush') li.append(el('p', 'facts', caption('critique.rush.why', { a: num(p.won) })));
+      for (const m of p.moments || []) seen.appendChild(press(one ? clock(m.at) : [caption('critique.solve', { n: m.solve + 1 }), caseOf(m.solve, m.step)].filter(Boolean).join(', '), (e) => see(e.currentTarget, li, m))).dataset.moment = [p.how, m.solve, m.step, m.after].join(' ');
+      if (/^(auf|back)$/.test(p.how) && one) li.append(el('p', 'facts', p.moments.map(m => fixedAs(list[m.solve].steps[m.step], m)).join('; ')));
       const w = one && p.moments && p.moments[0].better; if (w) li.append(faster(w));
-      if (!i) { const a = li.appendChild(el('p', 'facts')).appendChild(el('a', '', caption('critique.tip', { topic: caption(`tips.${tipOf(p)}`) }))); a.href = `train.html#tip/${tipOf(p)}`; }
+      const todo = li.appendChild(el('p', 'facts', w && p.how === 'way' ? '' : `${advice(p)} `)), a = todo.appendChild(el('a', '', caption('critique.tip', { topic: caption(`tips.${tipOf(p)}`) }))); a.href = `train.html#tip/${tipOf(p)}`;
     });
     out.push(points.length ? ol : el('p', 'critique-fine', caption('critique.nothing', { at })));
-    if (rest.length && !one) { const d = el('details', 'critique-rest'), l = el('ul'); d.open = !!(box.querySelector('.critique-rest') || {}).open; l.append(...rest.map(p => el('li', '', `${title(p, one)}`))); d.append(el('summary', '', caption('critique.rest', { n: rest.length })), l); out.push(d); }
     if (of) out.push(el('p', 'facts critique-of', of));
     if (busy) out.push(el('p', 'facts critique-busy', caption('critique.busy')));
     if (one) {
@@ -102,12 +104,12 @@ const Critique = (() => {
     } else {
       const ul = el('ul', 'critique-solves');
       r.solves.forEach((x, i) => {
-        const found = FilmCoach.points({ t: r.t, solves: [x] }, (_, k) => better(i, k), two).filter(p => !/^(auf|back)$/.test(p.how)).slice(0, 2), fixed = x.steps.flatMap((s, k) => s.slips.map(y => ({ step: k, after: y.from, to: y.to, seconds: y.seconds }))).sort((a, b) => b.seconds - a.seconds), words = [...fixed.slice(0, 1).map(y => caption('critique.corrected.row', { moves: fixedAs(list[i].steps[y.step], y) })), ...found.map(p => (p.kind ? step(p.kind) : p.how === 'slow' ? caption('critique.slow', { tps: num(p.tps) }) : caption('critique.rotations', { n: p.n })))].join(', '), m = fixed[0] || found[0] && found[0].moments && found[0].moments[0];
+        const found = FilmCoach.points({ t: r.t, solves: [x] }, (_, k) => better(i, k), two).filter(p => !/^(auf|back)$/.test(p.how)).slice(0, 2), fixed = x.steps.flatMap((s, k) => s.slips.map(y => ({ step: k, after: y.from, to: y.to, seconds: y.seconds }))).sort((a, b) => b.seconds - a.seconds), words = [...fixed.slice(0, 1).map(y => caption('critique.corrected.row', { moves: fixedAs(list[i].steps[y.step], y) })), ...found.map(p => caption(`critique.row.${cause(p)}`, { step: p.kind ? parts(p) : '' }))].slice(0, 2).join(caption('critique.comma')), m = fixed[0] || found[0] && found[0].moments && found[0].moments[0];
         const b = press('', () => go(list[i].solve, m ? place(list[i].steps[m.step], m.after) : 0), 'critique-solve'); b.append(el('span', '', String(i + 1)), el('b', 'num', (list[i].solve.result || x.seconds).toFixed(2)), el('span', 'facts', words)); ul.appendChild(el('li')).append(b);
       });
       out.push(ul);
     }
-    box.replaceChildren(...out);
+    box.replaceChildren(...out); if (typeof FilmClip !== 'undefined') FilmClip.redrawn(k => [...box.querySelectorAll('[data-moment]')].find(b => b.dataset.moment === k));
   }
   return { has, draw, read, way, outer, place };
 })();
