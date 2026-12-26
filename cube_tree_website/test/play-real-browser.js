@@ -1,0 +1,26 @@
+// Play turns every move at the same speed, Simulate as in the video, or as hands turn; a lockup in the text is no move.  node test/play-real-browser.js [screenshot dir]
+'use strict';
+const assert = require('assert'), fs = require('fs'), path = require('path'), FILM = JSON.parse(fs.readFileSync(path.join(__dirname, 'film-solves.json'), 'utf8'));
+require('./browser-page.js')(async (p) => {
+  const text = id => p.ev(`document.getElementById('${id}').textContent`), click = id => p.ev(`document.getElementById('${id}').click(), 1`);
+  // when the slider reached each move, by the page's own clock
+  const watch = (scrub, play, real) => p.ev(`new Promise((done) => { const s = document.getElementById('${scrub}'), b = document.getElementById('${play}'), t0 = performance.now(), seen = []; let was = -1, begun = false; b.click(); (function look() { const v = Math.round(+s.value), t = performance.now(); if (v !== was) { was = v; seen.push([v, Math.round(t - t0)]); } if (b.textContent === 'Pause') begun = true; if (begun && b.textContent !== 'Pause' || t - t0 > 30000) done(seen); else requestAnimationFrame(look); })(); })`);
+  const gaps = l => l.slice(1).map((x, i) => x[1] - l[i][1]), spread = (g) => { const s = [...g].sort((a, b) => a - b); return s[Math.floor(0.9 * s.length)] / Math.max(1, s[Math.floor(0.2 * s.length)]); };
+  await p.go('index.html'); await p.until("typeof normalizeCriteria === 'function'", 8000).catch(() => {}); await p.ev("(() => { const q = cubeProfiles.create({ name: 'Robin', onboarded: true, prefs: { look: 'full' }, answers: { speed: 6, colours: ['white'] } }); cubeProfiles.signIn(q.id); return 1; })()");
+  await p.go('solves.html'); await p.until("document.documentElement.dataset.ready === '1'"); await p.ev(`Records.here.add(${JSON.stringify(FILM)}), 1`); await p.sleep(500);
+  await p.go('solves.html'); await p.until("document.documentElement.dataset.ready === '1' && document.querySelectorAll('.solve-row').length > 0"); await p.ev("document.querySelector('.solve-row').click(), 1"); await p.sleep(600);
+  assert.strictEqual(await text('solve-play'), 'Play'); assert.strictEqual(await text('solve-real'), 'Simulate');
+  const plain = await watch('solve-scrub', 'solve-play'); await click('solve-start'); await p.sleep(700); const real = await watch('solve-scrub', 'solve-real');
+  const x = await p.ev("(() => { const t = document.querySelector('.solve-row[aria-selected] .what').textContent, y = Records.here.solves.list().find(s => t.includes(s.title)); return y && { at: y.film.at, text: y.text }; })()").catch(() => null), all = (x ? x.at : FILM[0].film.at).flat();
+  console.log('plain', plain.length, plain[plain.length - 1][1], spread(gaps(plain)).toFixed(1), '| real', real.length, real[real.length - 1][1], spread(gaps(real)).toFixed(1), '| film', all[all.length - 1] - all[0]);
+  assert.ok(spread(gaps(plain)) < 1.6 && spread(gaps(real)) > 1.8); assert.ok(Math.abs(real[real.length - 1][1] - (all[all.length - 1] - all[0])) < 900, 'as long as in the video');
+  // Reconstruct: no video
+  await p.ev(`(() => { localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(normalizeCriteria({ colors: ['white', 'yellow'], advanced: [], scrambles: ["L2 D2 R2 D' R2 U R2 B2 D' L2 F2 U2 F L U R U B L' R U' F'"], version: CRITERIA_VERSION }))); return 1; })()`).catch(() => null);
+  await p.go('solver.html'); await p.until("document.getElementById('solution-input') && document.getElementById('solution-input').offsetWidth > 0", 15000); await p.sleep(2500);
+  await p.ev("(e => { e.focus(); e.setSelectionRange(0, e.value.length); document.execCommand('delete'); return 1; })(document.getElementById('solution-input'))");
+  const t = "L' U' L2 R' B' R // cross\ny U' L...U2 L' // 1st pair\nU' R U' R2 U R // 2nd pair\nU R U R' D U2 R U R' U' R U R' D' // 3rd pair + 4th pair\n(U F U) R U' R2 F' R U R U' R2 U' R U' R U R U' R' U R U R2 U' R' U2'";
+  await p.ev(`document.execCommand('insertText', false, ${JSON.stringify(t)})`); await p.sleep(900); console.log(await p.ev("document.getElementById('solution-input').value")); assert.match(await text('cube-step'), /\/58$/, await text('cube-step')); assert.match(await p.ev("document.getElementById('solution-input').value"), /L\.\.\.U2 L' \/\/ 1st pair/); await p.shot('play-real');
+  const a = await watch('scrub', 'pb-play'); await click('pb-start'); await p.sleep(700); const b = await watch('scrub', 'pb-real'); console.log('plain', a[a.length - 1], spread(gaps(a)).toFixed(1), '| real', b[b.length - 1], spread(gaps(b)).toFixed(1)); assert.ok(spread(gaps(a)) < 1.6 && spread(gaps(b)) > 1.6);
+  for (const [w, h] of [[390, 800], [320, 640]]) { await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true }); await p.sleep(400); assert.ok(await p.ev('document.documentElement.scrollWidth <= innerWidth'), `${w}: sideways`); assert.strictEqual(await p.ev("new Set([...document.querySelectorAll('.playback .btn')].filter(b => b.offsetWidth).map(b => b.offsetTop)).size"), 1, 'one row of buttons'); assert.ok(await p.ev("[...document.querySelectorAll('.playback .btn')].every(b => b.scrollWidth <= b.clientWidth + 1)"), 'the words fit'); await p.shot(`play-real-${w}`); }
+  console.log('play and simulate pass');
+});

@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29971798').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29971814').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -1028,7 +1028,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       label.innerHTML = player.length || !previewing ? `<b>${esc(shown)}</b>${player.length ? ` <small title="move, rotations included">${player.pos}/${player.length}</small>` : ''}` : '';
     }
     const play = $('pb-play');
-    if (play && player) play.textContent = player.playing ? 'Pause' : 'Play';
+    if (play && player) { play.textContent = player.playing && !player.real ? 'Pause' : 'Play'; $('pb-real').textContent = player.playing && player.real ? 'Pause' : 'Simulate'; }
     drawStrip();
     const lit = player && !previewing ? (stepGroups().find(x => player.pos > x.from && player.pos <= x.to) || { from: player.pos ? -1 : -2 }).from : null;
     if (!scrubbing || lit !== litStep) layoutGutter();
@@ -1038,6 +1038,9 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the moves on the cube at the speed of the times shown, with the stops between the steps
   function playRhythm() {
     if (typeof Rhythm === 'undefined' || previewing) return null;
+    // (a solve from a video, as it was turned there)
+    const now = sessions.get(activeIndex), kept = now && history_().list().find(x => x.film && !x.film.blank && x.scramble === cleanScramble(now.scramble)), seen = kept && Rhythm.filmed(editor.value, kept.film.at);
+    if (seen && seen.length === player.length) return seen;
     const part = (from, to, label) => ({ moves: player.tokens.slice(from, to).join(' '), label }), steps = [];
     let at = 0;
     for (const g of stepGroups()) { if (g.from > at) steps.push(part(at, g.from, '')); steps.push(part(g.from, g.to, g.label || '')); at = Math.max(at, g.to); }
@@ -1132,7 +1135,8 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     on('pb-end', () => player.seek(player.length));
     on('pb-back', () => player.step(-1));
     on('pb-fwd', () => player.step(1));
-    on('pb-play', () => player.play());
+    on('pb-play', () => player.play(false));
+    on('pb-real', () => player.play(true));
     const scrub = $('scrub');
     if (scrub) {
       // the cube goes with the hand, and on to a whole move when it lets go; keys go a move at a time
@@ -1484,7 +1488,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29971798', 'js/paint-photo.js?v=29971798', 'js/paint-photo-ui.js?v=29971798', 'js/paint-cube-ui.js?v=29971798'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29971814', 'js/paint-photo.js?v=29971814', 'js/paint-photo-ui.js?v=29971814', 'js/paint-cube-ui.js?v=29971814'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();

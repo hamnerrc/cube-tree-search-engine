@@ -25,7 +25,7 @@ const FilmWrite = (() => {
     }
     parsed.set(t, r); return r;
   };
-  const tokens = text => String(text).replace(/\/\/.*/g, ' ').replace(/[()]/g, ' ').replace(/2'/g, '2').replace(/([URFDLB])w/g, (_, f) => f.toLowerCase()).split(/\s+/).filter(Boolean);
+  const tokens = text => String(text).replace(/\/\/.*/g, ' ').replace(/[().…]/g, ' ').replace(/2'/g, '2').replace(/([URFDLB])w/g, (_, f) => f.toLowerCase()).split(/\s+/).filter(Boolean);
   const known = t => !!parse(t);
   const spin = (h, s) => (s && s[1] ? go[s[0]][s[1] - 1][h] : h), after = (h, t) => spin(h, parse(t).spin);
   /** the layers written moves turn, by center: [side, quarters] */

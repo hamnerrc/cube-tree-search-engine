@@ -23,6 +23,19 @@ const FilmSolves = (() => {
   }
   // half turns as the hands make them: U2 or U2'
   const ways_ = (text, h) => (typeof DoubleTurns === 'undefined' ? text : text.split('\n').map((l) => { const [m, ...c] = l.split(' //'); return [DoubleTurns.of(m.split(' '), h).join(' '), ...c].join(' //'); }).join('\n'));
+  // A lockup, written as reconstructors do: R U...R'. Only where it can hardly be anything else: in an alg, three turns or more into it, the cube stands for LOCK ms and for five
+  // usual turns, and neither is it turned over then nor the same side turned again. (Shorter stops were regrips as often as not in the 24 solves looked at.)
+  const LOCK = 550, ALG = /^(oll|pll|zbll|coll|cmll|last|1lll|ell|epll)/i, ROT = /^[xyz]/;
+  function locked(line, step) {
+    if (!ALG.test(step.name)) return line;
+    const [m, ...c] = line.split(' //'), toks = m.split(' ').filter(Boolean), gaps = step.at.slice(1).map((t, i) => t - step.at[i]), usual = [...gaps].sort((a, b) => a - b)[gaps.length >> 1]; let k = 0, out = '';
+    toks.forEach((t, i) => {
+      out += t; if (!ROT.test(t)) k += /^[MES]/.test(t) ? 2 : 1; const next = toks[i + 1]; if (!next) return;
+      out += !ROT.test(t) && !ROT.test(next) && next[0] !== t[0] && k >= 3 && i < toks.length - 2 && gaps[k - 1] >= Math.max(LOCK, 5 * usual) ? '...' : ' ';
+    });
+    return [out, ...c].join(' //');
+  }
+  const lockups = (text, steps) => { let k = 0; return text.split('\n').map(l => (l.split(' //')[0].split(' ').some(t => t && !ROT.test(t)) && steps[k] ? locked(l, steps[k++]) : l)).join('\n'); };
   // The last turn made long after the others: the timer had been stopped by then. (Of 37 filmed solves one was such a +2, 1.7 s; in the others the last turn came after half a second at most.)
   const isLate = (at) => { const n = at.length, gaps = at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b); return n > 20 && at[n - 1] - at[n - 2] >= Math.max(1000, 10 * gaps[gaps.length >> 1]); };
   /** timed: solves of a timer { scramble, time (without the penalty), plus2, dnf, date, result }: the one that belongs to a solve gives its time, its scramble, and whether that was on the cube.
@@ -43,7 +56,7 @@ const FilmSolves = (() => {
       const j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], late = !own && !x.plus2 && !x.open && isLate(x.at); if (late) x.plus2 = true;
       const r = S.write(x, model, { spin: best.spin, as }), cube = [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), wrong = own && !m.same[j] ? slipOf(own, cube, x.margin >= SURE, some) : {}, scramble = r && (own && m.same[j] ? own.scramble : wrong.scramble || scrambleTo(cube));
       if (!scramble || !x.open && !solved(turn(cube, `${r.lead} ${r.steps.map(s => s.toks.join(' ')).join(' ')}`.trim()))) { unread.push(x.solved); continue; }
-      const from = Math.round(r.steps[0].at[0]); r.text = ways_(r.text, handOf(x) || hand);
+      const from = Math.round(r.steps[0].at[0]); r.text = lockups(ways_(r.text, handOf(x) || hand), r.steps);
       solves.push({ t: Math.round(date + from), scramble, text: r.text, hand: handOf(x) || hand, ...(who ? { who } : {}), ...(r.way ? { method: r.way } : {}), title: own && own.dnf ? 'DNF' : late || own && own.plus2 ? '+2' : '', ...(x.open ? {} : own && own.dnf ? {} : { result: own && own.time && Math.abs(own.time - r.seconds) < 3 ? own.result : Math.round(late ? (x.at[x.at.length - 2] - x.at[0]) / 10 + 200 : r.seconds * 100) / 100 }), group, film: { from, at: r.steps.map(s => s.at.map(t => Math.max(0, Math.round(t - from)))), ...(handOf(x) ? {} : { hands: '?' }), ...(x.open ? { part: 1 } : {}), ...(wrong.slip ? { slip: wrong.slip } : {}), ...(own ? { timer: own.scramble } : {}), ...(late ? { plus2: 2 } : x.plus2 && own && !own.plus2 ? { plus2: 1 } : {}), ...(x.margin < SURE ? { unsure: 1 } : {}) } });
     }
     for (const x of blanks) {
@@ -56,6 +69,6 @@ const FilmSolves = (() => {
     solves.forEach((x, i) => { x.title = `${group} ${first + i + 1}${x.title ? ` (${x.title})` : ''}`; });
     return { solves, unread: unread.sort((a, b) => a - b) };
   }
-  return { of, named };
+  return { of, named, lockups };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmSolves };

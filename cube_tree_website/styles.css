@@ -213,7 +213,7 @@ a.btn { color: var(--ink); }
 .strip button:hover:not(:disabled) { background: #c7c7c7; } [data-theme="dark"] .strip button:hover:not(:disabled) { background: #333333; }
 .strip button[aria-current="true"] { background: var(--btn-on); }
 .strip canvas { display: block; width: 34px; height: 34px; margin: 3px auto; }
-.playback { grid-area: play; display: grid; grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr; background: var(--btn); }
+.playback { grid-area: play; display: grid; grid-template-columns: 1fr 1fr 1.5fr 1.8fr 1fr 1fr; background: var(--btn); }
 .playback .btn { min-height: var(--slim); border-width: 0 1px 1px 0; padding: 0; }
 .playback .btn:last-child { border-right: 0; }
 .scrub { grid-column: 1 / -1; width: calc(100% - 16px); margin: 5px 8px; accent-color: var(--ink); height: 18px; cursor: pointer; }
@@ -248,7 +248,7 @@ a.btn { color: var(--ink); }
     /* Algs */
     #look-seg, #group-menu, #show-menu, #more-menu, #case-sub .proof, #case-sure, #case-reset, .alg-heads, .alg-move .stm
 ):not(.in-use, [aria-pressed="true"], [aria-current]) { display: none; }
-[data-look="simple"] :is(.solve-page, .case-controls) .playback { grid-template-columns: 1fr 1.6fr 1fr; }
+[data-look="simple"] :is(.solve-page, .case-controls) .playback { grid-template-columns: 1fr 1.5fr 1.8fr 1fr; }
 [data-look="simple"] .bar:not(:has(> :is(.in-use, .algs-search))) { display: none; }
 [data-look="simple"] #undo-btn:disabled { display: none; }
 [data-look="simple"] .grid4 { display: flex; } [data-look="simple"] .grid4 > * { flex: 1; }
@@ -597,7 +597,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .stage-step.at-right { left: auto; right: 10px; }
 .grid4.slim > .btn { min-height: var(--slim); }
 .case-field { grid-template-columns: 4.6em minmax(0, 1fr); border-top: 1px solid var(--line); }
-.case-controls .playback { grid-template-columns: 1fr 1fr 1.6fr 1fr; }
+.case-controls .playback { grid-template-columns: 1fr 1fr 1.5fr 1.8fr 1fr; }
 .case-controls .playback .btn { min-height: var(--slim); }
 .case-mark .seg { display: flex; } .case-mark .chip { flex: 1; min-height: var(--row); margin-top: 0; border-width: 1px 1px 1px 0; } .case-mark .chip:last-child { border-right: 0; }
 .case-facts { padding: 8px 10px; background: var(--btn); border-bottom: 1px solid var(--line); margin-top: -1px; border-top: 1px solid var(--line); }

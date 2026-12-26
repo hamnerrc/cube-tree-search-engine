@@ -30,7 +30,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   assert.strictEqual(await arrow(), '', 'none after the last turn');
   console.log('the arrow leads through a picked step');
   // played: as long as the time shown, whatever the length of the moves
-  const time = await ev(`(async()=>{const p=lastPlayer;await p.seek(0,false);const list=p.rhythm(),want=Rhythm.total(list)-list[0].wait/1000,t=performance.now();await p.play();return {n:list.length,want,took:(performance.now()-t)/1000,arrow:window.arrowNow}})()`);
+  const time = await ev(`(async()=>{const p=lastPlayer;await p.seek(0,false);const list=p.rhythm(),want=Rhythm.total(list)-list[0].wait/1000,t=performance.now();await p.play(true);return {n:list.length,want,took:(performance.now()-t)/1000,arrow:window.arrowNow}})()`);
   assert.strictEqual(time.n, tokens.length); assert.ok(Math.abs(time.took - time.want) < 0.35, JSON.stringify(time)); console.log(`played in ${time.took.toFixed(2)} s, ${time.want.toFixed(2)} s by the model`);
   await option(false); await ev("(lastPlayer.seek(0,false),1)"); assert.strictEqual(await arrow(), '', 'off: no arrow');
 
@@ -39,7 +39,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   assert.strictEqual(await at(), 0, 'nothing plays by itself'); const toks = await ev('lastPlayer.tokens'); assert.strictEqual(await arrow(), toks[0]);
   await tap('case-stage'); assert.strictEqual(await at(), 1); await space(); assert.strictEqual(await at(), 2); assert.strictEqual(await arrow(), toks[2]); await shot('arrow-algs');
   await option(false);
-  const alg = await ev("(async()=>{await Rhythm.model();const p=lastPlayer;await p.seek(0,false);const list=p.rhythm(),t=performance.now();await p.play();return {want:Rhythm.total(list),took:(performance.now()-t)/1000,n:list.length===p.length}})()");
+  const alg = await ev("(async()=>{await Rhythm.model();const p=lastPlayer;await p.seek(0,false);const list=p.rhythm(),t=performance.now();await p.play(true);return {want:Rhythm.total(list),took:(performance.now()-t)/1000,n:list.length===p.length}})()");
   assert.ok(alg.n && Math.abs(alg.took - alg.want) < 0.35, JSON.stringify(alg)); console.log(`an alg played in ${alg.took.toFixed(2)} s, ${alg.want.toFixed(2)} s by the model`);
   console.log('arrow and rhythm pass');
 });

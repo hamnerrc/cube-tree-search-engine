@@ -115,7 +115,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await key(' '); const met = []; let toldOf = 0;
   for (let i = 0; i < 60 && (toldOf < 6 || met.length < 6); i++) {
     const id3 = await S('now.x.id'), ph = await phase();
-    if (ph === 'learn') { assert.ok(!met.includes(id3), 'shown once'); assert.strictEqual((await text('.frame-answer .drill-alg')).replace(/^\([^)]*\) /, ''), await S('now.x.alg.alg')); assert.ok(await S('now.x.picked')); if (!met.length) await shot('drill-learn-first'); met.push(id3); await sleep(170); await key(' '); }
+    if (ph === 'learn') { assert.ok(!met.includes(id3), 'shown once'); assert.strictEqual((await text('.frame-answer .drill-alg')).replace(/^\([^)]*\) /, '').replace(/2'/g, '2'), await S('now.x.alg.alg')); assert.ok(await S('now.x.picked')); if (!met.length) await shot('drill-learn-first'); met.push(id3); await sleep(170); await key(' '); }
     else { assert.strictEqual(ph, 'see'); await see('AlgsDrill'); assert.ok(met.includes(id3), 'asked only after it was shown'); if (!toldOf) { assert.ok(met.length >= 4 && met.length <= 5, `the first one back after ${met.length}`); await shot('drill-see-new'); await click('#drill-unknown'); assert.strictEqual(await phase(), 'learn'); assert.match(await text('.frame-answer'), /comes back soon/); } else { await sleep(60); await key(' '); await sleep(170); await key(' '); } toldOf++; await sleep(170); await key(' '); }
   }
   assert.strictEqual(new Set(met).size, 6); { const st = await S("log.data.stats['2h']"), x = met.map(m => st[m]); assert.ok(x.every(s => s && s.alg)); assert.strictEqual(x.reduce((k, s) => k + s.oks.filter(o => !o).length, 0), 1, 'only the one not known is a miss'); }

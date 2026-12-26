@@ -34,7 +34,7 @@ const SolveHistory = (() => {
     };
   }
   // the moves of a written solve, comments left out
-  const moves = text => text.split('\n').map(l => l.replace(/\/\/.*$/, '').trim()).filter(Boolean).join(' ');
+  const moves = text => text.split('\n').map(l => l.replace(/\/\/.*$/, '').replace(/[().…]+/g, ' ').trim()).filter(Boolean).join(' ');
   // solves the site worked out (solve-batch.js), not somebody's own
   const computed = x => String(x.group || '').startsWith(`${BEST} `);
   // the solver's own, by hands that are known: what counts in an average. who: 'other' somebody else's, '?' not said yet

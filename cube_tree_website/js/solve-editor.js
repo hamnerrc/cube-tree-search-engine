@@ -17,7 +17,7 @@ function editorLines(text) {
     const cut = raw.indexOf('//');
     const code = cut >= 0 ? raw.slice(0, cut) : raw;
     const tokens = [];
-    const re = /[^\s()[\]{},]+/g;
+    const re = /[^\s()[\]{},.…]+/g;
     let m;
     while ((m = re.exec(code))) {
       // (moves may be written without spaces between them)

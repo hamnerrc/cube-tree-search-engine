@@ -26,6 +26,7 @@ const TrainFrame = (() => {
     cube = new PixelCube($('frame-cube'), { resolution: 'smooth' });
     player = new CubePlayer(cube, () => {});
     player.rhythm = () => Rhythm.turns([{ moves: player.tokens.join(' '), found: !!(shown && shown[1].found) }], Hand.key(), Pace.factor(Hand.get()));
+    player.real = true;
     Rhythm.model().catch(() => {});
     const speed = Number((((cubeProfiles && cubeProfiles.active()) || {}).prefs || {}).animSpeed);
     player.speed = speed || 1;

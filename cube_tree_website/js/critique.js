@@ -5,7 +5,7 @@
 
 const Critique = (() => {
   const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-  const moves = l => l.replace(/\/\/.*$/, '').split(/\s+/).filter(Boolean), turning = t => !/^[xyz]/.test(t);
+  const moves = l => l.replace(/\/\/.*$/, '').split(/[\s().…]+/).filter(Boolean), turning = t => !/^[xyz]/.test(t);
   const clock = ms => `${Math.floor(ms / 60000)}:${(ms / 1000 % 60).toFixed(1).padStart(4, '0')}`;
   /** the steps of a filmed solve as it is written now, or null when it is no longer the one in the film. from: where a step's moves begin in the text; held: how the cube is turned before them, on a line of its own */
   function read(x) {

@@ -567,7 +567,7 @@ PixelCube.DEFAULT_PITCH = 0.5;
 
 function playbackTokens(text) {
   return String(text || '').split('\n').map(l => l.replace(/\/\/.*$/, '')).join(' ')
-    .split(/\s+/).filter(t => t && moveGeometry(t));
+    .split(/[\s()[\],.…]+/).filter(t => t && moveGeometry(t));
 }
 
 const GLIDE_MS = 500;
@@ -592,7 +592,8 @@ class CubePlayer {
     this.playing = false;
     this.speed = 1;
     this.animated = true; // false: every change is drawn at once (animation off)
-    this.rhythm = null;   // () => [{ wait, ms }] a move: play as hands turn (js/rhythm.js); without it, or when it has no answer, every move alike
+    this.rhythm = null;   // () => [{ wait, ms }] a move, as hands turn (js/rhythm.js), for play(true); when it has no answer every move alike
+    this.real = false;    // played last as hands turn, not every move alike
     this.skip = [];       // [from, to): moves that do nothing together, not shown when it plays
     this._run = 0;
   }
@@ -746,17 +747,18 @@ class CubePlayer {
     while (this.pos < k && run === this._run) await this.goTo(this.pos + 1, { ms: PLAY_MS * 140 / 190 });
   }
 
-  async play() {
-    if (this.playing) { this.pause(); return; }
+  /** real: as hands turn. Again while it plays: a pause; the other way of playing goes on from here */
+  async play(real = this.real) {
+    if (this.playing && real === this.real) { this.pause(); return; }
     const run = ++this._run;
-    this.playing = true;
+    this.playing = true; this.real = real;
     this.onChange();
     // from the end: back to the start, held a moment so the start can be seen
     if (this.pos >= this.tokens.length) {
       await this.goTo(0);
       if (run === this._run) await new Promise(r => setTimeout(r, PLAY_HOLD_MS));
     }
-    const rhythm = this.animated && this.rhythm ? this.rhythm() : null;
+    const rhythm = this.animated && real && this.rhythm ? this.rhythm() : null;
     if (rhythm && rhythm.length === this.tokens.length) await this._inRhythm(run, rhythm);
     else while (this.playing && run === this._run && this.pos < this.tokens.length) {
       if (this._skips()) continue;

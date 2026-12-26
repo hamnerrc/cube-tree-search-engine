@@ -9,7 +9,7 @@ const Rhythm = (() => {
   let loading = null;
   const model = () => (typeof TimeModel !== 'undefined' ? Promise.resolve() : loading || (loading = new Promise((ok, no) => {
     const s = document.createElement('script');
-    s.src = 'js/time-model.js?v=29971798';
+    s.src = 'js/time-model.js?v=29971814';
     s.onload = ok;
     s.onerror = () => { loading = null; s.remove(); no(new Error('time model')); };
     document.head.appendChild(s);
@@ -59,7 +59,30 @@ const Rhythm = (() => {
       return scaled(moves(toks, h, !!SolveTime.setOf(label, sets)), turn * factor).map((ms, k) => ({ wait: k ? 0 : 1000 * wait * factor, ms }));
     }));
   }
+  /**
+   * A filmed solve as it was turned: its text and film.at, the ms of every turn of each line (a slice counts as two). One entry for each move of the text;
+   * null when the text is no longer that of the film.
+   */
+  const TURN = 130;
+  function filmed(text, at) {
+    const lines = String(text).split('\n').map(l => l.replace(/\/\/.*$/, '').split(/[\s()[\],.…]+/).filter(Boolean)), out = []; let row = 0, last = null, held = 0;
+    if (!at || !at.length) return null;
+    for (const toks of lines) {
+      if (!toks.some(t => !ROTATION.test(t))) { held += toks.length; continue; }
+      const l = at[row++]; if (!l || toks.reduce((n, t) => n + (ROTATION.test(t) ? 0 : /^[MES]/.test(t) ? 2 : 1), 0) !== l.length) return null;
+      let k = 0;
+      for (const t of toks) {
+        if (ROTATION.test(t)) { held++; continue; }
+        k += /^[MES]/.test(t) ? 2 : 1; const gap = last === null ? null : Math.max(0, l[k - 1] - last), ms = gap === null ? TURN : Math.min(gap, TURN), spun = held, spin = gap === null ? TURN : (gap - ms) / Math.max(1, held);
+        // (the cube is turned over in the time before the turn)
+        for (; held; held--) out.push(gap === null ? { wait: 0, ms: TURN } : { wait: Math.max(0, spin - TURN), ms: Math.min(spin, TURN) });
+        out.push({ wait: gap === null || spun ? 0 : gap - ms, ms }); last = l[k - 1];
+      }
+    }
+    for (; held; held--) out.push({ wait: 0, ms: TURN });
+    return row === at.length ? out : null;
+  }
   const total = list => list.reduce((a, { wait, ms }) => a + wait + ms, 0) / 1000;
-  return { model, turns, solve, total };
+  return { model, turns, solve, filmed, total };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Rhythm };

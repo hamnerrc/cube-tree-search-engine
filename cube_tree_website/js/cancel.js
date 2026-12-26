@@ -55,7 +55,7 @@ const Cancel = (() => {
     for (const [at, t] of r.changed) if (at >= n) own.set(at - n, t);
     return { was, now: r.steps.slice(0, -1), toks: r.steps[r.steps.length - 1], gone: new Set([...r.gone].filter(x => x >= n).map(x => x - n)), changed: own, saved: r.saved };
   }
-  const split = l => l.replace(/\/\/.*$/, '').replace(/[()[\],]/g, ' ').split(/\s+/).filter(t => /^[URFDLBurfdlbMESxyz]w?[23]?'?$/.test(t));
+  const split = l => l.replace(/\/\/.*$/, '').replace(/[()[\],.…]/g, ' ').split(/\s+/).filter(t => /^[URFDLBurfdlbMESxyz]w?[23]?'?$/.test(t));
   /** the moves of a written solve, a step to a line; on: without what cancels */
   const text = (written, on = true) => { const l = written.split('\n').map(split); return (on ? join(l).steps : l).flat().join(' '); };
   return { join, behind, text };

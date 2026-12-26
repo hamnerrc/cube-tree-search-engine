@@ -760,7 +760,7 @@
   let sheet = null;    // the pasted sheet the worker is reading: { id, got }
   function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29971798');
+      worker = new Worker('js/alg-search-worker.js?v=29971814');
       worker.onmessage = (e) => {
         if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
@@ -1169,8 +1169,9 @@
   }
   const replay = () => {
     const a = shown && algsOf(shown.id, shown.c).find(x => x.alg === shown.alg);
-    if (!player.playing && player.pos >= player.length && a) showAlg(a, true); else if (player.playing) player.pause(); else player.play();
+    if (!player.playing && player.pos >= player.length && a) showAlg(a, true); else player.play();
   };
+  const playAs = (real) => { const p = caseCube(); if (!p) return; if (!player.playing) player.real = real; else if (player.real !== real) { player.play(real); return; } replay(); };
   // with the arrow: one turn, once the hands have made it
   const turnOn = () => { if (player.pos < player.length) player.step(1); else replay(); };
   // up and down in the algs
@@ -1229,7 +1230,7 @@
     $('case-reset').addEventListener('click', go(() => player.seek(0, false)));
     $('case-back').addEventListener('click', go(() => player.step(-1)));
     $('case-fwd').addEventListener('click', go(() => player.step(1)));
-    $('case-play').addEventListener('click', go(replay));
+    $('case-play').addEventListener('click', go(() => playAs(false))); $('case-real').addEventListener('click', go(() => playAs(true)));
     $('alg-prev').addEventListener('click', () => moveAlg(-1, false)); $('alg-next').addEventListener('click', () => moveAlg(1, false));
     $('case-main').addEventListener('click', (e) => { if (!shown) return; const a = algsOf(shown.id, shown.c).find(x => x.alg === shown.alg); choose(shown, shown.alg, e.shiftKey); if (a) showAlg(a); });
     $('case-compare').textContent = caption('algs.compare'); $('case-compare').title = caption('algs.compare.title'); $('case-compare').addEventListener('click', () => { if (shown) pickOther(shown.alg); });
@@ -1374,7 +1375,7 @@
     changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
     left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
   });
-  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29971798', 'js/solve-share.js?v=29971798', 'js/alg-paste.js?v=29971798'].map(script));
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29971814', 'js/solve-share.js?v=29971814', 'js/alg-paste.js?v=29971814'].map(script));
   async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
   // a link's algs; false: it holds none for a set there is
   async function openAlgLink() {
@@ -1432,7 +1433,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29971798');
+        await script('js/sheet.js?v=29971814');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');

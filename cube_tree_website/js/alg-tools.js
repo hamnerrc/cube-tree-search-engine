@@ -18,7 +18,7 @@ const AlgTools = (() => {
   const inverse = toks => toks.slice().reverse().map(t => (t.endsWith('2') ? t : t.endsWith("'") ? t.slice(0, -1) : `${t}'`));
   // R3 is R' turned the long way round; for the other faces it is only another way to write the turn
   const short = t => t.replace(/3'$/, '').replace(/3$/, "'");
-  const clean = text => String(text).replace(/[’`]/g, "'").replace(/[()[\],]/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const clean = text => String(text).replace(/[’`]/g, "'").replace(/[()[\],.…]/g, ' ').trim().split(/\s+/).filter(Boolean)
     .map(t => t.replace(/^([URFDLB])w/, (_, f) => f.toLowerCase()).replace(/2'$/, '2')).map(t => (/^[RLrl]/.test(t) ? t : short(t)));
 
   // two turns of one layer in a row are one turn
