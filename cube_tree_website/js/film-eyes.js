@@ -4,8 +4,8 @@
 'use strict';
 
 const FilmEyes = (() => {
-  const SEE = 320, READ = 224, SURE = 0.5, THUMB = 24, HAND = 192, WIDE = 3;
-  let ort = null, finder = null, reader = null, hands = null, small = null, large = null, palm = null, on = '';
+  const RUN = 8 /* pictures the reader takes in one run: known beforehand, a sixth faster on the graphics chip */, SEE = 320, READ = 224, SURE = 0.5, THUMB = 24, HAND = 192, WIDE = 3;
+  let ort = null, finder = null, reader = null, hands = null, small = null, large = null, palm = null, on = '', full = false;
   const canvas = n => new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: false, alpha: false });      // (drawn by the graphics chip, where the picture is: four times as fast)
   /** runtime: onnxruntime-web; where: address of the models */
   async function open(runtime, where, said = () => {}, palms = '') {
@@ -14,7 +14,7 @@ const FilmEyes = (() => {
     // (without the one for palms everything else works)
     const [a, b, c] = await Promise.all([get('cube-detector.fp16.onnx', 0), get('cube-reader.fp16.onnx', 1), palms ? get(palms, 2).catch(() => null) : null]);
     let gpu = false; try { const x = typeof navigator !== 'undefined' && navigator.gpu && await navigator.gpu.requestAdapter(); gpu = !!x && x.features.has('shader-f16'); } catch (e) { /* none */ }
-    for (const ep of [...(gpu ? ['webgpu'] : []), 'wasm']) { try { finder = await ort.InferenceSession.create(a, { executionProviders: [ep] }); reader = await ort.InferenceSession.create(b, { executionProviders: [ep] }); on = ep; if (c) try { hands = await ort.InferenceSession.create(c, { executionProviders: [ep] }); } catch (e) { hands = null; } return ep; } catch (e) { finder = reader = null; if (ep === 'wasm') throw e; } }
+    for (const ep of [...(gpu ? ['webgpu'] : []), 'wasm']) { try { finder = await ort.InferenceSession.create(a, { executionProviders: [ep] }); reader = await ort.InferenceSession.create(b, { executionProviders: [ep], ...(ep === 'webgpu' ? { freeDimensionOverrides: { batch: RUN } } : {}) }); full = ep === 'webgpu'; on = ep; if (c) try { hands = await ort.InferenceSession.create(c, { executionProviders: [ep] }); } catch (e) { hands = null; } return ep; } catch (e) { finder = reader = null; if (ep === 'wasm') throw e; } }
     return '';
   }
   // the pixels of a canvas as the models want them: three layers, 0 to 1
@@ -90,7 +90,8 @@ const FilmEyes = (() => {
   }
   /** the readings of some pictures, all in one run */
   async function readAll(list) {
-    const N = 3 * READ * READ, n = list.length; let v = list[0].v; if (n > 1) { v = new Float32Array(n * N); list.forEach((x, i) => v.set(x.v, i * N)); }
+    if (list.length > RUN) return [...await readAll(list.slice(0, RUN)), ...await readAll(list.slice(RUN))];
+    const N = 3 * READ * READ, n = full ? RUN : list.length; let v = list[0].v; if (n > 1) { v = new Float32Array(n * N); list.forEach((x, i) => v.set(x.v, i * N)); }
     const r = await run(reader, v, [n, 3, READ, READ]), part = (a, i) => a.slice(i * a.length / n, (i + 1) * a.length / n);
     return list.map((x, i) => ({ present: part(r.present, i), st: part(r.stickers, i), turn: r.turning[i], ori: part(r.orientation, i), thumb: x.thumb }));
   }

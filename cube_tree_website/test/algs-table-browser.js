@@ -8,7 +8,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await click('[data-look=table]'); await until("document.querySelectorAll('.case-row').length === 57"); await sleep(200); await shot('table');
   let l = await rows(); assert.ok(l.every(r => r.alg && r.time > 0 && r.moves > 3 && r.marks === '◆'), JSON.stringify(l[0])); assert.strictEqual(l[0].name, 'OLL 1');
   // the slowest first; no groups then
-  await click('[data-order=time]'); await sleep(200); l = await rows(); assert.ok(l.every((r, i) => !i || l[i - 1].time >= r.time)); assert.strictEqual(await ev("document.querySelectorAll('.grid-group').length"), 0); assert.ok(await ev("document.getElementById('group-menu').hidden")); await shot('table-time');
+  await click('[data-order=time]'); await sleep(200); l = await rows(); assert.ok(l.every((r, i) => !i || l[i - 1].time >= r.time)); assert.strictEqual(await ev("document.querySelectorAll('.grid-group').length"), 0); assert.ok(await ev("!document.getElementById('group-menu').hidden")); await shot('table-time');
   await click('[data-order=moves]'); await sleep(200); l = await rows(); assert.ok(l.every((r, i) => !i || l[i - 1].moves >= r.moves));
   // down is the next line; the open case is that line's
   await click('.case-row'); await key('ArrowDown'); await sleep(80); assert.ok(await ev("document.querySelectorAll('.case-row')[1].hasAttribute('aria-current')")); assert.ok((await ev("document.getElementById('case-title').textContent")).startsWith(l[1].name));

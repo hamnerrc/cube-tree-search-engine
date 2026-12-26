@@ -432,7 +432,8 @@
   // the subset before or after the one on screen, where a set is shown a subset at a time
   function besideSub(d) {
     const S = AlgData.set(view.set), ks = currentSubs();
-    return $('alg-search').value || ks.length > 1 || !S.subs[ks[0] + d] ? null : ks[0] + d;
+    if ($('alg-search').value || ks.length > 1) return null;
+    const l = inOrder(S, S.subs.map((_, i) => i)), k = l[l.indexOf(ks[0]) + d]; return k === undefined ? null : k;
   }
   let turning = false;
   async function turnSub(d) {
@@ -440,8 +441,7 @@
     if (turning || k === null) return;
     turning = true;
     const focus = !inPanel();
-    view.sub[S.id] = S.subs[k][0];
-    saveView();
+    showGroup(k);
     sel = null;
     delete last[S.id];
     await renderSet();
@@ -498,21 +498,27 @@
   // the subsets on screen: all of a set, or one of a big set's
   function currentSubs() {
     const S = AlgData.set(view.set);
-    return S.whole ? S.subs.map((_, i) => i) : [Math.max(0, S.subs.findIndex(x => x[0] === view.sub[S.id]))];
+    const all = S.subs.map((_, i) => i), of = key => S.subs.findIndex(x => x[0] === key), one = S.whole ? of(only[S.id]) : only[S.id] === ALL ? -1 : Math.max(0, of(view.sub[S.id]));
+    return one < 0 ? all : [one];
   }
+  // the one group to show of a set, k null: all of them. (kept while the page is open: a set of one page is whole again next time)
+  const ALL = '*', only = {};
+  function showGroup(k) { const S = AlgData.set(view.set), key = k === null ? ALL : S.subs[k][0]; if (S.whole) only[S.id] = key; else if (k === null) only[S.id] = ALL; else { delete only[S.id]; view.sub[S.id] = key; } saveView(); }
+  // a case is opened: its group has to be on screen
+  function withCase(set, k) { const S = AlgData.set(set), key = S.subs[k][0]; if (S.whole) { if (only[set] !== key) delete only[set]; } else { view.sub[set] = key; } }
   // OLL's groups by the numbers of their cases, as on every sheet
   const inOrder = (S, ks) => (S.id !== 'oll' ? ks : ks.map(k => [k, Math.min(...NAMES.oll[k].map(c => +c[1].match(/\d+/)[0]))]).sort((a, b) => a[1] - b[1]).map(x => x[0]));
-  // the groups: of a set that is all on screen to jump to, of a big set to show instead
+  // the groups: one of them alone, or all
   function renderChips(ks) {
-    const S = AlgData.set(view.set), box = $('group-chips'), now = currentSubs()[0];
+    const S = AlgData.set(view.set), box = $('group-chips'), on = currentSubs(), now = on.length > 1 ? null : on[0];
     box.innerHTML = '';
     $('group-menu').hidden = ks.length < 2;
-    $('group-now').textContent = S.whole ? caption('algs.group.jump') : S.subs[now][1];
+    $('group-now').textContent = now === null ? caption('algs.group.all') : S.subs[now][1];
     if (ks.length < 2) return;
-    for (const k of ks) {
-      const [file, label, , pic] = S.subs[k], b = el('button', 'slot-chip', label);
+    for (const k of [null, ...ks]) {
+      const [, label, , pic] = k === null ? ['', caption('algs.group.all')] : S.subs[k], b = el('button', 'slot-chip', label);
       b.type = 'button';
-      if (!S.whole) b.setAttribute('aria-pressed', String(k === now));
+      b.setAttribute('aria-pressed', String(k === now));
       if (pic) {
         const canvas = el('canvas');
         canvas.setAttribute('aria-hidden', 'true');
@@ -520,17 +526,9 @@
         b.prepend(canvas);
         picture(canvas, S.id, pic);
       }
-      b.addEventListener('click', () => { $('group-menu').open = false; if (S.whole) toGroup(k); else { view.sub[S.id] = file; saveView(); sel = null; renderSet(); } });
+      b.addEventListener('click', () => { $('group-menu').open = false; showGroup(k); sel = null; renderSet(); });
       box.appendChild(b);
     }
-  }
-  function toGroup(k) {
-    const n = list.findIndex(x => x.k === k), x = list[n], mine = turn;
-    if (!x) return;
-    if (wide.matches) select(n, { open: true });
-    // (a big set may still be drawing)
-    const go = () => { if (mine !== turn) return; const b = elOf(x); if (b) b.closest('.grid-part').scrollIntoView({ block: 'start' }); else requestAnimationFrame(go); };
-    go();
   }
   // what the list may show of a set, each with how many cases it has; what has none is not offered
   let cases = [];
@@ -540,7 +538,7 @@
   function showInUse() {
     const mark = (on, sel) => document.querySelectorAll(sel).forEach(x => x.classList.toggle('in-use', !!on));
     mark(view.look !== 'cases', '#look-seg');
-    mark(!AlgData.set(view.set).whole, '#group-menu');
+    mark(!AlgData.set(view.set).whole || currentSubs().length < 2, '#group-menu');
     mark(view.show !== 'all' || Object.keys(marks.known).length || Object.keys(marks.learning).length || marks.sets.length, '#show-menu');
     mark(learnMode || pref('triggers', false) || pref('fingertricks', false), '#more-menu');
     mark(sortBy() !== 'rank', '.alg-heads');
@@ -614,7 +612,7 @@
     if (mine !== turn) return;
     const p = profile(), show = () => AlgWorth.draw({ box: grid, note: $('subset-note'), data, hand: hand(), method: methodById(p.answers.method[Hand.get()]), names: set => NAMES[set], set: id => AlgData.set(id), mark: markOf, nick: name => NICKNAMES[`oll/${name.toLowerCase().replace(' ', '-')}`],
       setMark: (set, ids, mark) => setMark(set, ids, mark), load: (set, k) => AlgData.subset(set, k, hand()), picture: (c, set, state) => picture(c, set, state),
-      open: (set, k, i) => { view.sub[set] = AlgData.set(set).subs[k][0]; view.show = 'all'; pushHash(NAMES[set][k][i][0]); sel = last[set] = { set, k, i, linked: true }; openSet(set); openCase(set, k, i); } });
+      open: (set, k, i) => { withCase(set, k); view.show = 'all'; pushHash(NAMES[set][k][i][0]); sel = last[set] = { set, k, i, linked: true }; openSet(set); openCase(set, k, i); } });
     show();
   }
   // ---- the algs in use that lose time with one hand, of every set
@@ -640,7 +638,7 @@
     const rows = AlgHands.rows(cases, price);
     AlgHands.draw({ box: grid, note: $('subset-note'), rows, any: cases.length > 0, title: r => caseTitle(r.set, NAMES[r.set][r.k][r.i][1]), secs: (r, x) => secs(r.set, x), html: x => algHtml(x), picture: (c, r) => picture(c, r.set, r.state), used: id => cubeProfiles.algs(p.id, 'oh').main[id] || [],
       take: (r, alg) => { const had = (cubeProfiles.algs(p.id, 'oh').main[r.id] || []); for (const x of had) cubeProfiles.setMainAlg(p.id, r.id, x, false); if (had.includes(alg)) for (const x of r.main) cubeProfiles.setMainAlg(p.id, r.id, x, true); else cubeProfiles.setMainAlg(p.id, r.id, alg, true); readMarks(); },
-      open: (r) => { view.sub[r.set] = AlgData.set(r.set).subs[r.k][0]; view.show = 'all'; pushHash(r.id); sel = last[r.set] = { set: r.set, k: r.k, i: r.i, linked: true }; openSet(r.set); openCase(r.set, r.k, r.i); } });
+      open: (r) => { withCase(r.set, r.k); view.show = 'all'; pushHash(r.id); sel = last[r.set] = { set: r.set, k: r.k, i: r.i, linked: true }; openSet(r.set); openCase(r.set, r.k, r.i); } });
   }
   async function renderSet() {
     if (oneHand && canOneHand()) return renderOneHand();
@@ -685,7 +683,7 @@
     const by = view.look === 'table' && ORDERS[view.order];
     if (by) { const v = new Map(items.map(x => [x, by(NAMES[S.id][x.k][x.i][0], x.c)])); items.sort((a, b) => v.get(b) - v.get(a)); for (const x of items) x.head = ''; }
     list = items;
-    if (S.whole) renderChips(by ? [] : order.filter(k => items.some(x => x.k === k)));
+    if (S.whole) renderChips(inOrder(S, S.subs.map((_, i) => i)));
     if (!items.length) { closePanel(); message(view.show === 'better' ? 'algs.better.none' : view.show === 'mine' ? 'algs.mine.none' : view.show === 'learn' ? 'algs.allKnown' : view.show === 'learning' ? 'algs.noneLearning' : 'algs.noneKnown'); if (view.show !== 'all') { const b = el('button', 'btn', caption('algs.show.all')); b.type = 'button'; b.addEventListener('click', () => { view.show = 'all'; saveView(); renderSet(); }); grid.append(b); } return; }
     draw(items, mine);
     keepSelected();
@@ -763,7 +761,7 @@
   let sheet = null;    // the pasted sheet the worker is reading: { id, got }
   function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29971857');
+      worker = new Worker('js/alg-search-worker.js?v=29971869');
       worker.onmessage = (e) => {
         if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
@@ -1378,7 +1376,7 @@
     changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
     left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
   });
-  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29971857', 'js/solve-share.js?v=29971857', 'js/alg-paste.js?v=29971857'].map(script));
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29971869', 'js/solve-share.js?v=29971869', 'js/alg-paste.js?v=29971869'].map(script));
   async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
   // a link's algs; false: it holds none for a set there is
   async function openAlgLink() {
@@ -1436,7 +1434,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29971857');
+        await script('js/sheet.js?v=29971869');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -1490,7 +1488,7 @@
       for (let k = 0; k < NAMES[set].length; k++) {
         const i = NAMES[set][k].findIndex(([id]) => (set === m[1] ? id.split('/')[1] === want : id === `${m[1]}/${want}`));
         if (i < 0) continue;
-        if (!AlgData.set(set).whole) view.sub[set] = AlgData.set(set).subs[k][0];
+        withCase(set, k);
         // (a filter may leave it out of the list: it is shown all the same)
         sel = last[set] = { set, k, i, linked: true };
         openSet(set);

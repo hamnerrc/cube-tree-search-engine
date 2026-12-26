@@ -15,6 +15,6 @@ require('./browser-page.js')(async (p) => {
   // known from now on; a second press closes it; on the cube when that is wanted
   await p.ev("(() => { const b = document.querySelector('.critique-at [aria-pressed=\"true\"]'), li = b.closest('li'), o = { size: " + SIZE + ", a: 500, b: 700, cube: () => { cubed = 1; } }; FilmClip.show(b, li, o); window.wasShut = !document.querySelector('.film-clip'); FilmClip.show(b, li, o); return 1; })()"); assert.ok(await p.ev("wasShut && !!document.querySelector('.film-clip video')")); await p.ev("[...document.querySelectorAll('.film-clip button')].pop().click(), 1"); assert.ok(await p.ev("cubed === 1 && !document.querySelector('.film-clip')"));
   // the real button: a moment this short video doesn't have
-  await p.ev("document.querySelector('.critique-at button').click(), 1"); await p.until("/cannot play/.test(document.querySelector('.film-clip').textContent)", 8000); await p.ev("[...document.querySelectorAll('.film-clip button')].pop().click(), 1"); await p.until("!document.getElementById('solve-open').hidden", 4000);
+  await p.ev("document.querySelector('.critique-at button').click(), 1"); await p.until("/cannot play/.test(document.querySelector('.film-clip').textContent)", 8000); await p.ev("[...document.querySelectorAll('.film-clip button')].pop().click(), 1"); await p.until("document.querySelector('.solve-row[aria-selected=true]') && !document.querySelector('.film-clip')", 4000);
   console.log('clip passes');
 });

@@ -13,5 +13,9 @@ require('./browser-page.js')(async (p) => {
   await p.ev("localStorage.setItem(profileKey('cubetree_algs_view'), JSON.stringify({ set: '1lll', sub: {}, show: 'all', look: 'cases' })), 1"); await p.go('index.html'); await p.go('algs.html#1lll'); await p.until("document.querySelectorAll('#case-grid button').length > 20", 15000); await p.sleep(300);
   await p.ev("document.querySelector('#show-menu [data-show=known]').click(), 1"); await p.sleep(500); assert.match(await p.ev("document.getElementById('case-grid').textContent"), /None marked.*Every case/); await p.shot('algs-none');
   await p.ev("document.querySelector('#case-grid > .btn').click(), 1"); await p.until("document.querySelectorAll('#case-grid button').length > 20", 5000);
+  // a group stands alone; all of a big set on one list, on request
+  await p.ev("(() => { window.t0 = performance.now(); document.querySelector('#group-chips button').click(); return 1; })()"); await p.until("/All groups/.test(document.getElementById('group-now').textContent) && document.querySelectorAll('#case-grid button').length > 3900", 60000);
+  console.log('all of 1LLL:', await p.ev("document.querySelectorAll('#case-grid button').length"), 'cases', await p.ev('Math.round(performance.now() - t0)'), 'ms'); await p.sleep(500); await p.shot('algs-all');
+  await p.ev("document.querySelectorAll('#group-chips button')[3].click(), 1"); await p.until("document.querySelectorAll('#case-grid button').length < 200", 5000);
   console.log('algs show passes');
 });

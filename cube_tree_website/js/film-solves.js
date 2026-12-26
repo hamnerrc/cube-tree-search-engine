@@ -46,7 +46,8 @@ const FilmSolves = (() => {
     // (one CFOP solve in a few hundred looks like Roux or Petrus, one in 40 like ZZ, for its cross happens to leave all edges the right way up: the whole film decides)
     const ways = L.map(x => (S.methodOf(x) || {}).id), many = { Roux: L.length / 3, Petrus: L.length / 3, ZZ: Math.max(2, L.length / 2) }, as = Object.keys(many).filter(m => ways.filter(w => w === m).length >= many[m]);
     // one direction of the camera for the whole film: the one from which all solves read most like how people turn
-    for (let spin = 0; spin < 24 && L.length; spin++) { const cost = L.reduce((n, x) => { const r = S.write(x, model, { spin, as }); return n + (r ? r.cost : 1e6); }, 0); if (!best || cost < best.cost) best = { cost, spin }; }
+    const clear = [...L].sort((a, b) => b.margin - a.margin).slice(0, 5);      // (a few of them tell it)
+    for (let spin = 0; spin < 24 && L.length; spin++) { const cost = clear.reduce((n, x) => { const r = S.write(x, model, { spin, as }); return n + (r ? r.cost : 1e6); }, 0); if (!best || cost < best.cost) best = { cost, spin }; }
     // the hand: what a solve shows by itself, else the whole film; else the one given, to be asked for
     const all = H.tell(L.flatMap(x => x.palms || [])).hand, handOf = x => H.tell(x.palms || []).hand || all;
     // (those whose turns could not be read keep their time and pauses, where the scramble is known: by the cube, or by the timer's clock)

@@ -825,7 +825,7 @@ const CAPTIONS = {
   'algs.sure': 'The finger model can be off by {s} s: {p}% chance that alg 1 is the fastest on a real cube.',
   'algs.sure.title': 'Measured on 3,919 solves of 52 fast solvers. Algs closer together than that can swap places on a real cube. The order also counts what is hard to turn and how an alg fits into a solve.',
   'algs.sure.alg': '{p}% chance this is the fastest algorithm',
-  'algs.group.jump': 'Go to group',
+  'algs.group.all': 'All groups',
   'algs.step': 'Best algs average {t} s {who}, with recognition.',
   'algs.proven': 'proven best',
   'algs.proven.title': 'Every possible alg was searched: the best one is in this list.',
