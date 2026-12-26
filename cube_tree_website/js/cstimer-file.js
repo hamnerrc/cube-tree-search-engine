@@ -190,19 +190,24 @@ const CsTimerFile = (() => {
   }
 
   // ---- the list of times, in any language: 12. (14.21+)=8.11+4.10[comment]   scramble   @2022-02-02 20:20:20 ----
-  const LINE = /^\s*(\d{1,7})\. +(\(?(?:DNF(?:\([\d:.]+\))?|[\d:.]+\+?)\)?)(=[\d:.+]+)?(?:\[(.*?)\](?=\s|$))?(?: {2,}(.*))?$/, AT = /@(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d|N\/A)\s*$/;
+  const LINE = /^\s*(\d{1,7})\. +(\(?(?:DNF(?:\([\d:.]+\))?|[\d:.]+\+?)\)?)(=[\d:.+]+)?(?:\[(.*?)\](?=\s|$))?(?: {2,}(.*)| +([URFDLB]w?[2']{0,2} .*))?$/, AT = /@(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d|N\/A)\s*$/;
   const isLine = l => LINE.test(l);
+  // copied from a page (the text under a video): other spaces and quote marks, only one space between the parts, or all of it in one line
+  const START = /\s+(?=\d{1,7}\. +\(?(?:DNF(?:\([\d:.]+\))?|[\d:.]+\+?)\)?(?:=[\d:.+]+)?(?:\[[^\]]*\])? +[URFDLB]w?[2']{0,2} [URFDLB])/g;
+  const copied = s => s.replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ').replace(/[\u200b-\u200f\ufeff]/g, '').replace(/[\u2018\u2019\u2032\u00b4`]/g, "'").replace(START, '\n');
+  // a word is no part of a scramble
+  const goesOn = l => !/[a-z]{3}|[^\w\s'+\-(),/@:]|^\s*[A-Z][a-z]+:/.test(l);
   function shownList(lines, skipped) {
-    const solves = []; let one = null;
+    const solves = []; let one = null, ended = false;
     const done = () => { if (one) { const at = AT.exec(one.rest); solves.push(written(one.t, at ? one.rest.slice(0, at.index) : one.rest, one.comment, at ? clock(at[1]) : null, one.phases)); } one = null; };
     for (const l of lines) {
       const m = LINE.exec(l);
       // (a scramble may go on in the next line)
-      if (!m) { if (one && l.trim()) one.rest += `\n${l.trimEnd()}`; continue; }
-      done();
+      if (!m) { if (l.trim() && !goesOn(l)) ended = true; if (one && !ended && l.trim()) one.rest += `\n${l.trimEnd()}`; continue; }
+      done(); ended = false;
       // brackets around the best and the worst
       const t = shown(m[2].replace(/^\((.*)\)$/, '$1')); if (!t) { skipped.add('no-time'); continue; }
-      one = { t, rest: m[5] || '', comment: m[4] || '', phases: m[3] ? splits(m[3].slice(1).split('+')) : null };
+      one = { t, rest: m[5] || m[6] || '', comment: m[4] || '', phases: m[3] ? splits(m[3].slice(1).split('+')) : null };
     }
     done(); return single(solves);
   }
@@ -220,7 +225,7 @@ const CsTimerFile = (() => {
       if (head) sessions = csv(s, head, skipped);
       else if (data && typeof data === 'object' && Object.keys(data).some(k => /^session\d+$/.test(k))) { const w = whole(data, skipped); sessions = build(w.lists, w.properties, skipped); }
       else if (data === undefined && /"session\d+"\s*:/.test(s)) { const w = damaged(s, skipped); sessions = build(w.lists, w.properties, skipped); }
-      else { const lines = data === undefined ? s.split(/\r?\n/) : []; if (lines.some(isLine)) sessions = shownList(lines, skipped); else skipped.add('not-cstimer'); }
+      else { const lines = data === undefined ? copied(s).split(/\r?\n/) : []; if (lines.some(isLine)) sessions = shownList(lines, skipped); else skipped.add('not-cstimer'); }
     } catch (e) { skipped.add('broken'); }
     return { sessions, skipped: skipped.list() };
   }

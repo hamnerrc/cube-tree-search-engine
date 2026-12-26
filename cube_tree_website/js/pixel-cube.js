@@ -758,7 +758,7 @@ class CubePlayer {
       await this.goTo(0);
       if (run === this._run) await new Promise(r => setTimeout(r, PLAY_HOLD_MS));
     }
-    const rhythm = this.animated && real && this.rhythm ? this.rhythm() : null;
+    const l = real && this.rhythm ? this.rhythm() : null, rhythm = l && (l.whole || this.animated) ? l : null;
     if (rhythm && rhythm.length === this.tokens.length) await this._inRhythm(run, rhythm);
     else while (this.playing && run === this._run && this.pos < this.tokens.length) {
       if (this._skips()) continue;
@@ -774,18 +774,18 @@ class CubePlayer {
 
   // each move ends when its hand would be done, however long the drawing takes: what is late is caught up with
   async _inRhythm(run, rhythm) {
-    let due = performance.now(), first = true;
+    let due = performance.now(), first = true; const speed = rhythm.whole ? 1 : this.speed;      // (a video as fast as it was, whatever speed is chosen)
     while (this.playing && run === this._run && this.pos < this.tokens.length) {
-      if (this._skips()) continue;
+      if (!rhythm.whole && this._skips()) continue;
       const { wait, ms } = rhythm[this.pos];
       // (whoever pressed Play waits for nothing)
-      if (!first) due += wait / this.speed;
+      if (!first) due += wait / speed;
       first = false;
       if (due - performance.now() > 4) await new Promise(r => setTimeout(r, due - performance.now()));
       if (run !== this._run) break;
-      due += ms / this.speed;
+      due += ms / speed;
       const left = due - performance.now();
-      await this.goTo(this.pos + 1, left > 10 ? { ms: left * this.speed } : { instant: true });
+      await this.goTo(this.pos + 1, left > 10 && this.animated ? { ms: left * this.speed } : { instant: true });
     }
   }
 

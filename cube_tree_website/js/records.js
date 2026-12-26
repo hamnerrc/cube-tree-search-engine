@@ -216,7 +216,8 @@ const Records = (() => {
           if (!scramble || ((was || m.whole) && (B.edit((was && was.s) || null, op, scramble) === ((was && was.s) || null)))) return;
           write(op);
         },
-        remove(scramble) { write({ p, k: 'gone', scramble, t: now() }); },
+        // (later than the solve itself, whose time may lie ahead: a video's file can be younger than its solves)
+        remove(scramble) { const was = m.map.get(scramble); write({ p, k: 'gone', scramble, t: Math.max(now(), B.when(was && was.s) + 1) }); },
         // one that was deleted, at the place it had
         restore(x) { const was = m.map.get(x.scramble); if (!was || !was.s) write({ p, k: 'solve', scramble: x.scramble, text: x.text, hand: x.hand, t: Math.max(now(), ((was || {}).t || 0) + 1), first: x.t, method: x.method || '', title: x.title || '', result: x.result || 0, ...(x.group ? { group: x.group } : {}), ...(x.other ? { other: x.other } : {}), ...(x.film ? { film: x.film } : {}), ...(x.who ? { who: x.who } : {}), o: (was || {}).o || next() }); },
       };

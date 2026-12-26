@@ -27,7 +27,7 @@ const SolveShare = (() => {
     // (its moves could not be read: how long it was, and where it stood still)
     if (x && x.blank && whole(x.from, 1e9) && whole(x.long, 1e8) && x.long && Array.isArray(x.still) && x.still.length <= 200 && x.still.every(p => Array.isArray(p) && p.length === 2 && p.every(t => whole(t, 1e8)))) return { from: x.from, at: [], blank: 1, ...(x.lost ? { lost: 1 } : {}), long: x.long, still: x.still.map(p => [...p]), unsure: 1 };
     if (!x || typeof x !== 'object' || !whole(x.from, 1e9) || !Array.isArray(x.at) || !x.at.length || x.at.length > 100 || !x.at.every(l => Array.isArray(l) && l.length && l.length <= 200 && l.every(t => whole(t, 1e8)))) return null;
-    return { from: x.from, at: x.at.map(l => [...l]), ...(x.unsure ? { unsure: 1 } : {}), ...(x.part ? { part: 1 } : {}) };
+    return { from: x.from, at: x.at.map(l => [...l]), ...(x.unsure ? { unsure: 1 } : {}), ...(x.part ? { part: 1 } : {}), ...(typeof x.was === 'string' && x.was ? { was: text(x.was, 20000) } : {}) };
   }
   function solve([scramble, solution, hand, method, t, title, result, other, filmed]) {
     const x = { t: Number.isFinite(t) && t > 0 && t < 1e14 ? t : 0, scramble: text(scramble, 1000), text: text(solution, 20000), hand: hand === 'oh' ? 'oh' : '2h' };

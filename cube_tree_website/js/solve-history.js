@@ -15,7 +15,7 @@ const SolveHistory = (() => {
     const write = (l) => { for (let n = Math.min(l.length, MAX); n > 0 || !l.length; n = n >> 1) { try { storage.setItem(key, JSON.stringify(l.slice(0, n))); if (n < l.length) dropped(); return; } catch (e) { if (!n) break; } } dropped(); };
     // the solves deleted, so that an older copy of the profile does not bring them back: { scramble: when }
     const goneKey = key.startsWith(KEY) ? `cubetree.gone${key.slice(KEY.length)}` : `${key}.gone`, gone = () => { try { return JSON.parse(storage.getItem(goneKey) || '{}') || {}; } catch (e) { return {}; } };
-    const forget = (scramble) => { try { storage.setItem(goneKey, JSON.stringify(Object.fromEntries([...Object.entries(gone()).filter(([s]) => s !== scramble), [scramble, Date.now()]].slice(-500)))); } catch (e) { /* full */ } };
+    const forget = (scramble) => { const was = read().find(x => x.scramble === scramble); try { storage.setItem(goneKey, JSON.stringify(Object.fromEntries([...Object.entries(gone()).filter(([s]) => s !== scramble), [scramble, Math.max(Date.now(), B.when(was) + 1)]].slice(-500)))); } catch (e) { /* full */ } };
     return {
       list: read,
       gone,

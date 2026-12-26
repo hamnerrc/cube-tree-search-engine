@@ -64,14 +64,15 @@ const MovePad = (() => {
     keys.append(button('\u232b', caption('pad.back'), () => { if (!apply(box, 'back')) { box.focus({ preventScroll: true }); document.execCommand('delete'); } }));
     o.ui.append(keys);
   }
-  /** box: an input or textarea for moves; after: what the switch and the pad stand behind */
-  function add(box, after = box) {
+  /** box: an input or textarea for moves; after: what the switch and the pad stand behind; words: it takes names too, so it starts with letters */
+  function add(box, after = box, words = false) {
     if (!box || boxes.has(box)) return;
+    if (words) letters.add(box);
     const ui = document.createElement('div'); ui.className = 'move-pad'; ui.hidden = true; after.after(ui); boxes.set(box, { ui }); dress(box);
   }
   const prefs = () => (((typeof cubeProfiles !== 'undefined' && cubeProfiles && cubeProfiles.active()) || {}).prefs || {});
   function start(list) {
-    for (const [id, after] of list) if (document.getElementById(id)) add(document.getElementById(id), document.querySelector(after || `#${id}`));
+    for (const [id, after, words] of list) if (document.getElementById(id)) add(document.getElementById(id), document.querySelector(after || `#${id}`), words);
     const now = () => { wanted = prefs().movePad === true; for (const b of boxes.keys()) dress(b); };
     document.addEventListener('keydown', onKey, true); SiteOptions.onChange((what) => { if (what.has('movePad')) now(); }); now();
   }
@@ -82,7 +83,7 @@ const MovePad = (() => {
     return box;
   }
   // the boxes for moves of every page, and what their switch stands behind
-  const BOXES = [['solution-input', '#editor'], ['scramble-one'], ['own-alg', '#own-form'], ['train-own', '#train-form']];
+  const BOXES = [['solution-input', '#editor'], ['scramble-one'], ['own-alg', '#own-form'], ['train-own', '#train-form'], ['alg-search', '.bar:has(#alg-search)', true]];
   if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => start(BOXES)); else start(BOXES); }
   /** before(what, fresh): called ahead of a press, fresh: a turn of its own; after(): once it is written */
   const watch = (box, before, after) => { if (box) watched.set(box, { before, after }); };

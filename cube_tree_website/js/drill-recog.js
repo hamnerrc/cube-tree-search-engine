@@ -412,7 +412,7 @@ const RecogDrill = (() => {
     cant: () => A.cant() || (READS.some(can) ? '' : caption('recog.few')),
     init: () => {},
     open: async (kind, id) => { T.only(kind === 'set' ? id : ''); now = null; recent = []; last = '';
-      if (!cues) { const r = await fetch('data/train/cues.json?v=29971877', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); cues = await r.json(); }
+      if (!cues) { const r = await fetch('data/train/cues.json?v=29971906', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); cues = await r.json(); }
       if (!await T.load()) return false;
       log().pref('how', kindOf(read()));
       return true;

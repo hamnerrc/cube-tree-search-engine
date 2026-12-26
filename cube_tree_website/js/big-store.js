@@ -15,6 +15,9 @@ const BigStore = (() => {
   const plain = x => JSON.parse(JSON.stringify(x));
 
   /** what writing does to a saved solve: the solve as it is then, the same one when nothing changed, null when there is none (left) */
+  // the moments of a video belong to the moves it came with: these are kept once others are written
+  const only = text => text.replace(/\/\/.*$/gm, '').replace(/[().…]+/g, ' ').split('\n').map(l => l.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\n');
+  const filmedAs = ({ film, text }, now) => (film && film.at && film.at.length && !film.was && text && only(text) !== only(now) ? { film: { ...film, was: text } } : {});
   function edit(was, { text, hand, t, method = '', title = '', result = 0, first = 0, group = '', other, film, who }, scramble) {
     const clean = text.trim(), as = { ...(method ? { method } : {}), title: title || undefined, result: result || undefined };
     // (the second way: '' takes it away, left out it stays as it is)
@@ -23,7 +26,7 @@ const BigStore = (() => {
     if (!clean && !(was ? was.group : group)) return null;
     // (first: brought back, with the time it had)
     if (!was) return { t: first || t, scramble, text: clean, hand, ...as, ...(group ? { group } : {}), ...(film ? { film } : {}), ...(who ? { who } : {}), ...(first ? { m: t } : {}) };
-    return was.text === clean && was.hand === hand && was.title === as.title && was.result === as.result && was.other === as.other && (who === undefined || (was.who || '') === who) && (film === undefined || film === was.film) ? was : { ...was, text: clean, hand, ...as, ...(film === undefined ? {} : { film }), ...(who === undefined ? {} : { who: who || undefined }), m: t };
+    return was.text === clean && was.hand === hand && was.title === as.title && was.result === as.result && was.other === as.other && (who === undefined || (was.who || '') === who) && (film === undefined || film === was.film) ? was : { ...was, text: clean, hand, ...as, ...(film !== undefined ? { film } : filmedAs(was, clean)), ...(who === undefined ? {} : { who: who || undefined }), m: t };
   }
 
   function open(idb, Range) {

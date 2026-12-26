@@ -22,21 +22,31 @@ const SolvesAdd = (() => {
       const event = s.event || (s.solves.filter(x => /^([URFDLB]w?['2]?\s*){12,30}$/.test(x.scramble)).length * 2 > s.solves.length ? '333' : null);
       if (!MINE.includes(event)) { others++; continue; }
       const l = s.solves.filter(x => x.scramble), dates = s.solves.map(x => x.date).filter(Boolean), n = (names.get(s.name) || 0) + 1; names.set(s.name, n);
-      const name = `csTimer ${s.name}${n > 1 ? ` (${n})` : ''}`.slice(0, 60);
+      const name = `csTimer${s.name === null ? '' : ` ${s.name}`}${n > 1 ? ` (${n})` : ''}`.slice(0, 60);
       rows.push({ name, hand: event === '333oh' || /\b(oh|one.?hand)/i.test(s.name) ? 'oh' : '2h', solves: l, all: s.solves.length, from: Math.min(...dates), to: Math.max(...dates), turns: l.filter(x => x.moves).length });
     }
     return { rows, others, skipped: skipped.reduce((n, x) => n + x.count, 0) };
   }
 
   let dlg = null;
+  function box(key) {
+    if (dlg) dlg.remove();
+    dlg = document.body.appendChild(el('dialog', 'popup export-dialog')); dlg.setAttribute('aria-labelledby', 'add-title');
+    const head = dlg.appendChild(el('div', 'popup-head')), title = head.appendChild(el('h2', '', caption(key))), close = head.appendChild(el('button', 'close-x', '×')), body = dlg.appendChild(el('div', 'export-body'));
+    title.id = 'add-title'; close.type = 'button'; close.setAttribute('aria-label', 'close'); close.addEventListener('click', () => dlg.close()); return body;
+  }
+  /** the times of csTimer, pasted as text: use(text); or as a file: pick() */
+  function ask({ use, pick }) {
+    const body = box('add.times'), text = body.appendChild(el('textarea', 'add-paste')), foot = body.appendChild(el('div', 'export-foot')), said = foot.appendChild(el('span', 'facts')), file = foot.appendChild(el('button', 'btn', caption('add.file'))), d = dlg;
+    text.id = 'add-paste'; text.rows = 6; text.placeholder = caption('add.paste'); text.setAttribute('aria-label', caption('add.paste')); text.spellcheck = false; said.setAttribute('role', 'status'); file.type = 'button'; file.id = 'add-file';
+    file.addEventListener('click', () => { d.close(); pick(); });
+    text.addEventListener('input', () => { if (look(text.value).rows.some(r => r.solves.length)) { d.close(); use(text.value); } else said.textContent = text.value.trim() ? caption('add.paste.none') : ''; });
+    d.showModal(); text.focus();
+  }
   /** asks which sessions to add, then add(solves) -> how many were new; done(group) once they are there */
   async function open(text, { method, add, done }) {
     const x = look(text);
-    if (dlg) dlg.remove();
-    dlg = document.body.appendChild(el('dialog', 'popup export-dialog'));
-    dlg.setAttribute('aria-labelledby', 'add-title');
-    const head = dlg.appendChild(el('div', 'popup-head')), title = head.appendChild(el('h2', '', caption('add.title'))), close = head.appendChild(el('button', 'close-x', '×')), body = dlg.appendChild(el('div', 'export-body'));
-    title.id = 'add-title'; close.type = 'button'; close.setAttribute('aria-label', 'close'); close.addEventListener('click', () => dlg.close());
+    const body = box('add.title');
     const note = body.appendChild(el('p', 'own-note')); note.setAttribute('role', 'status');
     const table = body.appendChild(el('div', 'add-rows')), foot = body.appendChild(el('div', 'export-foot')), said = foot.appendChild(el('span', 'facts')), go = foot.appendChild(el('button', 'btn primary'));
     go.type = 'button';
@@ -63,6 +73,6 @@ const SolvesAdd = (() => {
     });
     dlg.showModal(); (rows.length ? go : close).focus();
   }
-  return { open, look, solve };
+  return { ask, open, look, solve };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolvesAdd };

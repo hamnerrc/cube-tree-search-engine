@@ -1,4 +1,4 @@
-// The Solves page in headless Chrome: the list, reading a solve, the keys, deleting with one press and bringing back, opening on Reconstruct, a long list, a narrow page.
+// The Solves page in headless Chrome: the list, reading a solve, the keys, deleting for good once asked, opening on Reconstruct, a long list, a narrow page.
 // Not in the default run (it needs Chrome):  node test/solves-browser.js [screenshot dir]
 const assert = require('assert'), N = 700;
 const TITLED = "R U R' U' R' F R2 U' R' U' R U R' F'";
@@ -24,13 +24,19 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   // the keys
   await ev("(()=>{const r=document.querySelector('.solve-row');r.click();r.focus();return 1})()"); if (!await ev("!document.getElementById('solve-open').hidden")) await ev("document.querySelector('.solve-row').click()");
   await key('ArrowDown'); assert.strictEqual(await ev("document.querySelector('[aria-selected]').dataset.i"), '1'); await key('End'); assert.strictEqual(await ev("+document.querySelector('[aria-selected]').dataset.i"), all - 1); await key('Home'); await key('ArrowUp'); assert.strictEqual(await ev("document.querySelector('[aria-selected]').dataset.i"), '0');
-  // one deleted, and back as it was
-  const before = await stored(), top = await ev("document.getElementById('solve-list').getBoundingClientRect().top"); await key('Backspace'); if (await ev('innerWidth >= 900')) assert.strictEqual(await ev("document.getElementById('solve-list').getBoundingClientRect().top"), top, 'nothing jumps'); assert.strictEqual((await stored()).length, all - 1); assert.ok(await ev("!document.getElementById('solves-said').hidden")); assert.notStrictEqual(await text('open-title'), 'The best one'); await shot('solves-deleted');
-  await key('z'); assert.deepStrictEqual(await stored(), before); assert.strictEqual(await text('open-title'), 'The best one'); assert.ok(await ev("document.getElementById('solves-said').hidden"));
-  // several, two times, and back in turn; it is still so after a reload
-  await key(' '); await key('ArrowDown'); await key(' '); assert.strictEqual(await text('solves-delete'), 'Delete 2'); await ev("document.getElementById('solves-delete').click()"); await sleep(100); await key('Delete'); assert.strictEqual((await stored()).length, all - 3);
-  await ev("document.getElementById('solves-back').click()"); await sleep(100); assert.strictEqual((await stored()).length, all - 2); await key('z'); assert.deepStrictEqual(await stored(), before);
-  await key('Backspace'); await key('z'); await sleep(400); await go('solves.html'); await ready(); assert.deepStrictEqual(await stored(), before, 'kept');
+  // asked first: no leaves everything, yes takes it away for good, also after a reload and with its solve still open on Reconstruct
+  const say = yes => ev(`(window.asked=[],window.confirm=t=>{asked.push(t);return ${yes}},1)`), before = await stored(), top = await ev("document.getElementById('solve-list').getBoundingClientRect().top");
+  await say(false); await key('Backspace'); assert.deepStrictEqual(await stored(), before); assert.match(await ev('asked[0]'), /^Delete this solve\? This can't be undone/);
+  await say(true); await key('Backspace'); assert.strictEqual((await stored()).length, all - 1); if (await ev('innerWidth >= 900')) assert.strictEqual(await ev("document.getElementById('solve-list').getBoundingClientRect().top"), top, 'nothing jumps');
+  await ev("(document.querySelector('.solve-row').focus(),1)"); await key('Home'); await key(' '); await key('ArrowDown'); await key(' '); assert.strictEqual(await text('solves-delete'), 'Delete 2'); await say(true); await ev("document.getElementById('solves-delete').click()"); await sleep(100); assert.match(await ev('asked[0]'), /^Delete 2 solves/); assert.strictEqual((await stored()).length, all - 3);
+  // a solve dated in the future, and deleted straight before the page closes
+  await ev(`(SolveHistory.open(siteStorage,profileKey(SolveHistory.KEY)).save("R U F","R U // cross",'2h',Date.now()+9e6,'CFOP',{title:'ahead'}),1)`); await sleep(300); await go('solves.html'); await ready(); assert.strictEqual((await stored()).length, all - 2);
+  await say(true); await ev("(()=>{[...document.querySelectorAll('.solve-row')].find(x=>/ahead/.test(x.textContent)).click();if(document.getElementById('open-title').textContent!=='ahead')throw Error('another');document.getElementById('open-delete').click();return 1})()"); await go('solves.html'); await ready(); await sleep(300); assert.strictEqual((await stored()).length, all - 3, 'stays deleted'); assert.ok(!(await stored()).some(x => x[5] === 'ahead'));
+  // opened on Reconstruct, deleted here, and Reconstruct opened again: not written down once more
+  await ev("(SolveHistory.open(siteStorage,profileKey(SolveHistory.KEY)).save("+JSON.stringify(TITLED)+",\"R U R' U'\\nR' F\",'2h',Date.now(),'CFOP',{title:'The best one',result:5.4}),1)"); await sleep(300); await go('solves.html'); await ready(); const openIt = "(()=>{const r=[...document.querySelectorAll('.solve-row')].find(x=>/The best one/.test(x.textContent));if(!r)throw Error('no row');r.click();if(document.getElementById('open-title').textContent!=='The best one')throw Error('another');return 1})()";
+  await ev(openIt); await ev("document.getElementById('open-go').click()"); await sleep(500); await until("document.getElementById('solution-input') && document.getElementById('solution-input').value", 20000); await sleep(500);
+  await go('solves.html'); await ready(); await ev(openIt); await say(true); await ev("document.getElementById('open-delete').click()"); await sleep(200); await go('solver.html'); await until("document.getElementById('solution-input')", 20000); await sleep(1500); await go('solves.html'); await ready(); assert.ok(!(await stored()).some(x => x[5] === 'The best one'), 'not back from Reconstruct');
+  await ev("(SolveHistory.open(siteStorage,profileKey(SolveHistory.KEY)).save("+JSON.stringify(TITLED)+",\"R U R' U'\\nR' F\",'2h',Date.now()+1000,'CFOP',{title:'The best one',result:5.4}),1)"); await sleep(300); await go('solves.html'); await ready(); await ev(openIt);
   // opened on Reconstruct, with its title and result
   if (await ev("document.getElementById('solve-open').hidden")) await ev("document.querySelector('.solve-row').click()");
   await ev("document.getElementById('open-go').click()"); await sleep(500); await until("document.getElementById('solution-input') && document.getElementById('solution-input').value", 20000);

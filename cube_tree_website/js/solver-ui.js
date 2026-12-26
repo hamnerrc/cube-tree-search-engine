@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29971877').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29971906').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -283,7 +283,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const share = $('share-btn');
     if (share) share.addEventListener('click', () => {
       const session = sessions.get(activeIndex);
-      if (session) shareSolves(share, 'Share', [{ scramble: session.scramble, text: editor.value.trim(), hand: hand(), method: methodFor(session._method, hand()), title: session._title, result: session._result, t: Date.now() }]);
+      if (session) shareSolves(share, 'Share', [{ scramble: session.scramble, text: editor.value.trim(), hand: hand(), method: methodFor(session._method, hand()), title: session._title, result: session._result, t: Date.now(), film: filmOf(session) }]);
     });
     const whole = $('solve-btn');
     if (whole) whole.addEventListener('click', () => { if (writing) stopWriting(); else writeSolve(); });
@@ -344,7 +344,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (odd) { note.textContent = caption('solve.scramble.odd', { move: odd.tok }); return; }
       close();
       if (!typed || typed === cleanScramble(text.textContent)) return;
-      openSolve({ scramble: typed, text: editor.value.trim(), hand: hand(), method: (sessions.get(activeIndex) || {})._method });
+      openSolve({ scramble: typed, text: editor.value.trim(), hand: hand(), method: (sessions.get(activeIndex) || {})._method, film: filmOf(sessions.get(activeIndex)) });
     };
     text.addEventListener('click', () => { if (String(getSelection()).trim()) return; box.value = text.textContent.trim(); text.hidden = true; box.hidden = false; box.focus(); box.select(); });
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } else if (e.key === 'Escape') close(); });
@@ -1036,10 +1036,15 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
 
   // the moves on the cube at the speed of the times shown, with the stops between the steps
+  // the moments of a solve from a video, with the moves they belong to: as kept, or as it came here
+  function filmOf(session) {
+    const x = session && history_().list().find(y => y.film && y.scramble === cleanScramble(session.scramble)), f = x ? { ...x.film, was: x.film.was || x.text } : session && session._film;
+    return f && !f.blank && (f.at || []).length ? f : undefined;
+  }
   function playRhythm() {
     if (typeof Rhythm === 'undefined' || previewing) return null;
     // (a solve from a video, as it was turned there)
-    const now = sessions.get(activeIndex), kept = now && history_().list().find(x => x.film && !x.film.blank && x.scramble === cleanScramble(now.scramble)), seen = kept && Rhythm.filmed(editor.value, kept.film.at);
+    const film = filmOf(sessions.get(activeIndex)), seen = film && Rhythm.filmed(editor.value, film.at, film.was);
     if (seen && seen.length === player.length) return seen;
     const part = (from, to, label) => ({ moves: player.tokens.slice(from, to).join(' '), label }), steps = [];
     let at = 0;
@@ -1488,7 +1493,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29971877', 'js/paint-photo.js?v=29971877', 'js/paint-photo-ui.js?v=29971877', 'js/paint-cube-ui.js?v=29971877'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29971906', 'js/paint-photo.js?v=29971906', 'js/paint-photo-ui.js?v=29971906', 'js/paint-cube-ui.js?v=29971906'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();
@@ -1535,6 +1540,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (x.result !== undefined) session._result = x.result;
     if (x.hand) session._hand = x.hand;
     if (x.other !== undefined) session._other = x.other;
+    session._film = x.film && { ...x.film, was: x.film.was || x.text };
     if (at !== activeIndex) session._text = x.text;
     scrambleController.activeIndex = at;
     scrambleController.render();
@@ -1561,7 +1567,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       const here = sessions.get(activeIndex);
       // (a written solve has its hand)
       if (here && here._text !== undefined) here._hand = here._text.trim() ? here._hand || hand() : undefined;
-      if (here && here._text !== undefined) history_().save(here.scramble, here._text, here._hand || hand(), Date.now(), methodFor(here._method, here._hand || hand()), { title: here._title, result: here._result, other: here._other });
+      // (deleted among the solves meanwhile, and not written on since: it stays deleted)
+      const H = history_(), deleted = here && here._text && here._text === here._kept && H.gone && H.gone()[here.scramble] && !H.list().some(x => x.scramble === here.scramble);
+      // (an empty box takes a kept solve away only where its moves were cleared here)
+      const nothing = here && !(here._text || '').trim() && !(here._kept || '').trim();
+      if (here && here._text !== undefined && !deleted && !nothing) { here._kept = here._text; H.save(here.scramble, here._text, here._hand || hand(), Date.now(), methodFor(here._method, here._hand || hand()), { title: here._title, result: here._result, other: here._other, ...(here._film && !H.list().some(x => x.scramble === here.scramble) ? { film: here._film } : {}) }); }
       const others = {}, texts = {}, methods = {}, titles = {}, results = {}, hands = {};
       for (const [idx, session] of sessions.entries()) {
         if (session._text) texts[idx] = session._text;
@@ -1605,7 +1615,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     for (const [idxStr, text] of Object.entries(saved.texts || {})) {
       const idx = Number(idxStr);
       if (!Number.isInteger(idx) || idx < 0 || idx >= n) continue;
-      getOrCreateSession(idx)._text = String(text);
+      const session = getOrCreateSession(idx); session._text = session._kept = String(text);
     }
   }
 

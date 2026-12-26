@@ -15,9 +15,10 @@ const Critique = (() => {
       const toks = moves(l), at = from; from += toks.length;
       if (toks.some(turning)) { lines.push({ name: (l.split('//')[1] || '').replace(/\(.*?\)/, '').trim(), toks, from: at, held }); held = []; } else held = [...held, ...toks];
     }
-    if (lines.length !== x.film.at.length) return null;
+    const at = x.film.was && typeof Rhythm !== 'undefined' ? Rhythm.times(x.text, x.film.at, x.film.was) : x.film.at;
+    if (!at || lines.length !== at.length) return null;
     // (the turn missing when the timer was stopped)
-    return { solve: x, steps: lines.map((s, i) => ({ ...s, at: x.film.at[i].map(t => x.film.from + t) })).filter(s => s.name !== '+2') };
+    return { solve: x, steps: lines.map((s, i) => ({ ...s, at: at[i].map(t => x.film.from + t) })).filter(s => s.name !== '+2') };
   }
   // the move of the text that a moment stands before: `after` of the step's turns are done
   function place(step, after = 0) { const turns = step.toks.map((t, i) => (turning(t) ? i : -1)).filter(i => i >= 0), k = Math.round(after * turns.length / step.at.length); return step.from + (k >= turns.length ? step.toks.length : k ? turns[k - 1] + 1 : 0); }

@@ -22,7 +22,7 @@ const SolvesCube = (() => {
   }
   // as it was turned in its video; without one, as fast as such a solve is likely to be turned in the time it took
   function rhythm() {
-    const x = open, seen = x.film && !x.film.blank ? Rhythm.filmed(x.text, x.film.at) : null; if (seen && seen.length === player.length) return seen;
+    const x = open, seen = x.film && !x.film.blank ? Rhythm.filmed(x.text, x.film.at, x.film.was) : null; if (seen && seen.length === player.length) return seen;
     const parts = steps.map(s => ({ moves: player.tokens.slice(s.from, s.to).join(' '), label: s.name })), hand = x.hand || '2h';
     try { const l = Rhythm.solve(parts, AlgData.sets(), hand, 1); return l && l.length === player.length ? l.map(({ wait, ms }) => { const k = x.result ? x.result / Rhythm.total(l) : Pace.factor(hand); return { wait: wait * k, ms: ms * k }; }) : null; } catch (e) { return null; }
   }
