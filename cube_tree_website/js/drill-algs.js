@@ -200,7 +200,7 @@ const AlgsDrill = (() => {
     if (!it || it.phase === 'wait') return { phase: 'wait', cube: false, question: caption('drill.loading'), hint: '', answer: '' };
     const o = inOnce() && left(), hint = o ? caption(o.left.length ? 'once.left' : 'once.back', { n: o.left.length || o.back.length }) : '';
     if (it.parts) {
-      if (it.phase === 'scramble') return { phase: it.phase, cube: false, long: true, question: el('span', 'frame-moves', it.scramble), hint: caption('drill.hint.scramble'), answer: '' };
+      if (it.phase === 'scramble') return { phase: it.phase, cube: false, long: true, question: ScrambleTricks.write(el('span', 'frame-moves'), it.scramble), hint: caption('drill.hint.scramble'), answer: '' };
       return { phase: it.phase, cube: it.phase === 'done', question: it.phase === 'do' ? caption('drill.ask.solve') : it.parts.map(T.nameOf).join(', '), hint, answer: it.phase === 'done' ? paintCube(it) : '' };
     }
     if (it.phase === 'see') return { phase: 'see', question: caption('drill.ask.alg'), hint, answer: '' };

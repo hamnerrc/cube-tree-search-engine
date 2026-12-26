@@ -567,9 +567,9 @@ module.exports = { instrumentedSource, trace };
   }
   // two-handed: the grip marks before each move, [[{ glyph, hand }], ...]; null when the alg cannot be traced
   const grips = new Map();
-  function marks(alg) {
-    if (!grips.has(alg)) { const r = model('2h').trace(alg); grips.set(alg, r && alg.split(' ').map((t, i) => (r.marks[i] || []).map(m => ({ glyph: m.glyph, hand: m.hand })))); }
-    return grips.get(alg);
+  function marks(alg, all = false) {
+    const key = all ? alg + ' all' : alg; if (!grips.has(key)) { const r = model('2h').trace(alg, !all); grips.set(key, r && alg.split(' ').map((t, i) => (r.marks[i] || []).map(m => ({ glyph: m.glyph, hand: m.hand })))); }
+    return grips.get(key);
   }
   return { model, seconds, marks, whole: hand => WHOLE[hand] || null };
 })();

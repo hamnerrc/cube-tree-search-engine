@@ -109,7 +109,7 @@ const CompPage = (() => {
     const resting = phase === 'ready' || phase === 'over';
     $('comp-name').textContent = [round.name || caption(round.link ? 'comp.link' : 'comp.random'), round.hand === 'oh' ? 'OH' : ''].filter(Boolean).join(' · ');
     $('comp-count').textContent = phase === 'over' ? '' : caption('comp.solve', { n: Math.min(n + 1, C.SOLVES), of: C.SOLVES });
-    $('comp-scramble').textContent = phase === 'over' ? '' : round.scrambles[n];
+    ScrambleTricks.write($('comp-scramble'), phase === 'over' ? '' : round.scrambles[n]);
     $('comp-time').dataset.go = ''; if (!['inspect', 'held'].includes(phase)) $('comp-time').dataset.warn = '';
     if (resting) $('comp-time').textContent = phase === 'over' ? C.show(C.average(times())) : last ? C.show(times()[n - 1]) : '0.00';
     if (phase === 'run') $('comp-time').textContent = caption('comp.running');
@@ -166,7 +166,7 @@ const CompPage = (() => {
     if (round) { phase = round.solves.length >= C.SOLVES ? 'over' : 'ready'; delete round.late; }
     choices(); paint();
     await arrived(); paint();
-    fetch('data/finals.json?v=29972127').then(r => r.json()).then((x) => { finals = x; choices(); if (link) $('comp-from').value = 'link'; paint(); }).catch(() => null);
+    fetch('data/finals.json?v=29972139').then(r => r.json()).then((x) => { finals = x; choices(); if (link) $('comp-from').value = 'link'; paint(); }).catch(() => null);
     $('comp-start').addEventListener('click', start);
     // (one line on a phone, a list elsewhere)
     { const narrow = matchMedia('(max-width: 760px), (pointer: coarse)'), size = () => { $('comp-from').size = narrow.matches ? 1 : 20; }; narrow.addEventListener('change', size); size(); }

@@ -735,6 +735,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .compare-foot { display: flex; gap: 6px; margin-top: 6px; }
 .compare-says { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line-2);  }
 .grip { color: var(--accent);  }
+.grip-mark { font-style: normal; color: var(--accent); } .grip-mark::before { content: attr(data-mark); white-space: pre; }
 .grip-key { margin: 6px 0 0; font-size: var(--small); color: var(--dim); }
 .alg-move.sub .alg { padding-left: 14px; }
 .alg-move .star { align-self: stretch; border: none; background: none; cursor: pointer; color: var(--dim); padding: 0; font-size: var(--small); }

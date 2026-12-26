@@ -29,6 +29,7 @@ const OptionsDrawer = (() => {
       + field('Cube', choice('plastic-select', 'cube', [['black', 'Black'], ['white', 'White'], ['stickerless', 'Stickerless']]))
       + field('Animation speed <output id="anim-readout"></output>', `<input type="range" class="slider" id="anim-speed" min="0" max="${ANIM_SPEEDS.length - 1}" step="1" aria-label="animation speed">`)
       + opt('id="next-arrow"', 'Arrow for the next turn', t('arrow'))
+      + opt('id="scramble-tricks"', 'Fingertricks of scrambles', t('tricks'))
       + opt('id="ghost-text"', 'Suggestion in the solution box', t('ghost'))
       + `<details class="fold" id="step-names"><summary><span class="name">Step names</span></summary><p class="hint">${t('names.hint')}</p><div class="row"></div></details>`,
     steps: () => `<div class="field"><span class="name">Cross colors</span><div class="row" id="colors-group" role="group" aria-label="cross colors">${['White', 'Yellow', 'Green', 'Blue', 'Red', 'Orange'].map(c => box(c.toLowerCase(), c)).join('')}</div><span class="desc" id="colors-worth" hidden></span></div>`
@@ -94,7 +95,7 @@ const OptionsDrawer = (() => {
     const speed = ANIM_SPEEDS[Number($('anim-speed').value)];
     $('anim-readout').textContent = speed ? `${speed}×` : t('anim.none');
     $('ghost-text').checked = p.ghost !== false;
-    $('next-arrow').checked = p.arrow === true;
+    $('next-arrow').checked = p.arrow === true; $('scramble-tricks').checked = p.scrambleTricks === true;
     $('familiar').checked = p.familiar === true;
     $('cancel').checked = p.cancel !== false;
     $('move-pad').checked = p.movePad === true;
@@ -140,6 +141,7 @@ const OptionsDrawer = (() => {
     on('anim-speed', e => setPref({ animSpeed: ANIM_SPEEDS[Number(e.value)] }), 'input');
     on('ghost-text', e => setPref({ ghost: e.checked }));
     on('next-arrow', e => setPref({ arrow: e.checked }));
+    on('scramble-tricks', e => setPref({ scrambleTricks: e.checked }));
     on('cancel', e => setPref({ cancel: e.checked }));
     on('familiar', e => setPref({ familiar: e.checked }));
     on('move-pad', e => setPref({ movePad: e.checked }));

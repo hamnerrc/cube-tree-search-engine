@@ -91,7 +91,7 @@ const StepsDrill = (() => {
   const nextOwn = () => OwnSteps.due(log, Hand.get())[0] || null;
   const nearOn = () => !mineOn && step === 'xcross' && log.pref('near') === true;
   async function makeNear() {
-    if (!near) { const r = await fetch('data/train/near.json?v=29972127', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
+    if (!near) { const r = await fetch('data/train/near.json?v=29972139', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
     const found = log.data.steps.filter(r => r.near && r.own !== null).length, third = Math.ceil(near.length / 3), l = near.slice(Math.min(2, Math.floor(found / 5)) * third).slice(0, third), of = colors();
     const [scramble, more] = l[Math.floor(Math.random() * l.length)];
     return { scramble: M(Train.scrambleFor(scramble, of[Math.floor(Math.random() * of.length)] || 'white')), more };
@@ -279,7 +279,7 @@ const StepsDrill = (() => {
     const it = now;
     if (!it) return { phase: 'wait', cube: false, question: caption(level() === 'any' || nearOn() ? 'drill.loading' : 'train.making'), hint: '', answer: '' };
     const kind = [it.mine ? caption('own.is', { step: stepName(it.step) }) : it.asked ? caption('ask.is', { step: stepName(it.step) }) : it.day ? caption('train.daily.of', { day: it.day }) : caption('train.scramble'), it.hold ? caption('train.thenHold', { hold: it.hold }) : ''].filter(Boolean).join('. ');
-    return { phase: it.shown ? 'done' : it.t1 ? 'do' : 'see', long: true, question: el('span', 'frame-moves', it.scramble), hint: it.shown ? (it.more === undefined ? '' : it.more * pace(it.hand) < 0.005 ? caption('steps.near.none') : caption('steps.near.more', { t: (it.more * pace(it.hand)).toFixed(2) })) : [kind, ...hintsOf(it).slice(0, hints)].join('\u2002·\u2002'), answer: it.shown ? [...best(it), ownForm(it)] : '' };
+    return { phase: it.shown ? 'done' : it.t1 ? 'do' : 'see', long: true, question: ScrambleTricks.write(el('span', 'frame-moves'), it.scramble), hint: it.shown ? (it.more === undefined ? '' : it.more * pace(it.hand) < 0.005 ? caption('steps.near.none') : caption('steps.near.more', { t: (it.more * pace(it.hand)).toFixed(2) })) : [kind, ...hintsOf(it).slice(0, hints)].join('\u2002·\u2002'), answer: it.shown ? [...best(it), ownForm(it)] : '' };
   }
   function foot() {
     if (!now) return { go: '' };
@@ -325,7 +325,7 @@ const StepsDrill = (() => {
     bringBack: (id) => { log.bringBack(id); after(); },
     again: (id) => {
       const r = log.session(Hand.get()).find(x => x.id === id), [, scramble, hold = ''] = r.scramble.match(/^([^(]*)(?:\((.*)\))?$/);
-      TrainFrame.again({ question: el('span', 'frame-moves', r.scramble), long: true, facelets: faceOf({ scramble: scramble.trim(), hold }), alg: r.moves, back: true, answer: el('p', 'drill-note', [`${stepName(r.step)}:`, [r.turn ? caption('train.history.turned', { t: r.turn.toFixed(2) }) : '', lostOf(r) || caption('train.history.best', { best: secs(r.best) })].filter(Boolean).join(', ')].join(' ')) });
+      TrainFrame.again({ question: ScrambleTricks.write(el('span', 'frame-moves'), r.scramble), long: true, facelets: faceOf({ scramble: scramble.trim(), hold }), alg: r.moves, back: true, answer: el('p', 'drill-note', [`${stepName(r.step)}:`, [r.turn ? caption('train.history.turned', { t: r.turn.toFixed(2) }) : '', lostOf(r) || caption('train.history.best', { best: secs(r.best) })].filter(Boolean).join(', ')].join(' ')) });
     },
   };
 
@@ -342,7 +342,7 @@ const StepsDrill = (() => {
       log.open();
       // (another tab: answers given or taken out there)
       addEventListener('storage', (e) => { if (e.key === profileKey('cubetree.train') && log.fresh() && TrainFrame.drill && TrainFrame.drill.steps) after(); });
-      const r = await fetch('data/train/steps.json?v=29972127', { cache: 'no-cache' });
+      const r = await fetch('data/train/steps.json?v=29972139', { cache: 'no-cache' });
       if (!r.ok) throw new Error(r.status);
       DATA = await r.json();
       STEPS = DATA.steps;

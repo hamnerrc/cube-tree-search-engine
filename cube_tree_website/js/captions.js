@@ -889,6 +889,7 @@ const CAPTIONS = {
   'settings.colors.six': 'A second color, opposite the first, takes up to {two} s off a solve {who}, all six up to {six} s.',
   'settings.cancel': "When a step ends with R' and the next begins with R, neither is turned: both are left out of the move count, the times and the order of the suggestions.",
   'settings.familiar': 'One suggestion for each cross or pair made only of runs of moves that pros turn themselves. The others stay as they are.',
+  'settings.tricks': 'CubeRoot notation: ↑ thumb on U, ↓ thumb on D, · thumb back on F. A mark with a space after it is the left hand.',
   'settings.arrow': 'Shown on the cube. Pick a suggestion or an alg, then tap the cube or press space after every turn.',
   'settings.ghost': 'The next step in gray ahead of the cursor; Tab takes it.',
   'settings.multislot': 'Steps that solve two or more pairs at once.',

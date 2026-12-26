@@ -108,7 +108,7 @@ const scrambleController = {
             indexNode.max = this.sequenceList.length;
         }
         if (displayNode) {
-            displayNode.textContent = this.sequenceList[this.activeIndex] ?? '';
+            ScrambleTricks.write(displayNode, this.sequenceList[this.activeIndex] ?? '');
         }
         const countNode = document.getElementById('scramble-pos');
         if (countNode) countNode.textContent = `${this.activeIndex + 1}/${this.sequenceList.length}`;
