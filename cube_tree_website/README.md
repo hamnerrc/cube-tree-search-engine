@@ -56,6 +56,24 @@ trains them, the steps and the look-ahead between them.
   and never sent or stored. What is looking and what is turning comes from
   the time model at the pace of that solve ("~"), unless the first turn of
   the step is marked too. The cube shows the position the next mark is for.
+- **Solves out of a video** (Solves, *Add a video*; several at once are one
+  average; `js/film-worker.js` leads the parts, each `film-*.js` says what it
+  does): two small models find the cube and read its stickers in every
+  picture, a third the palms (one hand or two). The film is cut where the cube
+  is solved, and the turns between are searched for (`film/film-search.wasm`);
+  a solve counts only when its turns lead from the cube seen before it to a
+  solved one, and is marked unsure when another reading comes close.
+  Everything stays on the device, and the video is never stored. The surest
+  solves come first, partly while the film is still being looked at; Stop
+  keeps those read. A solve whose turns cannot be read keeps its time, its
+  pauses and, if the cube was seen clearly, its scramble. A csTimer file
+  given with it settles times, scrambles, +2 and wrong scrambles.
+- **The critique of filmed solves** (`js/critique.js`, `js/film-coach.js`,
+  `js/film-habits.js`): the one thing that costs this solver the most, at most
+  two more, each with the moments to look at. Only what differs from solvers
+  of their speed or from their own other solves; general advice is in the
+  Trainer's *Tips*. Own solves and those of others, 2H and OH, and every
+  method are kept apart.
 - **Cube in hand** (beside New scramble; `js/paint-cube-ui.js`,
   `js/paint-cube.js`): the stickers of a real cube are entered by tapping or
   with W Y G B R O. What the known ones force is filled in and marked, an

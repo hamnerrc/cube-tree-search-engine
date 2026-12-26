@@ -483,7 +483,12 @@ const FilmRead = (() => {
    */
   function beginning(o, u, E, prev, p) {
     const T = o.t.length; let from = 0; if (prev > 0) { from = lower(o.t, prev); while (from < T && !(u[from] < .8)) from++; }
-    const least = from < T ? o.t[from] : E, b = inspection(o, u, E, prev, p); if (b && b.fit > STILL && !crossed(cubes(b.A, 1, 2000).Z[0])) return b;
+    const least = from < T ? o.t[from] : E, b = inspection(o, u, E, prev, p), good = x => x && x.fit > STILL && !crossed(cubes(x.A, 1, 2000).Z[0]), unseen = x => x.n.reduce((k, v) => k + (v < 5), 0);
+    if (good(b)) {
+      // (the first fast turns show so little that nothing in them disagrees: the cube just before them, seen from more sides, is the one)
+      const x = unseen(b) > 1 && b.a - 2500 > least ? inspection(o, u, b.a + 3500, Math.max(prev, b.a - 13500), p, Math.max(least, b.a - 13500)) : null;
+      return x && x.a < b.a && b.a - x.c < 2000 && unseen(x) < unseen(b) && good(x) ? x : b;
+    }
     let limit = b ? b.a : E, best = null;
     while (limit - 2500 > least && limit > E - 180000) {
       const x = inspection(o, u, limit + 3500, Math.max(prev, limit - 13500), p, Math.max(least, limit - 13500)); if (!x) { limit -= 13500; continue; }

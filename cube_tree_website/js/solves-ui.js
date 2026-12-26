@@ -58,7 +58,7 @@
   }
   async function addTimes(file) {
     if (!file || !film) return; const near = film.near;
-    try { await load('js/cstimer-file.js?v=29971280'); await load('js/solves-add.js?v=29971280'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29971342'); await load('js/solves-add.js?v=29971342'); } catch (e) { return; }
     const l = SolvesAdd.look(await file.text()).rows.flatMap(r => r.solves).map(x => kept(SolvesAdd.solve(x, '', '2h', ''))).filter(readable); if (!film) return;
     if (l.length) { run.times = l; tellTimes(l, near); } timesSaid = caption(!l.length ? 'film.times.none' : l.length === 1 ? 'film.times.one' : 'film.times.n', { n: l.length.toLocaleString() }); ask();
   }
@@ -104,7 +104,7 @@
   const SEARCH = ['alg-tools', 'alg-data', 'time-model', 'solve-time', 'random-state-scramble', 'scrambles', 'step-search', 'train', 'method-guide', 'alg-sets', 'last-layer', 'solve-batch'];
   async function best() {
     if (shared) return;
-    try { for (const s of SEARCH) await load(`js/${s}.js?v=29971280`); } catch (e) { return; }
+    try { for (const s of SEARCH) await load(`js/${s}.js?v=29971342`); } catch (e) { return; }
     if (SolveBatch.running()) return;
     if (looking) { looking = null; SolveBatch.stop(); }
     const h = Hand.get(), line = $('batch-line'), words = line.querySelector('span');
@@ -139,10 +139,10 @@
     // (while solves are read, a first press keeps those read by then)
     let solving = 0; stop.onclick = () => { if (solving === 1 && film) { solving = 2; now.next.length = 0; film.postMessage({ enough: true }); tell('film.stopping'); return; } now.next.length = 0; end(); if (now.n) showFilm(now.group); line.hidden = true; };
     try {
-      for (const s of ['stay-awake', 'random-state-scramble', 'film-hands', 'film-timer', 'scramble-slip', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29971280`);
-      const model = await (await fetch('data/film-write.json?v=29971280')).json(), hand = Hand.get().slice(0, 2);
+      for (const s of ['stay-awake', 'random-state-scramble', 'film-hands', 'film-timer', 'scramble-slip', 'film-write', 'film-solve', 'film-solves']) await load(`js/${s}.js?v=29971342`);
+      const hand = Hand.get().slice(0, 2); let over = null, group = '';
       if (opening !== me) return;      // (stopped while it was still loading)
-      film = new Worker('js/film-worker.js?v=29971280'); film.near = file.lastModified || Date.now(); ask();
+      film = new Worker('js/film-worker.js?v=29971342'); film.near = file.lastModified || Date.now(); ask();
       film.onerror = (e) => { end(); tell('film.failed.error'); document.documentElement.dataset.film = String(e.message); };
       const heard = async (x) => {
         Awake.on(); if (solving === 2 && x.stage === 'solve') return;
@@ -151,15 +151,17 @@
         else if (x.stage === 'solve') { if (x.i > 1) solving = 1; tell(x.left === undefined ? 'film.solve.first' : 'film.solve', { i: x.i, n: x.of, left: minutes(x.left || 0) }); }
         else if (x.stage === 'failed') { end(); if (nextFilm()) return; if (now.n) { showFilm(now.group); return; } tell(`film.failed.${x.why}`); if (x.text) console.warn(x.text); document.documentElement.dataset.film = x.text || x.why; }
         else if (x.stage === 'done') {
-          let group = now.group || name, k = 2; const names = new Set(store().list().map(y => y.group)); while (!now.group && names.has(group)) group = `${name} (${k++})`; now.group = group;
-          const { solves, unread } = FilmSolves.of(x.list, { model, group, hand, who: filmWho, timed: now.times || timed, first: now.n, date: file.lastModified || Date.now() }), at = unread.map(ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`).join(', ');
+          over = x; group = now.group || name; let k = 2; const names = new Set(store().list().map(y => y.group)); while (!now.group && names.has(group)) group = `${name} (${k++})`; now.group = group;
+          film.postMessage({ write: { group, hand, who: filmWho, timed: now.times || timed, first: now.n, date: file.lastModified || Date.now() } });
+        } else if (x.stage === 'written') {
+          const { solves, unread } = x, at = unread.map(ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`).join(', ');
           // times that are here already get their moves; one scrambled wrong gets the scramble that was on the cube
           const had = new Map(store().list().filter(y => !y.film && !y.text).map(y => [y.scramble, y])), H = store(), was = y => had.get(y.film.timer), fresh = solves.filter(y => !was(y)), notes = solves.flatMap((y, i) => [y.film.slip ? slipText(y.film.slip) : '', y.film.plus2 ? caption('film.plus2') : '', y.film.blank ? caption(y.film.lost ? 'film.blank.lost' : 'film.blank') : ''].filter(Boolean).map(z => [now.n + i + 1, z])),
             slips = [...new Set(notes.map(z => z[1]))].map(z => `${notes.filter(y => y[1] === z).map(y => y[0]).join(', ')}: ${z}`);
           for (const y of solves) { const w = was(y); if (!w) continue; const same = w.scramble === y.scramble; if (!same) { H.remove(w.scramble); await Records.here.add([{ ...y, title: w.title || '', group: w.group || group, who: y.who === 'other' ? 'other' : '' }]); } else H.save(y.scramble, y.text, y.hand, Date.now(), y.method || w.method || '', { title: w.title || '', result: y.result, film: y.film, who: y.who === 'other' ? 'other' : '' }); }
-          await Records.here.add(fresh); now.n += solves.length; now.read = (now.read || 0) + solves.filter(y => y.text).length; now.said.push(...[unread.length && !x.list.every(y => y.open) ? `${now.of > 1 ? `${caption('film.which', { i: now.of - now.next.length, n: now.of })} ` : ''}${caption('film.unread', { at })}` : '', ...slips].filter(Boolean));
+          await Records.here.add(fresh); now.n += solves.length; now.read = (now.read || 0) + solves.filter(y => y.text).length; now.said.push(...[unread.length && !over.part ? `${now.of > 1 ? `${caption('film.which', { i: now.of - now.next.length, n: now.of })} ` : ''}${caption('film.unread', { at })}` : '', ...slips].filter(Boolean));
           const left = now.next.length, none = !now.n && !now.said.length; if (!left) words.textContent = [none ? caption('film.done.none') : solves.length && solves[0].film.part && now.of === 1 ? caption('film.done.part') : now.read || !now.n ? caption(now.read === 1 ? 'film.done.one' : 'film.done', { n: now.read }) : '', ...now.said].filter(Boolean).join(' ');
-          document.documentElement.dataset.film = JSON.stringify({ ...x.spent, on: x.on, pictures: x.pictures, read: x.read });
+          document.documentElement.dataset.film = JSON.stringify({ ...over.spent, on: over.on, pictures: over.pictures, read: over.read });
           end(); if (nextFilm()) return; if (now.n) showFilm(solves.length && !fresh.length && was(solves[0]).group || group);
         }
       };
@@ -175,7 +177,7 @@
     if (!file || shared) return;
     if (isFilm(file)) { addFilms([file]); return; }
     if (film) { addTimes(file); return; }
-    try { await load('js/cstimer-file.js?v=29971280'); await load('js/solves-add.js?v=29971280'); } catch (e) { return; }
+    try { await load('js/cstimer-file.js?v=29971342'); await load('js/solves-add.js?v=29971342'); } catch (e) { return; }
     SolvesAdd.open(await file.text(), {
       method: hand => (((profile() || {}).answers || {}).method || {})[hand] || '',
       add: l => Records.here.add(l),
@@ -210,21 +212,23 @@
     const box = $('solve-critique'), film = list.filter(x => x.film && x.text && !x.film.part && !x.film.blank); critique = on && film.length > 0; if (critique && numbers) showNumbers(false);
     $('solves-critique').hidden = !film.length; $('solves-critique').setAttribute('aria-pressed', String(critique)); box.hidden = !critique; $('solve-open').hidden = critique || numbers || !list[at];
     if (!critique) return;
-    try { for (const s of ['time-model', 'rhythm', 'solve-time', 'film-coach', 'film-habits', 'critique']) await load(`js/${s}.js?v=29971280`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { for (const s of ['time-model', 'rhythm', 'solve-time', 'film-coach', 'film-habits', 'critique']) await load(`js/${s}.js?v=29971342`); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (!critique) return;
     // (habits are one solver's, with one method and hand: the most there are of)
     const every = film.filter(x => !picked.size || picked.has(x.scramble)), sort = x => `${x.who || ''}|${x.hand}|${methodOf(x)}`, n = new Map(); for (const x of every) n.set(sort(x), (n.get(sort(x)) || 0) + 1);
     const most = [...n].sort((a, b) => b[1] - a[1])[0], some = every.filter(x => most && sort(x) === most[0]).sort((a, b) => (a.t || 0) - (b.t || 0)), of = n.size > 1 ? caption('critique.only', { n: some.length, of: every.length, what: `${methodOf(some[0])} ${some[0].hand === 'oh' ? 'OH' : '2H'}` }) : '';
-    const show = (busy = false) => Critique.draw(box, some, { go: (x, move) => { select(list.findIndex(y => y.scramble === x.scramble)); SolvesCube.seek(move); }, better: (i, k) => (ways.get(keyOf(filmed[i].solve)) || [])[k] || null, caseOf: (i, k) => (cases.get(keyOf(filmed[i].solve)) || [])[k] || '', busy, of, model: (toks) => { const l = Rhythm.turns([{ moves: toks.join(' ') }], some[0].hand === 'oh' ? 'oh' : '2h'); return l && l.map(y => y.ms); } });
+    const show = (busy = false) => Critique.draw(box, some, { go: (x, move) => { select(list.findIndex(y => y.scramble === x.scramble)); SolvesCube.seek(move); }, better: (i, k) => (ways.get(keyOf(filmed[i].solve)) || [])[k] || null, caseOf: (i, k) => (cases.get(keyOf(filmed[i].solve)) || [])[k] || '', busy, of, model: toks => paceOf(toks.join(' '), some[0].hand === 'oh' ? 'oh' : '2h') });
     const filmed = some.map(Critique.read).filter(Boolean), todo = filmed.filter(x => !x.solve.film.unsure && !ways.has(keyOf(x.solve)));
     show(todo.length > 0); if (todo.length) lookForWays(todo, some, show); nameCases(filmed, () => { if (critique && shownFor === filmed) show(looking !== null); }); shownFor = filmed;
   }
+  // the time model's ms of each move, worked out once
+  const paces = new Map(), paceOf = (moves, hand) => { const k = `${hand} ${moves}`; if (!paces.has(k)) { const l = Rhythm.turns([{ moves }], hand); paces.set(k, l && l.map(y => y.ms)); } return paces.get(k); };
   // which cases the last layers were: solve -> [name of each step's case, '' where it is none]
   const cases = new Map(); let shownFor = null;
   async function nameCases(filmed, show) {
     const sets = s => (s.name.match(/^(oll|pll|coll|zbll|cmll)\b/i) || [''])[0].toLowerCase(), todo = filmed.filter(x => !cases.has(keyOf(x.solve)) && x.steps.some(sets)); if (!todo.length) return;
     try {
-      for (const s of ['alg-tools', 'alg-data', 'time-model', 'alg-sets', 'last-layer']) await load(`js/${s}.js?v=29971280`);
+      for (const s of ['alg-tools', 'alg-data', 'time-model', 'alg-sets', 'last-layer']) await load(`js/${s}.js?v=29971342`);
       const ids = [...new Set(todo.flatMap(x => x.steps.map(sets)).filter(Boolean))]; await Promise.all(ids.map(id => LastLayer.load(id).catch(() => null)));
       for (const x of todo) {
         let cube = applyAlgorithm(SOLVED_FACELETS, x.solve.scramble);
@@ -240,7 +244,7 @@
     const id = some.map(keyOf).join('\n'); if (looking && looking.id === id) { looking.show = show; return; }
     const mine = looking = { id, show }, alive = () => looking === mine && critique;
     try {
-      for (const s of [...SEARCH, 'solve-review']) await load(`js/${s}.js?v=29971280`);
+      for (const s of [...SEARCH, 'solve-review']) await load(`js/${s}.js?v=29971342`);
       for (const x of todo) {
         if (!alive() || SolveBatch.running()) break;
         const found = [], steps = x.steps.map(s => ({ toks: [...s.held, ...s.toks], label: s.name })), time = expect(x.steps), secs = (x.steps[x.steps.length - 1].at.slice(-1)[0] - x.steps[0].at[0]) / 1000, pace = time ? Math.max(1, secs / time.seconds) : 1;
@@ -255,7 +259,7 @@
     const box = $('solve-numbers'); numbers = on && list.length > 0; if (numbers && critique) showCritique(false);
     $('solves-numbers').setAttribute('aria-pressed', String(numbers)); box.hidden = !numbers; $('solve-open').hidden = numbers || critique || !list[at];
     if (!numbers) return;
-    try { await load('js/solve-stats.js?v=29971280'); await load('js/solves-numbers.js?v=29971280'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
+    try { await load('js/solve-stats.js?v=29971342'); await load('js/solves-numbers.js?v=29971342'); } catch (e) { box.textContent = caption('solve.loadFailed'); return; }
     if (numbers) await SolvesNumbers.draw(box, list.filter(x => !picked.size || picked.has(x.scramble)), methodOf, hand => group && list.some(x => x.who === 'other') ? 0 : Number(((profile() || {}).answers || {})[hand === 'oh' ? 'speedOh' : 'speed']) || 0);
   }
 

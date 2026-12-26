@@ -16,6 +16,8 @@ function solves(n, { slow = {}, spin = 0, wait = 0, hasty = 0 } = {}) {
 const find = l => H.of(l, C.read(l), model), only = (l, how) => { const x = find(l).filter(h => h.loss >= 0.2); assert.deepStrictEqual(x.map(h => h.how), [how], JSON.stringify(x.map(h => [h.how, h.move, h.loss]))); return x[0]; };
 for (let i = 0; i < 20; i++) assert.deepStrictEqual(find(solves(12)).filter(h => h.loss >= 0.2), [], 'nothing planted');
 { const h = only(solves(12, { slow: { F: 100 } }), 'turn'); assert.strictEqual(h.move, 'F'); assert.ok(h.each - h.usual > 0.06 && h.each - h.usual < 0.13 && h.loss > 0.3 && h.loss < 0.9, JSON.stringify(h)); }
+// (R is a little slower on everybody's film: no habit of this solver)
+for (let i = 0; i < 10; i++) assert.deepStrictEqual(find(solves(24, { slow: { R: 15, "R'": 15, R2: 15 } })).filter(h => h.loss >= 0.2), []);
 { const h = only(solves(15, { slow: { U: 50, "U'": 50, U2: 50 } }), 'turn'); assert.strictEqual(h.move, 'U', 'all of them, not one kind'); assert.ok(h.count > 10); }
 { const h = only(solves(12, { spin: 0.6, wait: 0.3 }), 'held'); assert.ok(h.each > 0.25 && h.each < 0.35 && h.count > 1.2 && h.count < 2.4); }
 { const h = only(solves(12, { hasty: 0.6 }), 'rush'); assert.ok(h.stop > 0.45 && h.stop < 0.7 && h.won > 0.2 && h.won < 0.4); }

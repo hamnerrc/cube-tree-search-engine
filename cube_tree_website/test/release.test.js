@@ -16,7 +16,7 @@ for (const a of ['js/step-worker.js?v=', 'js/step-search.js?v=', 'stepsearch/ste
 assert.ok(of('algs.html').some(a => a.startsWith('js/alg-search-worker.js?v=')) && of('train.html').some(a => a.startsWith('data/train/ahead.json?v=')));
 assert.ok(!of('index.html').some(a => /f2l_nodes|\.wasm/.test(a)), 'the first page stays small');
 
-assert.deepStrictEqual(r.late.map(i => r.files[i][0].split('?')[0]), ['js/zh.js', 'data/film-write.json', 'js/film-worker.js']); for (const p of PAGES) assert.ok(!of(p).some(a => /film-(worker|read|eyes|search)|onnx|ort-/.test(a)) && !of(p).some(a => /zh\.js/.test(a)) && of(p).some(a => /lang\.js/.test(a)), p);
+assert.deepStrictEqual(r.late.map(i => r.files[i][0].split('?')[0]), ['js/zh.js', 'js/film-worker.js']); for (const p of PAGES) assert.ok(!of(p).some(a => /film-(worker|read|eyes|search)|onnx|ort-/.test(a)) && !of(p).some(a => /zh\.js/.test(a)) && of(p).some(a => /lang\.js/.test(a)), p);
 
 // a choice: each hand's method, what is known, the last pair of CFOP
 const by = (a) => OfflineKeep.choice({ answers: a }, methodById), size = c => OfflineKeep.wanted(r.lists, c).reduce((n, a) => n + r.lists[a][1], 0);

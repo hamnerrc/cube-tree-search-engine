@@ -23,12 +23,14 @@ const FilmHabits = (() => {
     return out;
   }
   const NAMES = t => [t[0], t.replace(/2'$/, '2')];
+  // (EVERYBODY: by so many seconds a kind of turn differs from a solver's own pace on anybody's film, R most of all; only what goes beyond it is this solver's)
+  const EVERYBODY = 0.015;
   // the kind of turn that loses the most: { how: 'turn', move, loss: seconds a solve, each, usual: seconds of one, count: a solve }
   function slowTurn(all, N) {
     const plain = all.filter(x => !x.turned), pace = sum(plain.map(x => x.ms)) / sum(plain.map(x => x.should)), by = new Map(); let best = null;
     for (const x of plain) for (const k of new Set(NAMES(x.t))) (by.get(k) || by.set(k, []).get(k)).push(x);
     for (const [move, l] of by) {
-      const over = l.map(x => (x.ms - pace * x.should) / 1000), loss = sum(over) / N;
+      const over = l.map(x => (x.ms - pace * x.should) / 1000 - EVERYBODY), loss = sum(over) / N;
       if (l.length >= Math.max(10, N) && sure(over) >= 4 && (!best || loss > best.loss)) best = { how: 'turn', move, loss, each: mean(l.map(x => x.ms)) / 1000, usual: pace * mean(l.map(x => x.should)) / 1000, count: l.length / N, n: new Set(l.map(x => x.solve)).size, moments: [...l].sort((a, b) => (b.ms - pace * b.should) - (a.ms - pace * a.should)).slice(0, 3) };
     }
     return best;
