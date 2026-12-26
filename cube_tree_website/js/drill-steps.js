@@ -91,7 +91,7 @@ const StepsDrill = (() => {
   const nextOwn = () => OwnSteps.due(log, Hand.get())[0] || null;
   const nearOn = () => !mineOn && step === 'xcross' && log.pref('near') === true;
   async function makeNear() {
-    if (!near) { const r = await fetch('data/train/near.json?v=29971106', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
+    if (!near) { const r = await fetch('data/train/near.json?v=29971151', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
     const found = log.data.steps.filter(r => r.near && r.own !== null).length, third = Math.ceil(near.length / 3), l = near.slice(Math.min(2, Math.floor(found / 5)) * third).slice(0, third), of = colors();
     const [scramble, more] = l[Math.floor(Math.random() * l.length)];
     return { scramble: M(Train.scrambleFor(scramble, of[Math.floor(Math.random() * of.length)] || 'white')), more };
@@ -342,7 +342,7 @@ const StepsDrill = (() => {
       log.open();
       // (another tab: answers given or taken out there)
       addEventListener('storage', (e) => { if (e.key === profileKey('cubetree.train') && log.fresh() && TrainFrame.drill && TrainFrame.drill.steps) after(); });
-      const r = await fetch('data/train/steps.json?v=29971106', { cache: 'no-cache' });
+      const r = await fetch('data/train/steps.json?v=29971151', { cache: 'no-cache' });
       if (!r.ok) throw new Error(r.status);
       DATA = await r.json();
       STEPS = DATA.steps;

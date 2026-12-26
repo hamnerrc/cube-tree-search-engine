@@ -787,6 +787,11 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .solves-tools .check { padding: 0 10px; } .solves-tools .select { flex: 1 1 0; min-width: 0; margin: 5px 4px 5px 0; }
 .solves-tools .btn { flex: 1 1 0; min-height: var(--slim); border-width: 0 0 0 1px; }
 .film-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; } .film-ask[hidden] { display: none; } .film-ask label, .film-ask .ask { display: inline-flex; align-items: center; gap: 8px; } .film-ask .facts { flex-basis: 100%; }
+.film-lost { display: flex; margin-top: 4px; }
+.film-lost input { flex: 1; min-width: 0; }
+.film-still-bar { position: relative; height: 14px; margin: 4px 0 6px; background: var(--btn-on); border: 1px solid var(--line); }
+.film-still-bar i { position: absolute; top: 0; bottom: 0; background: var(--dim); }
+#film-how { margin: 0; padding: 8px 10px; }
 .solves-said { flex: none; padding: 5px 10px; background: var(--btn-on); border-top: 1px solid var(--line); }
 #solves-none { padding: 10px; border-top: 1px solid var(--line); }
 .solve-row { display: grid; grid-template-columns: 18px minmax(3.6em, auto) 3.2em minmax(0, 1fr); gap: 0 8px; align-items: center; height: 38px; padding: 0 10px; border-bottom: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums; }
@@ -876,7 +881,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
     /* Solves */
     .solves-page .panel, .solves-page .controls { display: contents; }
     .solves-page { background: var(--c-list); }
-    .solves-page .header { order: 1; } .solves-page .tabs { order: 2; border-bottom: 1px solid var(--line); } .solves-page .bar { order: 3; border-top: 0; } .solves-page .top-cells { order: 4; } .solves-page .grid2 { order: 5; } .solves-page :is(.solves-tools, #solves-none) { order: 6; } .solves-page .solves-said { order: 9; position: sticky; bottom: 0; } .solves-page .solves-main { order: 7; background: var(--c-grid); } .solves-page .solve-list { order: 8; }
+    .solves-page .header { order: 1; } .solves-page .tabs { order: 2; border-bottom: 1px solid var(--line); } .solves-page .bar { order: 3; border-top: 0; } .solves-page .top-cells { order: 4; } .solves-page :is(.grid2, #film-how) { order: 5; } .solves-page :is(.solves-tools, #solves-none) { order: 6; } .solves-page .solves-said { order: 9; position: sticky; bottom: 0; } .solves-page .solves-main { order: 7; background: var(--c-grid); } .solves-page .solve-list { order: 8; }
     .solves-page :is(.cube-stage, .strip, .playback) { display: none; }
     .solves-page .solve-row { height: 46px; } .solves-page .top-cells .btn { border-top-width: 0; }
     .solve-open { background: var(--c-grid); border-bottom: 1px solid var(--line); }

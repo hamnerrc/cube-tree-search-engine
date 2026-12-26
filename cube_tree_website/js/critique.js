@@ -21,7 +21,7 @@ const Critique = (() => {
   }
   // the move of the text that a moment stands before: `after` of the step's turns are done
   function place(step, after = 0) { const turns = step.toks.map((t, i) => (turning(t) ? i : -1)).filter(i => i >= 0), k = Math.round(after * turns.length / step.at.length); return step.from + (k >= turns.length ? step.toks.length : k ? turns[k - 1] + 1 : 0); }
-  const has = x => !!(x.film && x.text && !x.film.part);
+  const has = x => !!(x.film && x.text && !x.film.part && !x.film.blank);
   const lead = (toks) => { let n = 0; while (n < toks.length && !turning(toks[n])) n++; return n; };
   // the turns of the outer sides, named by the centers: the same for r and for L with the cube turned, which look alike on a film
   const AROUND = { x: 'UBDF', y: 'FLBR', z: 'URDL' }, ACROSS = { U: 'D', D: 'U', R: 'L', L: 'R', F: 'B', B: 'F' }, WITH = { R: ['x', 1], L: ['x', 3], U: ['y', 1], D: ['y', 3], F: ['z', 1], B: ['z', 3] }, SLICE = { M: 'L', E: 'D', S: 'F' };
@@ -60,7 +60,7 @@ const Critique = (() => {
   const less = w => [w.turns > 0 ? caption(w.turns === 1 ? 'critique.turns.one' : 'critique.turns', { n: w.turns }) : '', w.rotations > 0 ? caption(w.rotations === 1 ? 'critique.turned.one' : 'critique.turned', { n: w.rotations }) : ''].filter(Boolean).join(', ');
   function faster(w) { const p = el('p', 'critique-way'); p.append(el('span', 'facts', caption('critique.faster')), ' ', el('b', '', w.toks.join(' '))); const l = less(w); if (l) p.append(' ', el('span', 'facts', `(${l})`)); return p; }
   // where the general advice for it stands in the Trainer
-  const tipOf = p => (/^(slow|rush)$/.test(p.how) ? 'slow' : p.how === 'rotations' ? 'slots' : p.how === 'held' ? 'edges' : p.how === 'turn' ? 'algs' : /^(fb|sb|lse|b222|b223|eo|f2l)$/.test(p.kind) ? 'lookahead' : p.how === 'way' ? (p.kind === 'cross' ? 'crosses' : /^pair/.test(p.kind) ? 'choice' : 'algs') : p.kind === 'cross' ? 'crosses' : p.kind === 'pair1' ? 'first' : /^pair/.test(p.kind) ? 'lookahead' : p.how === 'start' ? 'recognition' : 'algs');
+  const tipOf = p => (/^(slow|rush)$/.test(p.how) ? 'slow' : p.how === 'rotations' ? 'slots' : p.how === 'held' ? 'edges' : p.how === 'turn' ? 'algs' : /^(fb|sb|lse|b222|b223|eo|f2l|solve)$/.test(p.kind) ? 'lookahead' : p.how === 'way' ? (p.kind === 'cross' ? 'crosses' : /^pair/.test(p.kind) ? 'choice' : 'algs') : p.kind === 'cross' ? 'crosses' : p.kind === 'pair1' ? 'first' : /^pair/.test(p.kind) ? 'lookahead' : p.how === 'start' ? 'recognition' : 'algs');
   function press(text, act, cls = 'btn tiny') { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', act); return b; }
 
   /**

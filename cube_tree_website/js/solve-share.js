@@ -24,6 +24,8 @@ const SolveShare = (() => {
   const whole = (n, most) => Number.isInteger(n) && n >= 0 && n < most;
   // a filmed solve: where in the film it begins and when each turn of each step was made, in ms; unsure: its end may be another
   function film(x) {
+    // (its moves could not be read: how long it was, and where it stood still)
+    if (x && x.blank && whole(x.from, 1e9) && whole(x.long, 1e8) && x.long && Array.isArray(x.still) && x.still.length <= 200 && x.still.every(p => Array.isArray(p) && p.length === 2 && p.every(t => whole(t, 1e8)))) return { from: x.from, at: [], blank: 1, ...(x.lost ? { lost: 1 } : {}), long: x.long, still: x.still.map(p => [...p]), unsure: 1 };
     if (!x || typeof x !== 'object' || !whole(x.from, 1e9) || !Array.isArray(x.at) || !x.at.length || x.at.length > 100 || !x.at.every(l => Array.isArray(l) && l.length && l.length <= 200 && l.every(t => whole(t, 1e8)))) return null;
     return { from: x.from, at: x.at.map(l => [...l]), ...(x.unsure ? { unsure: 1 } : {}), ...(x.part ? { part: 1 } : {}) };
   }

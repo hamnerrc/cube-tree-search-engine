@@ -791,6 +791,15 @@ const FilmRead = (() => {
     let s = Uint8Array.from(r.state); const mv = r.best;
     for (let i = 0; i < mv.length - 1; i++) { s = turned(s, mv[i][1]); if (i >= 15 && s.every((v, j) => v === SOLVED[j])) { r.best = mv.slice(0, i + 1); return; } }
   }
+  // What is left to tell of a solve whose turns cannot be read: when it was turned, by how sure each picture shows a layer on its way.
+  // -> { from, to: ms, still: [[ms, ms]] longer than PAUSE }, or null where the cube is out of view too much
+  const TURNS_NOW = .7, PAUSE = 250, HELD = 20;      // HELD: by how much the likeliest scrambled cube has to lead where no turns speak for it
+  function outline(q, E) {
+    const T = q.t.length, on = k => q.turn[k] >= TURNS_NOW; let a = 0, b = T - 1; while (a < T - 2 && !(on(a) && (on(a + 1) || on(a + 2)))) a++; while (b > a && !(q.t[b] <= E && on(b) && (on(b - 1) || on(b - 2)))) b--;
+    if (b - a < 20) return null; let seen = 0; const still = []; let from = null;
+    for (let k = a; k <= b; k++) { if (!Number.isNaN(q.turn[k])) seen++; if (on(k)) { if (from !== null && q.t[k - 1] - from >= PAUSE) still.push([from, q.t[k - 1]]); from = null; } else if (from === null) from = q.t[k]; }
+    return seen >= .7 * (b - a + 1) ? { from: q.t[a], to: q.t[b], still } : null;
+  }
   function describe({ name, E, c, Z, r, t }) {
     const x = { name, solved: E, still: c, joined: !!r.best }; if (!r.best) return x;
     const { turns, at } = canon(r.best.map(y => y[1]), r.best.map(y => t[y[0]])), back = r.backs && r.backs[0] ? r.backs[0].state : r.state;
@@ -918,6 +927,7 @@ const FilmRead = (() => {
       if (z0[1] - z0[0] > -6) ({ Z, z0 } = cubes(await reveal(q, e, b.A, p, search, x => say({ solve: k, ...x }))));
       Z = Z.slice(0, 400); z0 = z0.slice(0, 400);
       ({ Z, z0 } = likely(Z, z0, b.A, timed.map(x => x.state)));
+      const held = !crossed(Z[0]) && !b.open ? Z[0] : null, sure = z0[1] - z0[0] < -HELD;      // (the scrambled cube, whatever becomes of the turns)
       const lead = z0.map(v => v - z0[0]), wide = async () => found(await search(searchInput(q, e, Z, lead, p), ARGS.solve));
       // (most solves are found by a search a third as wide; one that leaves a doubt is looked for in full)
       let r = found(await search(searchInput(q, e, Z, lead, p), ARGS.quick));
@@ -937,10 +947,11 @@ const FilmRead = (() => {
       if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
       if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
       if (r.best) retime(r, e);
-      if (r.best && madeUp(r, e, q.t)) r.best = null;      // (by the times as they are in the film)
+      const invented = r.best && madeUp(r, e, q.t); if (invented) r.best = null;      // (by the times as they are in the film)
       if (r.best) halfway(r);
       if (r.best && !real(r, q.t)) r.best = null;
       const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
+      if (!x.joined && held && !invented) { const o = outline(q, E); if (o) { x.outline = o; x[sure ? 'start' : 'guess'] = Array.from(held, v => FACES[v]).join(''); } }
       const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
       say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });
       return { x, pic };
@@ -948,7 +959,7 @@ const FilmRead = (() => {
   }
 
   return {
-    solves, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, logos, cutEmission, scoreStates, bestPossible,
+    solves, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, outline, logos, cutEmission, scoreStates, bestPossible,
     collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, behind, likely, searchInput, reveal, retrace, canon, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
   };
 })();

@@ -110,7 +110,8 @@ const FilmSolve = (() => {
       if (out.length > 1 && turns.slice(end.from, end.to).every(x => x[0] === PARTS[d].up)) { out.pop(); out[out.length - 1].to = n; }
       if (!best || full + first < best.full + best.first) best = { full, first, out, d };
     }
-    return best;
+    // (a cross that stands only after half of the turns, or with all four pairs at once, was not built first: this is another method, or it was read wrong)
+    return best && best.first <= n / 2 && best.out[0].name !== 'xxxxcross' ? best : null;
   }
   /** the same as far as it goes when the turns end before the cube is solved; null: no cross in it */
   function sofar(start, turns) {

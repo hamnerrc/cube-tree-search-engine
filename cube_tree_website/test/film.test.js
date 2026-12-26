@@ -38,5 +38,12 @@ const file = (f) => { const b = fs.readFileSync(at(f)); return { size: b.length,
     const m = own.scramble.split(' '), k = 3, meant = m[k][0] + (m[k][1] === '2' ? '' : '2'), said = m.with(k, meant).join(' '), slip = one({ scramble: said, time: sec, result: sec }); assert.deepStrictEqual(slip.film.slip, { at: k + 1, meant, did: m[k] }); assert.strictEqual(slip.scramble, own.scramble); assert.strictEqual(slip.film.timer, said);
     const B = new Float64Array(324); for (let i = 0; i < 54; i++) for (let c = 0; c < 6; c++) B[i * 6 + c] = c === start[i] ? -0.5 : c === other[i] ? -0.3 : -4; const C = FilmRead.cubes(B, 50), l = FilmRead.likely(C.Z, C.z0, B, [Uint8Array.from(start)]);
     assert.notDeepStrictEqual(Array.from(C.Z[0]), start); assert.deepStrictEqual(Array.from(l.Z[0]), start); assert.ok(l.z0.every((v, i) => !i || v <= l.z0[i - 1])); assert.strictEqual(FilmRead.likely(C.Z, C.z0, B, []).Z, C.Z); }
-  console.log('film passes');
+    // turns that could not be read: the time, the pauses and the scramble stay
+  { const { FilmSolves } = require('../js/film-solves.js'), model = JSON.parse(fs.readFileSync(at('../data/film-write.json'), 'utf8')), list = JSON.parse(fs.readFileSync(at('film-readings.json'), 'utf8')), x = list.find(y => y.joined), end = x.at[x.at.length - 1], blank = { name: 0, solved: end, joined: false, start: x.start, outline: { from: x.at[0], to: end, still: [[x.at[0] + 500, x.at[0] + 900]] } };
+    const whole = FilmSolves.of([x], { model, group: 'B', date: 0 }).solves[0], { solves: [b], unread } = FilmSolves.of([blank], { model, group: 'B', date: 0 }); assert.deepStrictEqual(unread, []); assert.strictEqual(b.text, ''); assert.strictEqual(FilmSolves.named(b.scramble), FilmSolves.named(whole.scramble)); assert.ok(Math.abs(b.result - whole.result) < 0.02); assert.deepStrictEqual(b.film.still, [[500, 900]]);
+    // (no cube known: only a timer tells the scramble)
+    assert.strictEqual(FilmSolves.of([{ ...blank, start: undefined }], { model, group: 'B', date: 0 }).unread.length, 1);
+    // (only a guess of it: the solve is kept, its scramble is said to be unknown; a timer's list gives it)
+    const maybe = { ...blank, start: undefined, guess: x.start }, [g] = FilmSolves.of([maybe], { model, group: 'B', date: 0 }).solves; assert.strictEqual(g.film.lost, 1); assert.ok(!('lost' in b.film)); }
+console.log('film passes');
 })().catch((x) => { console.error(x); process.exit(1); });

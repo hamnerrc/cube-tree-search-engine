@@ -32,13 +32,22 @@ const FilmSolves = (() => {
     for (let spin = 0; spin < 24 && L.length; spin++) { const cost = L.reduce((n, x) => { const r = S.write(x, model, { spin, as }); return n + (r ? r.cost : 1e6); }, 0); if (!best || cost < best.cost) best = { cost, spin }; }
     // the hand: what a solve shows by itself, else the whole film; else the one given, to be asked for
     const all = H.tell(L.flatMap(x => x.palms || [])).hand, handOf = x => H.tell(x.palms || []).hand || all;
-    const solves = [], done = L.filter(x => !x.open), ends = x => x.at[x.at.length - (x.plus2 ? 2 : 1)], m = T.match(done.map(x => ({ state: x.start, begin: x.at[0], end: ends(x) })), timed.map(y => ({ ...y, state: named(y.scramble) }))), some = m.same.some(Boolean);
+    // (those whose turns could not be read keep their time and pauses, where the scramble is known: by the cube, or by the timer's clock)
+    const blanks = list.filter(x => !x.joined && x.outline).map(x => ({ start: x.start || '', at: [x.outline.from, x.outline.to], blank: x }));
+    const solves = [], done = [...L.filter(x => !x.open), ...blanks], ends = x => x.at[x.at.length - (x.plus2 ? 2 : 1)], m = T.match(done.map(x => ({ state: x.start, begin: x.at[0], end: ends(x) })), timed.map(y => ({ ...y, state: named(y.scramble) }))), some = m.same.some(Boolean);
     for (const x of L) {
       const r = S.write(x, model, { spin: best.spin, as }), cube = [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], wrong = own && !m.same[j] ? slipOf(own, cube, x.margin >= SURE, some) : {}, scramble = r && (own && m.same[j] ? own.scramble : wrong.scramble || scrambleTo(cube));
       if (!scramble || !x.open && !solved(turn(cube, `${r.lead} ${r.steps.map(s => s.toks.join(' ')).join(' ')}`.trim()))) { unread.push(x.solved); continue; }
       const from = Math.round(r.steps[0].at[0]);
       solves.push({ t: Math.round(date + from), scramble, text: r.text, hand: handOf(x) || hand, ...(who ? { who } : {}), ...(r.way ? { method: r.way } : {}), title: own && own.dnf ? 'DNF' : own && own.plus2 ? '+2' : '', ...(x.open ? {} : own && own.dnf ? {} : { result: own && own.time && Math.abs(own.time - r.seconds) < 3 ? own.result : Math.round(r.seconds * 100) / 100 }), group, film: { from, at: r.steps.map(s => s.at.map(t => Math.max(0, Math.round(t - from)))), ...(handOf(x) ? {} : { hands: '?' }), ...(x.open ? { part: 1 } : {}), ...(wrong.slip ? { slip: wrong.slip } : {}), ...(own ? { timer: own.scramble } : {}), ...(x.plus2 && own && !own.plus2 ? { plus2: 1 } : {}), ...(x.margin < SURE ? { unsure: 1 } : {}) } });
     }
+    for (const x of blanks) {
+      const j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], cube = x.start && [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), known = own && (m.same[j] || !cube) ? own.scramble : cube && scrambleTo(cube), scramble = known || (x.blank.guess && scrambleTo([...x.blank.guess].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''))); if (!scramble) continue;      // (a guess only keeps its place: lost)
+      const { from, to, still } = x.blank.outline, seconds = Math.round((to - from) / 10) / 100; unread.splice(unread.indexOf(x.blank.solved), 1);
+      solves.push({ t: Math.round(date + from), scramble, text: '', hand: all || hand, ...(who ? { who } : {}), title: own && own.dnf ? 'DNF' : own && own.plus2 ? '+2' : '', ...(own && own.dnf ? {} : { result: own && own.time && Math.abs(own.time - seconds) < 3 ? own.result : seconds }), group,
+        film: { from: Math.round(from), at: [], blank: 1, ...(known ? {} : { lost: 1 }), long: Math.round(to - from), still: still.map(p => p.map(t => Math.round(t - from))), ...(all ? {} : { hands: '?' }), ...(own ? { timer: own.scramble } : {}), unsure: 1 } });
+    }
+    solves.sort((a, b) => a.t - b.t);
     solves.forEach((x, i) => { x.title = `${group} ${first + i + 1}${x.title ? ` (${x.title})` : ''}`; });
     return { solves, unread: unread.sort((a, b) => a - b) };
   }
