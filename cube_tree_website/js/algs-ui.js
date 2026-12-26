@@ -87,13 +87,16 @@
   // (as on the alg sheets: a right-hand mark touches its move, a left-hand one is followed by a space)
   const gripHtml = ms => (ms || []).map(m => `<span class="grip" title="${esc(caption(m.left ? 'algs.grip.left' : 'algs.grip.right', { face: { '↑': 'U', '↓': 'D' }[m.glyph] || 'F' }))}">${m.glyph}</span>${m.left ? ' ' : ''}`).join('');
   const joined = (toks, from, typed, grips, press) => toks.map((t, k) => { const x = gripHtml(grips && grips[from + k]) + (from + k < typed ? `<b>${esc(t)}</b>` : esc(t)); return press ? `<span class="mv" data-m="${from + k}">${x}</span>` : x; }).join(' ');
+  // (half turns the way the hands do them, once the time model is there)
+  const wayOf = a => DoubleTurns.of(a.alg.split(' '), Hand.key()), around = a => (a.pre || a.post ? DoubleTurns.around(a.pre, a.alg, a.post, Hand.key()) : ['', '']);
+  const written = a => { const [pre, post] = around(a); return [pre, ...wayOf(a), post].filter(Boolean).join(' '); };
   function algHtml(a, typed = 0, tricks = false) {
-    const toks = a.alg.split(' '), grips = tricks ? gripsOf(a.alg) : null;
+    const toks = wayOf(a), [pre, post] = around(a), grips = tricks ? gripsOf(a.alg) : null;
     let at = 0;
     const body = pref('triggers', false)
       ? AlgTools.triggers(toks).map(([g, is]) => { const h = joined(g, at, typed, grips, tricks); at += g.length; return is ? `(${h})` : h; }).join(' ')
       : joined(toks, 0, typed, grips, tricks);
-    return `${a.pre ? `<span class="auf">(${a.pre})</span> ` : ''}${body}${a.post ? ` <span class="auf">(${esc(a.post)})</span>` : ''}`;
+    return `${pre ? `<span class="auf">(${esc(pre)})</span> ` : ''}${body}${post ? ` <span class="auf">(${esc(post)})</span>` : ''}`;
   }
   // a case's algs with the ones the solver added, each where its cost ranks it
   function algsOf(id, c) {
@@ -757,7 +760,7 @@
   let sheet = null;    // the pasted sheet the worker is reading: { id, got }
   function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29971492');
+      worker = new Worker('js/alg-search-worker.js?v=29971798');
       worker.onmessage = (e) => {
         if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
@@ -1232,7 +1235,7 @@
     $('case-compare').textContent = caption('algs.compare'); $('case-compare').title = caption('algs.compare.title'); $('case-compare').addEventListener('click', () => { if (shown) pickOther(shown.alg); });
     $('case-copy').addEventListener('click', async () => {
       const b = $('case-copy'), a = shown && algsOf(shown.id, shown.c).find(x => x.alg === shown.alg); if (!a) return;
-      try { await navigator.clipboard.writeText([a.pre, a.alg, a.post].filter(Boolean).join(' ')); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Failed'; }
+      try { await navigator.clipboard.writeText(written(a)); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Failed'; }
       setTimeout(() => { b.textContent = 'Copy'; }, 1200);
     });
     $('case-views').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !shown) return; shown.from = b.dataset.from; for (const x of $('case-views').children) if (x === b) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); caseCube().resetView(); });
@@ -1371,7 +1374,7 @@
     changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
     left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
   });
-  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29971492', 'js/solve-share.js?v=29971492', 'js/alg-paste.js?v=29971492'].map(script));
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29971798', 'js/solve-share.js?v=29971798', 'js/alg-paste.js?v=29971798'].map(script));
   async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
   // a link's algs; false: it holds none for a set there is
   async function openAlgLink() {
@@ -1429,7 +1432,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29971492');
+        await script('js/sheet.js?v=29971798');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -1450,7 +1453,7 @@
       (await AlgData.subset(set, k, h)).forEach((c, i) => {
         const [id, name] = NAMES[set][k][i], group = [S.subs.length > 1 ? S.subs[k][1] : '', c.sub].filter(Boolean).join(' · ');
         for (const a of ordered(id, c).slice(0, most)) {
-          const ex = r2(a.cs / 100 * f), alg = [a.pre && `(${a.pre})`, a.alg, a.post && `(${a.post})`].filter(Boolean).join(' ');
+          const ex = r2(a.cs / 100 * f), [pre, post] = around(a), alg = [pre && `(${pre})`, wayOf(a).join(' '), post && `(${post})`].filter(Boolean).join(' ');
           rows.push([name, group, alg, r2(rec + ex), rec, ex, a.stm, mainsOf(id).includes(a.alg) ? 'mine' : markOf(set, id)]);
         }
       });
@@ -1533,7 +1536,7 @@
       updateSearch();
       if (isOpen() && shown) openCase(shown.set, shown.k, shown.i, shown.alg);
     };
-    Hand.onChange(again);
+    Hand.onChange(again); if (!DoubleTurns.ready()) idle(() => Rhythm.model().then(again, () => {}));
     Moves.onChange(again);
     Hand.onChange(syncTricks);
     Pace.onChange(again);

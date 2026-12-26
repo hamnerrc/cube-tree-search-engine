@@ -178,7 +178,7 @@ const AlgsDrill = (() => {
 
   // ---- on screen
   const auf = t => el('span', 'auf', t);
-  function algButton(parts, press) { const b = el('button', 'drill-alg'); b.type = 'button'; b.title = caption('train.play'); b.append(...parts); b.addEventListener('click', press); return b; }
+  function algButton(parts, press) { const b = el('button', 'drill-alg'); b.type = 'button'; b.title = caption('train.play'); b.append(...parts.map(p => (typeof p === 'string' && /^[A-Za-z]\S* /.test(p) ? DoubleTurns.text(p, Hand.key()) : p))); b.addEventListener('click', press); return b; }
   const link = (x, text) => { const a = el('a', '', text); a.href = T.linkOf(x); a.title = caption('drill.open'); return a; };
   function times(rows, tip) {
     const t = el('dl', 'drill-times');

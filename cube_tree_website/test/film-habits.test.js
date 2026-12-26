@@ -8,7 +8,7 @@ function solves(n, { slow = {}, spin = 0, wait = 0, hasty = 0 } = {}) {
     let t = 0, late = 0;
     return { steps: NAMES.map((name, i) => {
       const later = i >= 2 && i <= 4, turned = later && rnd() < spin, fast = hasty && i >= 1 && i <= 4 && rnd() < 0.5, at = []; t += 1000 * (0.05 + 0.1 * rnd() + (turned ? wait : 0) + late); late = fast ? hasty : 0;
-      const toks = Array.from({ length: 8 }, () => MOVES[Math.floor(rnd() * MOVES.length)]); toks.forEach((m, k) => { t += k ? (fast ? 80 : 120) + 30 * (rnd() - 0.5) + (slow[m] || 0) : 0; at.push(t); });
+      const toks = []; while (toks.length < 8) { const m = MOVES[Math.floor(rnd() * MOVES.length)]; if (!toks.length || toks[toks.length - 1][0] !== m[0]) toks.push(m); } toks.forEach((m, k) => { t += k ? (fast ? 80 : 120) + 30 * (rnd() - 0.5) + (slow[m] || 0) : 0; at.push(t); });
       return { name, toks, held: turned ? ["y'"] : [], at };
     }) };
   });

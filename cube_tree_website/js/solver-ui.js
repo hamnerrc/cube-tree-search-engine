@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29971492').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29971798').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -179,11 +179,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const answers = () => (profile() && profile().answers) || {};
   const prefs = () => ({ ...(typeof PROFILE_DEFAULT_PREFS !== 'undefined' ? PROFILE_DEFAULT_PREFS : {}), ...((profile() && profile().prefs) || {}) });
 
+  // (half turns the way the hands do them: U2 or U2')
+  const turnedWay = toks => (typeof DoubleTurns !== 'undefined' ? DoubleTurns.of(toks, Hand.key()) : toks);
   // a finished step as it is written: the turns before the first move of a solve are the inspection
   function stepLines(toks, label, first = false) {
     let n = 0;
     while (first && n < toks.length && SE_ROTATION.test(toks[n])) n++;
-    return [...(n ? [`${toks.slice(0, n).join(' ')} // inspection`] : []), `${toks.slice(n).join(' ')} // ${label}`];
+    return [...(n ? [`${toks.slice(0, n).join(' ')} // inspection`] : []), `${turnedWay(toks.slice(n)).join(' ')} // ${label}`];
   }
 
   // the steps as they are copied: under their own names, with the times that stand in the comments
@@ -641,9 +643,21 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     return { tokens: reading.tail.tokens, partial: reading.tail.partial, line: reading.tail.line };
   }
 
-  function scheduleSync() {
+  function scheduleSync(e) {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(syncEditor, 40);
+    const undo = !!e && /^history/.test(e.inputType || '');
+    syncTimer = setTimeout(() => { syncEditor(); if (!undo && !renewing) renewNames(); }, 40);
+  }
+  // names of steps in the comments follow a correction
+  let renewing = false;
+  function renewNames() {
+    const session = sessions.get(activeIndex), reader = session && readerOf(session); if (!reader || !llRead || !reading || session._text !== editor.value || document.activeElement !== editor || editor.selectionStart !== editor.selectionEnd) return;
+    const caret = editor.selectionStart, known = { sets: AlgData.sets().map(s => s.name), names: reader.paths.flat().map(n => n.name) };
+    const list = StepNames.renew(editor.value, reading.parsed, reading.lines.map(l => (l.kind === 'step' || l.label === 'inspection' ? l.label : null)), { caret, whole: isSolved(), known }); if (!list.length) return;
+    const top = editor.scrollTop; let at = caret; renewing = true;
+    for (const c of list) { editor.setSelectionRange(c.from, c.to); putText(c.put); if (at >= c.to && c.from < at) at += c.put.length - (c.to - c.from); }
+    editor.setSelectionRange(at, at); editor.scrollTop = top; named = '';
+    renewing = false; syncEditor();
   }
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -758,7 +772,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const text = editor.value;
     if (top.kind === 'comment') return (/\s$/.test(text) ? '' : ' ') + top.text;
     const { tokens: typed, partial } = typedTail();
-    const rest = top.toks.slice(typed.length - (partial ? 1 : 0));
+    const rest = turnedWay(top.toks).slice(typed.length - (partial ? 1 : 0));
     if (!rest.length) return '';
     if (!typed.length && text && !text.endsWith('\n')) return '\n' + rest.join(' ');
     if (partial) {
@@ -886,7 +900,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function bindEditor() {
     editor = $('solution-input');
     if (!editor) return;
-    editor.addEventListener('input', () => { stopWriting(); activeIdx = -1; scheduleSync(); });
+    editor.addEventListener('input', (e) => { stopWriting(); activeIdx = -1; if (!renewing) scheduleSync(e); });
     if (typeof MovePad !== 'undefined') MovePad.watch(editor, nameBefore, () => { pressed = true; });
     editor.addEventListener('keydown', (e) => {
       if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
@@ -1158,7 +1172,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
 
   const comment = label => (label ? `<span class="kind"> // ${esc(label)}</span>` : '');
 
-  const dimmed = (tokens, cut) => (cut ? tokens.split(' ').map((t, i) => (cut.gone.has(i) ? `<s>${esc(t)}</s>` : esc(cut.changed.get(i) || t))).join(' ') : esc(tokens));
+  const dimmed = (plain, cut, tokens = turnedWay(plain.split(' ')).join(' ')) => (cut ? tokens.split(' ').map((t, i) => (cut.gone.has(i) ? `<s>${esc(t)}</s>` : esc(cut.changed.get(i) || t))).join(' ') : esc(tokens));
   const pickHtml = (tokens, label, time, counted, proven = false, cut = null) => `<span class="alg"${cut ? ` title="${esc(caption(cut.saved === 1 ? 'suggest.cancel.one' : 'suggest.cancel', { n: cut.saved }))}"` : ''}>${dimmed(tokens, cut)}${proven ? ` <span class="proven-mark" title="${esc(caption('suggest.proven'))}">◆</span>` : ''}${comment(label)}</span><span class="cnt">${countText(counted)}</span><span class="time">${esc(time)}</span>`;
 
   // what the next step is, in a sentence, on the simple page
@@ -1470,7 +1484,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29971492', 'js/paint-photo.js?v=29971492', 'js/paint-photo-ui.js?v=29971492', 'js/paint-cube-ui.js?v=29971492'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29971798', 'js/paint-photo.js?v=29971798', 'js/paint-photo-ui.js?v=29971798', 'js/paint-cube-ui.js?v=29971798'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();

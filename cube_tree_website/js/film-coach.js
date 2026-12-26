@@ -24,6 +24,23 @@ const FilmCoach = (() => {
   const SHARE = { cross: 0.115, pair1: 0.13, pair2: 0.13, pair3: 0.13, pair4: 0.13, oll: 0.14, pll: 0.2, last: 0.34, fb: 0.15, sb: 0.34, cmll: 0.145, lse: 0.365, b222: 0.13, b223: 0.16, eo: 0.11, f2l: 0.31, solve: 1 };
   const least = t => Math.max(0.3, 0.03 * t), also = t => Math.max(0.2, 0.02 * t);
 
+  /**
+   * What was turned and then corrected in a step: the same side turned again (U U', U U2), and what stood between two such turns that take each other back (U R R' U').
+   * toks with the ms of each turn -> [{ from, to: first and last of these turns, top: only the turn before an alg }]. (a slice counts as two turns)
+   */
+  function corrected(toks, at) {
+    const stack = [], out = []; let j = 0;
+    for (const t of toks) {
+      if (!turning(t)) continue; const n = /^[MES]/.test(t) ? 2 : 1, q = /2/.test(t) ? 2 : /'/.test(t) ? 3 : 1; let last = stack[stack.length - 1];
+      if (last && last.side === t[0] && j < at.length) {
+        const from = last.first; last.q = (last.q + q) % 4; last.to = j; while (out.length && out[out.length - 1].from >= from) out.pop(); out.push({ from, to: j, top: from === 0 && t[0] === 'U' });
+        if (!last.q) { stack.pop(); last = stack[stack.length - 1]; }
+      } else stack.push({ side: t[0], q, first: j });
+      j += n;
+    }
+    return out;
+  }
+  const turning = t => !/^[xyz]/.test(t), LASTS = /^(oll|pll|last|cmll)$/;
   /** solves: [{ steps: [{ name, toks, at: [ms of each turn] }] }] -> { t: the speed, solves: [{ seconds, moves, tps, rotations, steps: [{ name, kind, seconds, moves, still: before it, stops: [{ at, seconds, after }], stood: both }] }] } */
   function read(solves) {
     const out = solves.map((x) => {
@@ -31,9 +48,10 @@ const FilmCoach = (() => {
       const usual = middle(gaps); let last = all[0]; const first = last;
       const steps = x.steps.map((s, i) => {
         const a = s.at[0], b = s.at[s.at.length - 1], look = Math.max(0, a - last) / 1000, stops = [], seconds = (b - last) / 1000;
-        for (let k = 1; k < s.at.length; k++) { const g = (s.at[k] - s.at[k - 1]) / 1000; if (g > Math.max(STOP, 3 * usual)) stops.push({ at: s.at[k - 1], seconds: g - usual, after: k }); }
+        const slips = corrected(s.toks, s.at).map(y => ({ ...y, at: s.at[y.from], seconds: (s.at[y.to] - s.at[y.from]) / 1000 + usual }));
+        for (let k = 1; k < s.at.length; k++) { if (slips.some(y => k > y.from && k <= y.to)) continue; const g = (s.at[k] - s.at[k - 1]) / 1000; if (g > Math.max(STOP, 3 * usual)) stops.push({ at: s.at[k - 1], seconds: g - usual, after: k }); }
         last = b; const still = i ? Math.max(0, look - usual) : 0;
-        return { name: s.name, kind: kindOf(s.name), at: a, seconds, moves: s.toks.filter(t => !/^[xyz]/.test(t)).length, still, stops, stood: still + sum(stops.map(y => y.seconds)) };
+        return { name: s.name, kind: kindOf(s.name), at: a, seconds, moves: s.toks.filter(t => !/^[xyz]/.test(t)).length, still, stops, slips, stood: still + sum(stops.map(y => y.seconds)) };
       });
       const seconds = (last - first) / 1000, moves = sum(steps.map(s => s.moves)), stood = sum(steps.map(s => s.stood));
       const rotations = sum(x.steps.filter(s => /^(cross|pair)/.test(kindOf(s.name))).map((s, i) => { const from = i ? 0 : s.toks.findIndex(t => !/^[xyz]/.test(t)); return s.toks.slice(from).filter(t => /^[xyz]/.test(t)).length; }));
@@ -58,10 +76,14 @@ const FilmCoach = (() => {
       return { kind, how: !over ? 'way' : still >= 0.6 * stood ? 'start' : 'stops', seconds: stood, normal: mean(l.map(x => normal(x.s.kind, t))), loss: sum(l.map(x => x.loss)) / N, n: new Set(hit.map(x => x.solve)).size, count: top ? top.s.stops.length + (top.s.still > STOP ? 1 : 0) : 0,
         moments: hit.slice(0, 3).map(({ solve, step, s, way }) => { const stop = [...s.stops].sort((a, b) => b.seconds - a.seconds)[0], inside = stop && stop.seconds > s.still; return { solve, step, at: inside ? stop.at : s.at, after: inside ? stop.after : 0, better: way }; }) };
     };
-    let list = [...by].map(([kind, l]) => point(kind, l));
+    const slipped = []; let list = [...by].map(([kind, l]) => point(kind, l));
     const later = list.filter(p => /^pair[234]$/.test(p.kind) && p.loss >= also(t));
     if (N > 1 && later.length === 3) { const l = ['pair2', 'pair3', 'pair4'].flatMap(k => by.get(k)), p = point('pair24', l); p.seconds *= l.length / N; p.normal *= l.length / N; list = [...list.filter(x => !later.includes(x)), p]; }
-    const often = N > 1 ? Math.max(2, N / 3) : 1, place = p => (p.kind === 'pair24' ? 2 : p.kind ? ORDER.indexOf(p.kind) : ORDER.length); list = [...list, ...habits].filter(p => p.n >= often);
+    for (const [how, is] of [['auf', (y, s) => y.top && LASTS.test(s.kind)], ['back', (y, s) => !(y.top && LASTS.test(s.kind))]]) {
+      const l = solves.flatMap((x, solve) => x.steps.flatMap((s, step) => s.slips.filter(y => is(y, s)).map(y => ({ solve, step, at: y.at, after: y.from, to: y.to, seconds: y.seconds })))); if (!l.length) continue;
+      const loss = sum(l.map(y => y.seconds)) / N; slipped.push({ how, count: l.length, seconds: loss, loss, n: new Set(l.map(y => y.solve)).size, moments: [...l].sort((a, b) => b.seconds - a.seconds).slice(0, 3) });
+    }
+    const often = N > 1 ? Math.max(2, N / 3) : 1, place = p => (p.kind === 'pair24' ? 2 : p.kind ? ORDER.indexOf(p.kind) : ORDER.length); list = [...list, ...habits, ...slipped].filter(p => p.n >= (p.how === 'auf' || p.how === 'back' ? Math.min(2, N) : often));
     const most = Math.max(0, ...list.map(p => p.loss)), slack = least(t);
     if (most < slack) {
       const tps = mean(solves.map(x => x.tps)), turned = mean(solves.map(x => x.rotations));
@@ -74,6 +96,6 @@ const FilmCoach = (() => {
     const more = list.filter(p => p !== main).sort((a, b) => b.loss - a.loss), said = more.filter(p => p.loss >= also(t)).slice(0, 2); rest.push(...more.filter(p => !said.includes(p) && p.loss >= 0.1));
     return [main, ...said.sort((a, b) => place(a) - place(b))];
   }
-  return { read, points, kindOf, normal };
+  return { read, points, kindOf, normal, corrected };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmCoach };

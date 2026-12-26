@@ -107,8 +107,8 @@ const CasePanel = (() => {
     const mine = x.c.algs.filter(a => main.includes(a.alg)), rows = sides(S.roles, x.c.state, mine.length ? mine : x.c.algs.slice(0, 40), lead);
     for (const r of rows) {
       const row = d.appendChild(el('div', 'side-row')), alg = el('span', 'alg');
-      if (r.pre) alg.append(el('span', 'auf', `(${r.pre}) `));
-      alg.append(r.alg); if (r.post) alg.append(el('span', 'auf', ` (${r.post})`));
+      const [pre, post] = DoubleTurns.around(r.pre, r.alg, r.post, x.hand); if (pre) alg.append(el('span', 'auf', `(${pre}) `));
+      alg.append(DoubleTurns.text(r.alg, x.hand)); if (post) alg.append(el('span', 'auf', ` (${post})`));
       row.append(picture(r.state, false, S), alg, el('span', 'time', host.secs(x.set, r.cs)));
     }
     d.append(el('p', 'dim', caption(mine.length ? 'algs.sides.main' : 'algs.sides.all')));

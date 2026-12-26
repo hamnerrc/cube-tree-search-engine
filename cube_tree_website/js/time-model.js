@@ -536,7 +536,7 @@ module.exports = { instrumentedSource, trace };
       return cache[key].exports;
     };
     const M = need('model')('./score.js');
-    M.trace = alg => need('model')('../tools/fingertricks.js').trace(alg);
+    M.trace = (alg, bare = true) => need('model')('../tools/fingertricks.js').trace(alg, bare);
     return M;
   }
   // what a whole solve takes: a factor on the turning per kind of step, and what a step costs besides (none: the model's own pauses)

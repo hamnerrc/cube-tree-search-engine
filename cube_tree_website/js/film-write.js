@@ -47,6 +47,7 @@ const FilmWrite = (() => {
     // costs in hundredths: -log of the share, few counts leaning on how common the move is anyway
     return C.map(r => { const n = r.reduce((a, b) => a + b, 0); return r.map((x, b) => Math.round(-100 * Math.log((x + 8 * one[b] / sum) / (n + 8)))); });
   }
+  const AGAIN = 300;      // the same side once more: written solutions have no such turns, so they say nothing of them
   /**
    * list: [side, quarters] in the order they were turned; at: when (ms), if known; hold: how the cube is held at first (null: any), a list of costs for the 24;
    * seen(i, h): cost of holding the cube like h at turn i, from the pictures. -> { toks, from: the number of the first turn of each (null for a turn of the cube), hold }
@@ -62,7 +63,7 @@ const FilmWrite = (() => {
       // (a slice is two turns at once)
       const pair = i + 1 < n && (!at || at[i + 1] - at[i] <= together);
       for (const [w, rot, h, last, cost] of pre) {
-        const say = 100 * seen(i, h), add = (t, k) => { const b = idx.get(t); put(i + k, after(h, t), b, cost + model[last][b] + say, { w, rot, t, i }); };
+        const say = 100 * seen(i, h), again = i && list[i - 1][0] === list[i][0] && !rot, add = (t, k) => { const b = idx.get(t); put(i + k, after(h, t), b, cost + (again && ALL[last][0] === t[0] ? AGAIN : model[last][b]) + say, { w, rot, t, i }); };
         for (const t of single[h][list[i][0]][list[i][1] - 1]) add(t, 1);
         if (pair) for (const t of double[h].get(`${list[i].join('')},${list[i + 1].join('')}`) || []) add(t, 2);
       }

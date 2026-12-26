@@ -5,7 +5,7 @@ const { FilmCoach } = J('film-coach.js'), { Critique } = J('critique.js'), { app
 const NAMES = ['cross', '1st pair', '2nd pair', '3rd pair', '4th pair', 'OLL', 'PLL'];
 // a solve of even turns, 0.1 s each; stops: { step: [seconds before it, seconds in its middle] }
 function solve(stops = {}, turn = 100) {
-  let t = 0; const steps = NAMES.map((name, i) => { const [before = 0, inside = 0] = stops[i] || [], at = []; t += before * 1000; for (let k = 0; k < 10; k++) { if (k === 5) t += inside * 1000; at.push(t); t += turn; } return { name, toks: Array(10).fill('R'), at }; });
+  let t = 0; const steps = NAMES.map((name, i) => { const [before = 0, inside = 0] = stops[i] || [], at = []; t += before * 1000; for (let k = 0; k < 10; k++) { if (k === 5) t += inside * 1000; at.push(t); t += turn; } return { name, toks: "R U R U R U R U R U".split(' '), at }; });
   return { steps };
 }
 const say = (l, better, two) => FilmCoach.points(FilmCoach.read(l), better, two), kinds = l => l.map(p => `${p.kind || ''} ${p.how}`.trim());
@@ -35,4 +35,10 @@ assert.strictEqual(Critique.way(entry("x2 y R U F R'", "z2 R F R'", 0.5), 1, tru
 const film = JSON.parse(fs.readFileSync(path.join(__dirname, 'film-solves.json'), 'utf8')).map(Critique.read); assert.ok(film.every(Boolean)); assert.ok(say(film).length <= 3); assert.deepStrictEqual(film[0].steps[0].held, ["y'"]);
 // (the steps of other methods are not the last layer)
 assert.deepStrictEqual(['FB', 'SB', 'CMLL', 'LSE', '2x2x2', '2x2x3', 'EO', 'F2L', 'EOcross', 'ZBLL', '3rd/4th pairs'].map(FilmCoach.kindOf), ['fb', 'sb', 'cmll', 'lse', 'b222', 'b223', 'eo', 'f2l', 'cross', 'last', 'pair3']);
+// corrected turns: a second guess at the turn before an alg, a move taken back with what it was made for, one more turn; a turn made once is none
+{ const { corrected } = FilmCoach, on = (t) => { const l = t.split(' '); return corrected(l, l.map((_, i) => 100 * i)); };
+  assert.deepStrictEqual(on("U U' R U R'"), [{ from: 0, to: 1, top: true }]); assert.deepStrictEqual(on("U U2 R U R'"), [{ from: 0, to: 1, top: true }]); assert.deepStrictEqual(on("R U U' R' U2"), [{ from: 0, to: 3, top: false }]);
+  assert.deepStrictEqual(on("R U R' U R U2 R'"), []); assert.deepStrictEqual(on("M2 U U M2").map(x => [x.from, x.to]), [[2, 3]]); }
+{ const s = (toks, gaps) => { let t = 0; return { name: 'OLL', toks: toks.split(' '), at: gaps.map(g => (t += g)) }; }, p = FilmCoach.points(FilmCoach.read([{ steps: [s("U U' R U R' U R U2 R'", [0, 900, 100, 100, 100, 100, 100, 100, 100])] }]));
+  assert.deepStrictEqual(p.map(x => [x.how, x.count, x.moments[0].after, x.moments[0].to]), [['auf', 1, 0, 1]]); assert.ok(Math.abs(p[0].loss - 1) < .01, 'the stop before the correction belongs to it'); }
 console.log('film-coach passes');
