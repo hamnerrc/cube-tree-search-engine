@@ -17,9 +17,19 @@ const Critique = (() => {
     }
     const at = x.film.was && typeof Rhythm !== 'undefined' ? Rhythm.times(x.text, x.film.at, x.film.was) : x.film.at;
     if (!at || lines.length !== at.length) return null;
+    const last = lastName(x, lines); if (last) lines[lines.length - 1].name = last;
     // (the turn missing when the timer was stopped)
     return { solve: x, steps: lines.map((s, i) => ({ ...s, at: at[i].map(t => x.film.from + t) })).filter(s => s.name !== '+2') };
   }
+  // A last layer done in one alg is no OLL: its name by the cube it was made on (ZBLL: the edges were the right way up; PLL: all of it was)
+  function lastName(x, lines) {
+    const l = lines[lines.length - 1]; if (!l || !/^oll\b/i.test(l.name)) return null;
+    const { applyAlgorithm: turn, SOLVED_FACELETS: home } = cube(), one = (c, f, l) => l.every(i => c[9 * f + i] === c[9 * f + 4]), ALL = [0, 1, 2, 3, 5, 6, 7, 8], was = turn(turn(home, x.scramble), lines.slice(0, -1).flatMap(s => [...s.held, ...s.toks]).concat(l.held).join(' ')), end = turn(was, l.toks.join(' '));
+    if (![0, 1, 2, 3, 4, 5].every(f => one(end, f, ALL))) return null;
+    const down = [0, 1, 2, 3, 4, 5].find(f => one(was, f, ALL) && [1, 3, 5, 7].every(i => was[9 * ((f + 3) % 6) + i] === was[9 * ((f + 3) % 6) + 4])); if (down === undefined) return 'last layer';
+    return [0, 1, 2, 3, 4, 5].some(f => one(was, f, ALL) && one(was, (f + 3) % 6, ALL)) ? 'PLL' : 'ZBLL';
+  }
+  const cube = () => (typeof applyAlgorithm === 'function' ? { applyAlgorithm, SOLVED_FACELETS } : require('./facelet-cube.js'));
   // the move of the text that a moment stands before: `after` of the step's turns are done
   function place(step, after = 0) { const turns = step.toks.map((t, i) => (turning(t) ? i : -1)).filter(i => i >= 0), k = Math.round(after * turns.length / step.at.length); return step.from + (k >= turns.length ? step.toks.length : k ? turns[k - 1] + 1 : 0); }
   const has = x => !!(x.film && x.text && !x.film.part && !x.film.blank);
@@ -57,10 +67,12 @@ const Critique = (() => {
   // what goes wrong, as one word for its sentences: a lockup and a stop are two things, and so are an alg and a pair
   const cause = p => (p.how === 'stops' && p.lock ? 'lock' : p.how);
   /** "You would save 1.2 s off your average if you didn't pause before the 2nd pair." of: one solve, own solves or somebody else's */
+  const saved = t => (t < 0.095 ? t.toFixed(2) : num(t));
   function title(p, one, other) {
-    const c = cause(p), who = other ? '.other' : '';
-    if (c === 'slow' || c === 'rotations') return caption(`critique.${c}${who}`);
-    return caption(`critique.save${one ? '.one' : ''}${who}`, { t: num(p.how === 'long' ? p.seconds - p.normal : p.loss), what: caption(`critique.if.${c === 'way' && ALG.test(p.kind) ? 'algs' : c}`, { step: p.kind ? parts(p) : '', move: p.move || '' }) });
+    const c = cause(p), who = other ? '.other' : '', way = c === 'way' && ALG.test(p.kind) ? 'algs' : c, few = one && c === 'way' ? '.one' : '', x = { t: saved(p.loss || 0), at: p.t >= 10 ? Math.round(p.t) : num(p.t || 0) };
+    if (c === 'rotations') return caption(`critique.rotations${who}`);
+    if (c === 'long') return caption(`critique.save.long${one ? '.one' : ''}${who}`, { ...x, step: parts(p).replace(/^the /, '') });
+    return caption(`critique.save${one ? '.one' : ''}${who}`, { ...x, what: caption(`critique.if.${way}${few}${c === 'turn' ? who : ''}`, { ...x, step: p.kind ? parts(p) : '', move: p.move || '' }) });
   }
   // what to do about it
   const advice = p => { const c = cause(p); return caption(`critique.do.${c === 'start' ? (ALG.test(p.kind) ? 'case' : p.kind === 'pair1' && !(p.kinds || [])[1] ? 'first' : 'next') : c === 'stops' ? (ALG.test(p.kind) ? 'alg' : p.kind === 'cross' ? 'cross' : 'pair') : c === 'way' || c === 'long' ? (ALG.test(p.kind) ? 'algs' : p.kind === 'cross' ? 'cross' : c) : c}`); };
@@ -88,20 +100,20 @@ const Critique = (() => {
       for (const m of p.moments || []) seen.appendChild(press(one ? clock(m.at) : [caption('critique.solve', { n: m.solve + 1 }), caseOf(m.solve, m.step)].filter(Boolean).join(', '), (e) => see(e.currentTarget, li, m))).dataset.moment = [p.how, m.solve, m.step, m.after].join(' ');
       if (/^(auf|back)$/.test(p.how) && one) li.append(el('p', 'facts', p.moments.map(m => fixedAs(list[m.solve].steps[m.step], m)).join('; ')));
       const w = one && p.moments && p.moments[0].better; if (w) li.append(faster(w));
-      const todo = li.appendChild(el('p', 'facts', w && p.how === 'way' ? '' : `${advice(p)} `)), a = todo.appendChild(el('a', '', caption('critique.tip', { topic: caption(`tips.${tipOf(p)}`) }))); a.href = `train.html#tip/${tipOf(p)}`;
+      const long = p.how === 'long' ? `${caption(one ? 'critique.long.one' : 'critique.long', { a: num(p.seconds), b: num(p.normal), at })} ` : '', todo = li.appendChild(el('p', 'facts', w && p.how === 'way' ? '' : `${long}${advice(p)} `)), a = todo.appendChild(el('a', '', caption('critique.tip', { topic: caption(`tips.${tipOf(p)}`) }))); a.href = `train.html#tip/${tipOf(p)}`;
     });
     out.push(points.length ? ol : el('p', 'critique-fine', caption('critique.nothing', { at })));
     // the steps with a much better solution, the most first: what was done, what would have been better
     const much = list.flatMap((x, solve) => x.steps.map((s, k) => ({ solve, step: k, how: 'better', after: 0, better: better(solve, k) }))).filter(m => m.better && m.better.lost >= MUCH && !(one && points.some(p => p.how === 'way' && p.moments.some(y => y.step === m.step)))).sort((a, b) => b.better.lost - a.better.lost).slice(0, one ? 4 : 5);
     if (much.length) {
-      const ul = el('ul', 'critique-better');
+      const ul = el('ul', 'critique-better'), per = Array(list.length).fill(0); for (const m of much) per[m.solve] += m.better.lost;
       for (const m of much) {
         const x = list[m.solve], s = x.steps[m.step], li = ul.appendChild(el('li')), top = li.appendChild(el('p', 'critique-top')), name = [one ? '' : caption('critique.solve', { n: m.solve + 1 }), caseOf(m.solve, m.step) || s.name || step(r.solves[m.solve].steps[m.step].kind)].filter(Boolean).join(', ');
-        const b = press(name, e => see(e.currentTarget, li, { ...m, better: null })); b.dataset.moment = `better ${m.solve} ${m.step}`; top.append(b, el('span', 'facts', [caption('critique.better.saves', { t: num(m.better.lost) }), less(m.better)].filter(Boolean).join(', ')));
+        const b = press(name, e => see(e.currentTarget, li, { ...m, better: null })); b.dataset.moment = `better ${m.solve} ${m.step}`; top.append(b, el('span', 'facts', [caption('critique.better.by', { t: num(m.better.lost) }), less(m.better)].filter(Boolean).join(', ')));
         const was = li.appendChild(el('p', 'critique-way')); was.append(el('span', 'facts', caption('critique.better.was')), ` ${s.toks.join(' ')}`);
         const now = li.appendChild(el('p', 'critique-way')); now.append(el('span', 'facts', caption('critique.better.now')), ' ', el('b', '', m.better.toks.join(' ')));
       }
-      out.push(el('h3', 'critique-head', caption('critique.better')), ul);
+      out.push(el('h3', 'critique-head', caption('critique.better')), ...(one ? [] : [el('p', 'facts', caption(`critique.better.all${other ? '.other' : ''}`, { t: saved(FilmCoach.saving(r, per)) }))]), ul);
     }
     if (of) out.push(el('p', 'facts critique-of', of));
     if (busy) out.push(el('p', 'facts critique-busy', caption('critique.busy')));

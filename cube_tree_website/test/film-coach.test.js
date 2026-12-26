@@ -43,4 +43,12 @@ assert.deepStrictEqual(['FB', 'SB', 'CMLL', 'LSE', '2x2x2', '2x2x3', 'EO', 'F2L'
   assert.deepStrictEqual(on("R U R' U R U2 R'"), []); assert.deepStrictEqual(on("M2 U U M2").map(x => [x.from, x.to]), [[2, 3]]); }
 { const s = (toks, gaps) => { let t = 0; return { name: 'OLL', toks: toks.split(' '), at: gaps.map(g => (t += g)) }; }, p = FilmCoach.points(FilmCoach.read([{ steps: [s("U U' R U R' U R U2 R'", [0, 900, 100, 100, 100, 100, 100, 100, 100])] }]));
   assert.deepStrictEqual(p.map(x => [x.how, x.count, x.moments[0].after, x.moments[0].to]), [['auf', 1, 0, 1]]); assert.ok(Math.abs(p[0].loss - 1) < .01, 'the stop before the correction belongs to it'); }
+// what it saves is counted on the average, the best and the worst left out: a mistake in the worst solve alone saves next to nothing, one in every solve all of it
+{ const l = [5, 6, 7, 8, 20].map(time => ({ time })), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a}, not ${b}`), S = FilmCoach.saving; near(S({ solves: l }, [0, 0, 0, 0, 9]), 0); near(S({ solves: l }, [1, 1, 1, 1, 1]), 1); near(S({ solves: l }, [0, 0, 0, 3, 0]), 1); near(S({ solves: l.slice(0, 1) }, [2]), 2); near(S({ solves: l.slice(0, 3) }, [0, 0, 3]), 1);
+  // an xcross holds a pair: no slow cross
+  const x = [solve(), solve(), solve()]; for (const y of x) { y.steps[0].name = 'xcross'; y.steps[0].at = y.steps[0].at.map((t, i) => i * 240); y.steps.slice(1).forEach((s) => { s.at = s.at.map(t => t + 1300); }); } assert.ok(!say(x).some(p => p.how === 'long' && p.kind === 'cross')); }
+// a solve kept from before, its last layer done in one alg but called OLL: by the cube it is ZBLL, with a PLL after it OLL stays
+{ const { Rhythm } = J('rhythm.js'), back = t => t.split(' ').reverse().map(x => (/2/.test(x) ? x : /'/.test(x) ? x[0] : `${x}'`)).join(' '), F2L = "R' F D2 L B' D U R U' R' U F' U' F U' R' U R U R' U' R U2 L U' L' U' L U L' U' L' U L F' L F L'", Z = "R U2 R2 D' R U2 R' D R2 U' R' U2 R U2 R' U", P = "R U R' U' R' F R2 U' R' U' R U R' F'";
+  const of = (...l) => { const m = [F2L, ...l.map(x => x[0])]; return Critique.read({ scramble: back(m.join(' ')), hand: '2h', text: [`${F2L} // F2L`, ...l.map(x => `${x[0]} // ${x[1]}`)].join('\n'), film: { from: 0, at: m.map((t, i) => t.split(' ').map((_, k) => 5000 * i + 100 * k)) } }).steps.map(s => s.name); };
+  assert.strictEqual(of([Z, 'OLL (1.83)']).at(-1), 'ZBLL'); assert.strictEqual(of([P, 'OLL']).at(-1), 'PLL'); assert.strictEqual(of(["F R U R' U' F'", 'OLL'], [P, 'PLL']).at(1), 'OLL'); }
 console.log('film-coach passes');

@@ -30,8 +30,8 @@ const FilmHabits = (() => {
     const plain = all.filter(x => !x.turned), pace = sum(plain.map(x => x.ms)) / sum(plain.map(x => x.should)), by = new Map(); let best = null;
     for (const x of plain) for (const k of new Set(NAMES(x.t))) (by.get(k) || by.set(k, []).get(k)).push(x);
     for (const [move, l] of by) {
-      const over = l.map(x => (x.ms - pace * x.should) / 1000 - EVERYBODY), loss = sum(over) / N;
-      if (l.length >= Math.max(10, N) && sure(over) >= 4 && (!best || loss > best.loss)) best = { how: 'turn', move, loss, each: mean(l.map(x => x.ms)) / 1000, usual: pace * mean(l.map(x => x.should)) / 1000, count: l.length / N, n: new Set(l.map(x => x.solve)).size, moments: [...l].sort((a, b) => (b.ms - pace * b.should) - (a.ms - pace * a.should)).slice(0, 3) };
+      const over = l.map(x => (x.ms - pace * x.should) / 1000 - EVERYBODY), loss = sum(over) / N, per = Array(N).fill(0); l.forEach((x, i) => { per[x.solve] += over[i]; });
+      if (l.length >= Math.max(10, N) && sure(over) >= 4 && (!best || loss > best.loss)) best = { how: 'turn', move, loss, per, each: mean(l.map(x => x.ms)) / 1000, usual: pace * mean(l.map(x => x.should)) / 1000, count: l.length / N, n: new Set(l.map(x => x.solve)).size, moments: [...l].sort((a, b) => (b.ms - pace * b.should) - (a.ms - pace * a.should)).slice(0, 3) };
     }
     return best;
   }
@@ -43,16 +43,16 @@ const FilmHabits = (() => {
       const first = s.toks.findIndex(turning), n = s.held.length + first;
       (n ? at : none).push(y.still); if (n) hits.push({ solve, step, at: s.at[0], after: 0, still: y.still });
     }));
-    const each = mean(at) - mean(none), N = solves.length;
-    return at.length >= Math.max(5, N) && none.length >= 5 && each > 0 ? { how: 'held', count: at.length / N, each, loss: each * at.length / N, n: new Set(hits.map(x => x.solve)).size, moments: hits.sort((a, b) => b.still - a.still).slice(0, 3) } : null;
+    const each = mean(at) - mean(none), N = solves.length, per = Array(N).fill(0); for (const x of hits) per[x.solve] += each;
+    return at.length >= Math.max(5, N) && none.length >= 5 && each > 0 ? { how: 'held', count: at.length / N, each, loss: each * at.length / N, per, n: new Set(hits.map(x => x.solve)).size, moments: hits.sort((a, b) => b.still - a.still).slice(0, 3) } : null;
   }
-  // pairs turned faster than the solver's usual are followed by stops that eat up what they won: { how: 'rush', won, stop: seconds, loss }
+  // pairs turned faster than the solver's usual are followed by stops that eat up what they won: { how: 'rush', won, stop: seconds, loss, per }
   function rush(solves, read) {
     const l = [];
     read.solves.forEach((x, solve) => x.steps.forEach((s, step) => { const next = x.steps[step + 1]; if (/^pair/.test(s.kind) && next && s.moves >= 4) l.push({ solve, step: step + 1, turn: (s.seconds - s.stood) / s.moves, still: next.still, at: solves[solve].steps[step + 1].at[0], after: 0 }); }));
     if (l.length < 20) return null;
     l.sort((a, b) => a.turn - b.turn); const k = l.length >> 1, fast = l.slice(0, k), slow = l.slice(-k), won = 8 * (mean(slow.map(x => x.turn)) - mean(fast.map(x => x.turn))), stop = mean(fast.map(x => x.still)) - mean(slow.map(x => x.still)), noise = Math.sqrt(mean(l.map(x => (x.still - mean(l.map(y => y.still))) ** 2)) * 2 / k);
-    return stop > 2 * noise && stop > 0.7 * won ? { how: 'rush', won, stop, loss: stop * k / solves.length, n: new Set(fast.map(x => x.solve)).size, moments: [...fast].sort((a, b) => b.still - a.still).slice(0, 3) } : null;
+    return stop > 2 * noise && stop > 0.7 * won ? { how: 'rush', won, stop, loss: stop * k / solves.length, per: solves.map((_, i) => stop * fast.filter(x => x.solve === i).length), n: new Set(fast.map(x => x.solve)).size, moments: [...fast].sort((a, b) => b.still - a.still).slice(0, 3) } : null;
   }
   /** solves: of Critique.read; read: what FilmCoach.read made of them; model(moves): the ms of each, or null. The habits, the dearest first */
   function of(solves, read, model) { return solves.length < LEAST ? [] : [slowTurn(turns(solves, read, model), solves.length), held(solves, read), rush(solves, read)].filter(Boolean).sort((a, b) => b.loss - a.loss); }

@@ -26,6 +26,8 @@ const FilmSolve = (() => {
   // the first place from which a step is done: seen, or, where that leaves out at least LONG turns, inside a turn
   const LONG = 5;
   function ended(at, turns, d, from, seen, good) { for (let i = from; i + LONG < seen; i++) { const k = merged(at, turns, d, i, good); if (k) return k; } return seen; }
+  // all of the top the right way up already, with the four pairs (their last turn and the first of the alg may be one)
+  const skipped = (at, turns, d, i) => { const top = f => { const x = look(f, d); return x.up && x.pairs === 4; }; return top(at[i]) || (i > 0 && END.some(q => top(F.applyAlgorithm(at[i], SIDES[turns[i - 1][0]] + q)))); };
   const ordinal = (a, b) => { const w = n => ['1st', '2nd', '3rd', '4th'][n - 1]; return a === b ? `${w(a)} pair` : `${[...Array(b - a + 1).keys()].map(i => w(a + i)).join('/')} pairs`; };
   const cubes = (start, turns) => { const at = [[...start].map(c => HOME[9 * SIDES.indexOf(c)]).join('')]; for (const [s, n] of turns) at.push(F.applyAlgorithm(at[at.length - 1], SIDES[s] + END[n - 1])); return at; };
   // the last layer after the four pairs on side d stand (from turn `from` on)
@@ -107,7 +109,7 @@ const FilmSolve = (() => {
       if (from < n) out.push({ name: oll === n && oll > last ? (AXES[d].some(a => oriented(at[last], a)) ? 'ZBLL' : 'last layer') : 'PLL', from, to: n });
       // (only the top left to turn: no step of its own)
       const end = out[out.length - 1];
-      if (out.length > 1 && turns.slice(end.from, end.to).every(x => x[0] === PARTS[d].up)) { out.pop(); out[out.length - 1].to = n; }
+      if (out.length > 1 && turns.slice(end.from, end.to).every(x => x[0] === PARTS[d].up)) { out.pop(); const l = out[out.length - 1]; l.to = n; if (l.name === 'OLL') l.name = skipped(at, turns, d, l.from) ? 'PLL' : AXES[d].some(a => oriented(at[l.from], a)) ? 'ZBLL' : 'last layer'; }
       if (!best || full + first < best.full + best.first) best = { full, first, out, d };
     }
     // (a cross that stands only after half of the turns, or with all four pairs at once, was not built first: this is another method, or it was read wrong)

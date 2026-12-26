@@ -52,5 +52,9 @@ const file = (f) => { const b = fs.readFileSync(at(f)); return { size: b.length,
     const m = t => t.split(' ').map(x => 'URFDLB'.indexOf(x[0]) * 3 + (x[1] === '2' ? 1 : x[1] ? 2 : 0)), said = (t, at) => { const r = FilmRead.made(m(t), at); return [r.turns.length, r.at[0]]; };
     assert.deepStrictEqual(said("U2 R F F' R' U2 R U F", [0, 70, 800, 830, 2200, 2300, 6000, 6300, 6600]), [3, 6000]);
     assert.deepStrictEqual(said("R U F F' U' B", [0, 300, 900, 1300, 1700, 2000]), [6, 0]); assert.deepStrictEqual(said("R U F F' U' B", [0, 300, 330, 540, 545, 900]), [6, 0]); assert.deepStrictEqual(said("R U F U' U F' U' B", [0, 300, 330, 360, 400, 430, 460, 900]), [2, 0]); }
+  { // the end of the scrambling, a long standstill, the solve: only that is the solve. A pause after a few turns, or once a cross stands, belongs to it
+    const { applyAlgorithm: A, SOLVED_FACELETS: Z } = require('../js/facelet-cube.js'), parse = t => t.split(' ').map(x => ['URFDLB'.indexOf(x[0]), x[1] === '2' ? 2 : x[1] ? 3 : 1]), SOLVE = "R' F D2 L B' D U R U' R' U F' U' F U' R' U R U R' U' R U2 L U' L' U' L U L' U' L' U L F' L F L' F R U R' U' F'", MORE = "R2 B' L2 D F' U2 B R2 U L' D2 F2 R' B2", inverse = t => t.split(' ').reverse().map(x => (x[1] === '2' ? x : x[1] ? x[0] : `${x}'`)).join(' ');
+    const made = (moves, gapAt, gap) => ({ start: [...A(Z, inverse(moves))].map(c => 'URFDLB'[Math.floor(Z.indexOf(c) / 9)]).join(''), turns: parse(moves), at: parse(moves).map((_, i) => i * 120 + (i >= gapAt ? gap : 0)) }), early = x => FilmRead.tooEarly(x), x = made(`${MORE} ${SOLVE}`, 14, 4000);
+    assert.strictEqual(early(x), 14); assert.strictEqual(FilmRead.without(x, 14).start, made(SOLVE, 0, 0).start); assert.strictEqual(early(made(SOLVE, 3, 2500)), 0); assert.strictEqual(early(made(SOLVE, 8, 5000)), 0); assert.strictEqual(early(made(SOLVE, 0, 0)), 0); }
   console.log('film passes');
 })().catch((x) => { console.error(x); process.exit(1); });
