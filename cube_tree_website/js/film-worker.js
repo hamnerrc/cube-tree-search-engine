@@ -4,7 +4,7 @@
  * out: { stage: 'load' | 'look' | 'solve' | 'done' | 'written' | 'failed', ... }
  */
 'use strict';
-importScripts('../film/ort-1.31.1/ort.webgpu.min.js?v=29972000', 'film-video.js?v=29972000', 'film-hands.js?v=29972000', 'film-eyes.js?v=29972000', 'film-timer.js?v=29972000', 'film-read.js?v=29972000', 'facelet-cube.js?v=29972000', 'random-state-scramble.js?v=29972000', 'scramble-slip.js?v=29972000', 'film-write.js?v=29972000', 'film-solve.js?v=29972000', 'film-solves.js?v=29972000', 'time-model.js?v=29972000', 'double-turns.js?v=29972000');
+importScripts('../film/ort-1.31.1/ort.webgpu.min.js?v=29972036', 'film-video.js?v=29972036', 'film-hands.js?v=29972036', 'film-eyes.js?v=29972036', 'film-timer.js?v=29972036', 'film-read.js?v=29972036', 'facelet-cube.js?v=29972036', 'random-state-scramble.js?v=29972036', 'scramble-slip.js?v=29972036', 'film-write.js?v=29972036', 'film-solve.js?v=29972036', 'film-solves.js?v=29972036', 'time-model.js?v=29972036', 'double-turns.js?v=29972036');
 
 const SIZE = 29e6;      // of the three models; what the server says is what it sends packed
 const COARSE = 15, FINE = 30, LOOKS = 3, HELD = 12 /* pictures at a time */, HANDS = 5 /* in every so many of these it looks for palms, where a solve is */, TOGETHER = 8 /* pictures read in one run */, START = Date.now(), EVERY = 10000, BEHIND = 8000 /* ms of film: how often it is looked whether a solve is over, and for how long it has to be */;      // pictures a second of the first look
@@ -39,7 +39,7 @@ async function read(file) {
   const own = f => new URL(`../film/ort-1.31.1/${f}?v=1`, location.href).href; ort.env.wasm.wasmPaths = { mjs: own('ort-wasm-simd-threaded.asyncify.js'), wasm: own('ort-wasm-simd-threaded.asyncify.wasm') }; ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, (navigator.hardwareConcurrency || 4) - 1) : 1; ort.env.logLevel = 'error';
   const got = [0, 0, 0], all = [1, 1, 1]; let last = -1;
   const on = await FilmEyes.open(ort, '../film/cubevision-7/', (k, n, of) => { got[k] = n; all[k] = of || n; const p = Math.min(99, Math.round(100 * (got[0] + got[1] + got[2]) / SIZE)); if (p !== last) say('load', { p: last = p }); }, '../palm-1/palm-detector.onnx');
-  for (let k = 0; k < CREW; k++) idle.push(new Worker('film-turns.js?v=29972000'));
+  for (let k = 0; k < CREW; k++) idle.push(new Worker('film-turns.js?v=29972036'));
   const film = new FilmEyes.Film(v.width, v.height, v.turned), times = v.samples.map(s => s.t).sort((a, b) => a - b), rate = (times.length - 1) / Math.max(1e-6, (times[times.length - 1] - times[0]) / 1e6), step = Math.max(1, Math.round(rate / COARSE)), chosen = new Set(times.filter((_, i) => i % step === 0)), boxes = [], coarse = [], end = times[times.length - 1] / 1000;
   // where the cube stands at a moment, between two looks
   const between = (l, ms) => { let i = l.findIndex(b => b[0] >= ms); if (i < 0) i = l.length - 1; const [t1, b1] = l[i], [t0, b0] = l[Math.max(0, i - 1)]; if (!b0 || !b1) return b0 || b1; const k = t1 > t0 ? Math.min(1, Math.max(0, (ms - t0) / (t1 - t0))) : 1; return b0.map((p, j) => p + (b1[j] - p) * k); };
@@ -106,6 +106,6 @@ async function read(file) {
 }
 // the solves written out: seconds of work for a long film
 let found = [], wrote = () => {}, model = null;
-async function write(how) { const part = how.some, l = found; model = model || await (await fetch('../data/film-write.json?v=29972000')).json(); if (part && l !== found) return; const t0 = Date.now(); say('written', { ...FilmSolves.of(l, { ...how, model }), some: part }); wrote(Date.now() - t0); }
+async function write(how) { const part = how.some, l = found; model = model || await (await fetch('../data/film-write.json?v=29972036')).json(); if (part && l !== found) return; const t0 = Date.now(); say('written', { ...FilmSolves.of(l, { ...how, model }), some: part }); wrote(Date.now() - t0); }
 const broken = x => say('failed', { why: 'error', text: String((x && x.stack) || x).slice(0, 600) });
 onmessage = (e) => { if (e.data.write) { write(e.data.write).catch(e.data.write.some ? x => console.warn(x) : broken); return; } if (e.data.enough) { enough(); return; } if (e.data.timed) fromTimer(e.data.timed); if (e.data.file) read(e.data.file).catch(broken); };

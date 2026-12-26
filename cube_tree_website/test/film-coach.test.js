@@ -39,6 +39,8 @@ const film = JSON.parse(fs.readFileSync(path.join(__dirname, 'film-solves.json')
 assert.deepStrictEqual(['FB', 'SB', 'CMLL', 'LSE', '2x2x2', '2x2x3', 'EO', 'F2L', 'EOcross', 'ZBLL', '3rd/4th pairs'].map(FilmCoach.kindOf), ['fb', 'sb', 'cmll', 'lse', 'b222', 'b223', 'eo', 'f2l', 'cross', 'last', 'pair3']);
 // corrected turns: a second guess at the turn before an alg, a move taken back with what it was made for, one more turn; a turn made once is none
 { const { corrected } = FilmCoach, on = (t) => { const l = t.split(' '); return corrected(l, l.map((_, i) => 100 * i)); };
+  // by the side of the cube, not the letter: taken back after a new grip; two sides that only have the same letter
+  assert.deepStrictEqual(on("R' y2 r U2").map(x => [x.from, x.to]), [[0, 1]]); assert.deepStrictEqual(on("U R U' R' y' R' U' R"), []); assert.deepStrictEqual(on("l' U R' D2 R U' R' D2 R l"), []); assert.deepStrictEqual(on("U L D U' x' U' D' R'"), []);
   assert.deepStrictEqual(on("U U' R U R'"), [{ from: 0, to: 1, top: true }]); assert.deepStrictEqual(on("U U2 R U R'"), [{ from: 0, to: 1, top: true }]); assert.deepStrictEqual(on("R U U' R' U2"), [{ from: 0, to: 3, top: false }]);
   assert.deepStrictEqual(on("R U R' U R U2 R'"), []); assert.deepStrictEqual(on("M2 U U M2").map(x => [x.from, x.to]), [[2, 3]]); }
 { const s = (toks, gaps) => { let t = 0; return { name: 'OLL', toks: toks.split(' '), at: gaps.map(g => (t += g)) }; }, p = FilmCoach.points(FilmCoach.read([{ steps: [s("U U' R U R' U R U2 R'", [0, 900, 100, 100, 100, 100, 100, 100, 100])] }]));
