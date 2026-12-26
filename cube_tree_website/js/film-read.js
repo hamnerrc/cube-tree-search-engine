@@ -537,7 +537,7 @@ const FilmRead = (() => {
     return all;
   }
   // what follows the input and output files on the search's command line: beam, delta, and for whole last layers the file of algs and their costs
-  const ARGS = { open: ['8000', '60'], reveal: ['6000', '40'], solve: ['8000', '60', '/algs.bin', '2', '8', '10', '6'], habits: ['12000', '70', '/algs.bin', '2', '8', '10', '6'] };
+  const ARGS = { open: ['8000', '60'], reveal: ['6000', '40'], quick: ['3000', '60', '/algs.bin', '2', '8', '10', '6'], solve: ['8000', '60', '/algs.bin', '2', '8', '10', '6'], habits: ['12000', '70', '/algs.bin', '2', '8', '10', '6'] };
 
   /**
    * The stickers never in view before the start: the first turns with these left open; what they bring into view goes
@@ -614,6 +614,7 @@ const FilmRead = (() => {
   }
   /** Turn by turn, or with the last layer as whole algs: what explains the pictures better goes into r.best. */
   function found(r) {
+    if (r.best && !r.best.length) delete r.best;      // (solved from the first picture on: nothing to read)
     const a = r.algs || []; if (!a.length || (r.best && !(a[0].total > r.total))) return r;
     const whole = x => x.path.concat(x.tail.map(m => [-1, m])), list = x => x.map(y => y[1]), p = a[0].path;
     r.by = 'alg'; r.best = whole(a[0]); r.total = a[0].total; r.doubt = r.doubt || []; r.meet = p.length ? p[p.length - 1][0] : 0;
@@ -783,6 +784,13 @@ const FilmRead = (() => {
     return d > least;
   }
 
+  // (a scrambled cube has no cross on it and takes more turns than FEW, and every one of them is in the film)
+  const FEW = 12, real = (r, t) => r.best.length > FEW && !crossed(r.state) && r.best.every(([k]) => t[k] !== undefined);
+  // a solve ends where the cube is solved: what comes after, up to the next time, is no part of it
+  function halfway(r) {
+    let s = Uint8Array.from(r.state); const mv = r.best;
+    for (let i = 0; i < mv.length - 1; i++) { s = turned(s, mv[i][1]); if (i >= 15 && s.every((v, j) => v === SOLVED[j])) { r.best = mv.slice(0, i + 1); return; } }
+  }
   function describe({ name, E, c, Z, r, t }) {
     const x = { name, solved: E, still: c, joined: !!r.best }; if (!r.best) return x;
     const { turns, at } = canon(r.best.map(y => y[1]), r.best.map(y => t[y[0]])), back = r.backs && r.backs[0] ? r.backs[0].state : r.state;
@@ -822,7 +830,7 @@ const FilmRead = (() => {
    *   habits: Float32Array(19*19*18), optional: how turns follow each other, for a solve that is not found without
    */
   // a solve without its end is taken when its start is clearly another than the next likely one, and the pictures agree with the turns about as well as they can
-  const LEAD = 6, SHORT = 2;
+  const LEAD = 6, SHORT = 2, CLEAR = 4;
   // The cubes a timer's list names, among those the pictures suggest: each is worth HINT more than what is seen of it, for there are only a few of them.
   const HINT = 25;
   function likely(Z, z0, A, known) {
@@ -910,7 +918,10 @@ const FilmRead = (() => {
       if (z0[1] - z0[0] > -6) ({ Z, z0 } = cubes(await reveal(q, e, b.A, p, search, x => say({ solve: k, ...x }))));
       Z = Z.slice(0, 400); z0 = z0.slice(0, 400);
       ({ Z, z0 } = likely(Z, z0, b.A, timed.map(x => x.state)));
-      const lead = z0.map(v => v - z0[0]); let r = found(await search(searchInput(q, e, Z, lead, p), ARGS.solve));
+      const lead = z0.map(v => v - z0[0]), wide = async () => found(await search(searchInput(q, e, Z, lead, p), ARGS.solve));
+      // (most solves are found by a search a third as wide; one that leaves a doubt is looked for in full)
+      let r = found(await search(searchInput(q, e, Z, lead, p), ARGS.quick));
+      if (!r.best || b.open || rush(r, q.t) > RUSH || r.total - (r.alt_total === undefined ? -Infinity : r.alt_total) < CLEAR) r = await wide();
       for (let again = 0; again < 3 && !r.best && r.free && r.free.length; again++) {
         const was = Z[0], next = retrace(e, b.A, r.free); if (again && next.Z[0].every((v, j) => v === was[j])) break;
         Z = next.Z.slice(0, 400); z0 = next.z0.slice(0, 400); say({ stage: 'again', solve: k });
@@ -927,6 +938,8 @@ const FilmRead = (() => {
       if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
       if (r.best) retime(r, e);
       if (r.best && madeUp(r, e, q.t)) r.best = null;      // (by the times as they are in the film)
+      if (r.best) halfway(r);
+      if (r.best && !real(r, q.t)) r.best = null;
       const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
       const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
       say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });

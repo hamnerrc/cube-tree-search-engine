@@ -26,13 +26,15 @@ const FilmSolves = (() => {
    *  list: of FilmRead.solves; model: of the way pros write; group: the name of the film; date: of its first picture. -> { solves, unread: [ms: where a solve ended that could not be read] } */
   function of(list, { model, group, date = Date.now(), hand = '2h', who = '', timed = [], first = 0 }) {
     const L = list.filter(x => x.joined), unread = list.filter(x => !x.joined).map(x => x.solved); let best = null;
+    // (one CFOP solve in a few hundred looks like Roux or Petrus, one in 40 like ZZ, for its cross happens to leave all edges the right way up: the whole film decides)
+    const ways = L.map(x => (S.methodOf(x) || {}).id), many = { Roux: L.length / 3, Petrus: L.length / 3, ZZ: Math.max(2, L.length / 2) }, as = Object.keys(many).filter(m => ways.filter(w => w === m).length >= many[m]);
     // one direction of the camera for the whole film: the one from which all solves read most like how people turn
-    for (let spin = 0; spin < 24 && L.length; spin++) { const cost = L.reduce((n, x) => { const r = S.write(x, model, { spin }); return n + (r ? r.cost : 1e6); }, 0); if (!best || cost < best.cost) best = { cost, spin }; }
+    for (let spin = 0; spin < 24 && L.length; spin++) { const cost = L.reduce((n, x) => { const r = S.write(x, model, { spin, as }); return n + (r ? r.cost : 1e6); }, 0); if (!best || cost < best.cost) best = { cost, spin }; }
     // the hand: what a solve shows by itself, else the whole film; else the one given, to be asked for
     const all = H.tell(L.flatMap(x => x.palms || [])).hand, handOf = x => H.tell(x.palms || []).hand || all;
     const solves = [], done = L.filter(x => !x.open), ends = x => x.at[x.at.length - (x.plus2 ? 2 : 1)], m = T.match(done.map(x => ({ state: x.start, begin: x.at[0], end: ends(x) })), timed.map(y => ({ ...y, state: named(y.scramble) }))), some = m.same.some(Boolean);
     for (const x of L) {
-      const r = S.write(x, model, { spin: best.spin }), cube = [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], wrong = own && !m.same[j] ? slipOf(own, cube, x.margin >= SURE, some) : {}, scramble = r && (own && m.same[j] ? own.scramble : wrong.scramble || scrambleTo(cube));
+      const r = S.write(x, model, { spin: best.spin, as }), cube = [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], wrong = own && !m.same[j] ? slipOf(own, cube, x.margin >= SURE, some) : {}, scramble = r && (own && m.same[j] ? own.scramble : wrong.scramble || scrambleTo(cube));
       if (!scramble || !x.open && !solved(turn(cube, `${r.lead} ${r.steps.map(s => s.toks.join(' ')).join(' ')}`.trim()))) { unread.push(x.solved); continue; }
       const from = Math.round(r.steps[0].at[0]);
       solves.push({ t: Math.round(date + from), scramble, text: r.text, hand: handOf(x) || hand, ...(who ? { who } : {}), ...(r.way ? { method: r.way } : {}), title: own && own.dnf ? 'DNF' : own && own.plus2 ? '+2' : '', ...(x.open ? {} : own && own.dnf ? {} : { result: own && own.time && Math.abs(own.time - r.seconds) < 3 ? own.result : Math.round(r.seconds * 100) / 100 }), group, film: { from, at: r.steps.map(s => s.at.map(t => Math.max(0, Math.round(t - from)))), ...(handOf(x) ? {} : { hands: '?' }), ...(x.open ? { part: 1 } : {}), ...(wrong.slip ? { slip: wrong.slip } : {}), ...(own ? { timer: own.scramble } : {}), ...(x.plus2 && own && !own.plus2 ? { plus2: 1 } : {}), ...(x.margin < SURE ? { unsure: 1 } : {}) } });

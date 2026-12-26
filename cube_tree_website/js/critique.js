@@ -60,7 +60,7 @@ const Critique = (() => {
   const less = w => [w.turns > 0 ? caption(w.turns === 1 ? 'critique.turns.one' : 'critique.turns', { n: w.turns }) : '', w.rotations > 0 ? caption(w.rotations === 1 ? 'critique.turned.one' : 'critique.turned', { n: w.rotations }) : ''].filter(Boolean).join(', ');
   function faster(w) { const p = el('p', 'critique-way'); p.append(el('span', 'facts', caption('critique.faster')), ' ', el('b', '', w.toks.join(' '))); const l = less(w); if (l) p.append(' ', el('span', 'facts', `(${l})`)); return p; }
   // where the general advice for it stands in the Trainer
-  const tipOf = p => (/^(slow|rush)$/.test(p.how) ? 'slow' : p.how === 'rotations' ? 'slots' : p.how === 'held' ? 'edges' : p.how === 'turn' ? 'algs' : p.how === 'way' ? (p.kind === 'cross' ? 'crosses' : /^pair/.test(p.kind) ? 'choice' : 'algs') : p.kind === 'cross' ? 'crosses' : p.kind === 'pair1' ? 'first' : /^pair/.test(p.kind) ? 'lookahead' : p.how === 'start' ? 'recognition' : 'algs');
+  const tipOf = p => (/^(slow|rush)$/.test(p.how) ? 'slow' : p.how === 'rotations' ? 'slots' : p.how === 'held' ? 'edges' : p.how === 'turn' ? 'algs' : /^(fb|sb|lse|b222|b223|eo|f2l)$/.test(p.kind) ? 'lookahead' : p.how === 'way' ? (p.kind === 'cross' ? 'crosses' : /^pair/.test(p.kind) ? 'choice' : 'algs') : p.kind === 'cross' ? 'crosses' : p.kind === 'pair1' ? 'first' : /^pair/.test(p.kind) ? 'lookahead' : p.how === 'start' ? 'recognition' : 'algs');
   function press(text, act, cls = 'btn tiny') { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', act); return b; }
 
   /**

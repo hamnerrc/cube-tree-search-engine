@@ -33,4 +33,6 @@ const entry = (own, best, lost, setId) => ({ toks: own.split(' '), lost, best: {
 assert.strictEqual(Critique.way(entry("R U R' U R U' R'", "R U2 R'", 0.1), 1), null); assert.deepStrictEqual(Critique.way(entry("y R U R' U R U' R'", "L U2 L'", 0.2), 2), { toks: ['L', 'U2', "L'"], lost: 0.4, turns: 4, rotations: 1 });
 assert.strictEqual(Critique.way(entry("x2 y R U F R'", "z2 R F R'", 0.5), 1, true), null);
 const film = JSON.parse(fs.readFileSync(path.join(__dirname, 'film-solves.json'), 'utf8')).map(Critique.read); assert.ok(film.every(Boolean)); assert.ok(say(film).length <= 3); assert.deepStrictEqual(film[0].steps[0].held, ["y'"]);
+// (the steps of other methods are not the last layer)
+assert.deepStrictEqual(['FB', 'SB', 'CMLL', 'LSE', '2x2x2', '2x2x3', 'EO', 'F2L', 'EOcross', 'ZBLL', '3rd/4th pairs'].map(FilmCoach.kindOf), ['fb', 'sb', 'cmll', 'lse', 'b222', 'b223', 'eo', 'f2l', 'cross', 'last', 'pair3']);
 console.log('film-coach passes');

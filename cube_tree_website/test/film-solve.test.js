@@ -1,0 +1,11 @@
+// The method of a solve and its steps, told from the turns alone.
+'use strict';
+const assert = require('assert'), { FilmSolve } = require('../js/film-solve.js'), { FilmWrite } = require('../js/film-write.js'), { applyAlgorithm, SOLVED_FACELETS } = require('../js/facelet-cube.js');
+const back = alg => alg.split(/\s+/).reverse().map(t => (t.endsWith("'") ? t.slice(0, -1) : t.endsWith('2') ? t : `${t}'`)).join(' ');
+// solves made up from their end: the cube is what the turns taken back leave
+const of = (...steps) => { const all = steps.join(' '), cube = applyAlgorithm(SOLVED_FACELETS, back(all)), start = [...cube].map(c => 'URFDLB'[Math.floor(SOLVED_FACELETS.indexOf(c) / 9)]).join(''); return { x: { start, turns: FilmWrite.turns(all.split(' ')) }, ends: steps.map((_, i) => FilmWrite.turns(steps.slice(0, i + 1).join(' ').split(' ')).length) }; };
+const names = r => r && r.out.map(s => s.name);
+{ const { x, ends } = of("F' L2 D B' L D'", "R2 U' R U M' U2 M R' U R", "R U R' U' R' F R2 U' R' U' R U R' F'", "U M' U2 M U2 M2 U2 M2"), r = FilmSolve.methodOf(x); assert.strictEqual(r.id, 'Roux'); assert.deepStrictEqual(names(r).slice(-2), ['CMLL', 'LSE']); assert.strictEqual(r.out[r.out.length - 1].from, ends[2]); }
+{ const { x, ends } = of("F L' D2 B U F2 D' R B", "R U' R' U L U L'", "U2 R' U' R U R' U' R", "U L' U L U' L' U' L", "U R U R' U2 R U' R'", "R U2 R' U' R U R' U' R U' R'"), r = FilmSolve.methodOf(x); assert.strictEqual(r.id, 'ZZ'); assert.match(r.out[0].name, /^EO/); assert.ok(names(r).includes('4th pair')); assert.ok(r.out.some(s => s.to === ends[4])); assert.strictEqual(names(r).pop(), 'ZBLL'); }
+{ const { x } = of("R' F D2 L B' D", "U R U' R' U F' U' F", "U' R' U R U R' U' R", "U2 L U' L' U' L U L'", "U' L' U L F' L F L'", "F R U R' U' F'", "R U R' U' R' F R2 U' R' U' R U R' F'"); assert.strictEqual(FilmSolve.methodOf(x), null); assert.strictEqual(FilmSolve.steps(x.start, x.turns).out[0].name, 'cross'); }
+console.log('film-solve passes');

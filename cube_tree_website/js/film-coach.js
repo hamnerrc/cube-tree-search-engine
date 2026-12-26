@@ -6,19 +6,22 @@
 const FilmCoach = (() => {
   const sum = l => l.reduce((a, b) => a + b, 0), mean = l => (l.length ? sum(l) / l.length : 0), middle = (l) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
   // a stop in the middle of a step: longer than this, and than three usual turns
-  const STOP = 0.15, ORDER = ['cross', 'pair1', 'pair2', 'pair3', 'pair4', 'oll', 'pll', 'last'];
-  /** the part of a solve a step belongs to: cross, pair1.. pair4 (by the pair it begins with), oll, pll, last */
+  const STOP = 0.15, ORDER = ['cross', 'fb', 'b222', 'b223', 'eo', 'sb', 'pair1', 'pair2', 'pair3', 'pair4', 'f2l', 'cmll', 'oll', 'pll', 'last', 'lse'];
+  const NAMED = { fb: 'fb', sb: 'sb', cmll: 'cmll', lse: 'lse', '2x2x2': 'b222', '2x2x3': 'b223', eo: 'eo', f2l: 'f2l' };
+  /** the part of a solve a step belongs to: cross, pair1.. pair4 (by the pair it begins with), oll, pll, last; the steps of Roux and Petrus by their own names */
   function kindOf(name) {
     const n = name.toLowerCase(), p = n.match(/^(\d)(st|nd|rd|th)\b.*pair/);
-    return p ? `pair${p[1]}` : /cross/.test(n) ? 'cross' : /^oll/.test(n) ? 'oll' : /^pll/.test(n) ? 'pll' : 'last';
+    return NAMED[n] ? NAMED[n] : p ? `pair${p[1]}` : /cross/.test(n) ? 'cross' : /^oll/.test(n) ? 'oll' : /^pll/.test(n) ? 'pll' : 'last';
   }
   // Seconds without a turn that are usual at an average of t, before and in a step: medians of 43 filmed solves of 11 solvers (github.com/KeplerBoyce/speedcubing-analysis);
   // the last layer in one step is taken as the two looks it replaces, a little less
-  const normal = (kind, t) => t * (kind === 'cross' ? (t < 12.5 ? 0 : t < 17.5 ? 0.03 : 0.1) : /^pair/.test(kind) ? (t < 17.5 ? 0.05 : 0.08) : kind === 'last' ? 0.1 : 0.06);
+  // (blocks: as much as pairs for each turn they take; no films have been counted for them)
+  const BLOCK = { fb: 0, b222: 0, b223: 0.06, eo: 0.04, sb: 0.13, f2l: 0.12, lse: 0.14 };
+  const normal = (kind, t) => t * (BLOCK[kind] !== undefined ? BLOCK[kind] : kind === 'cross' ? (t < 12.5 ? 0 : t < 17.5 ? 0.03 : 0.1) : /^pair/.test(kind) ? (t < 17.5 ? 0.05 : 0.08) : kind === 'last' ? 0.1 : 0.06);
   // turns a second between the stops, and rotations before the last layer that are many
   const BANDS = [[10, 9.9], [12.5, 9], [17.5, 7.4], [25, 7.5], [Infinity, 6.2]], SLOW = 0.7, turnsAt = t => BANDS.find(b => t < b[0])[1], many = t => (t < 12.5 ? 5 : 8);
   // the usual part of a solve a step takes, 8 to 25 s
-  const SHARE = { cross: 0.115, pair1: 0.13, pair2: 0.13, pair3: 0.13, pair4: 0.13, oll: 0.14, pll: 0.2, last: 0.34 };
+  const SHARE = { cross: 0.115, pair1: 0.13, pair2: 0.13, pair3: 0.13, pair4: 0.13, oll: 0.14, pll: 0.2, last: 0.34, fb: 0.15, sb: 0.34, cmll: 0.145, lse: 0.365, b222: 0.13, b223: 0.16, eo: 0.11, f2l: 0.31 };
   const least = t => Math.max(0.3, 0.03 * t), also = t => Math.max(0.2, 0.02 * t);
 
   /** solves: [{ steps: [{ name, toks, at: [ms of each turn] }] }] -> { t: the speed, solves: [{ seconds, moves, tps, rotations, steps: [{ name, kind, seconds, moves, still: before it, stops: [{ at, seconds, after }], stood: both }] }] } */
