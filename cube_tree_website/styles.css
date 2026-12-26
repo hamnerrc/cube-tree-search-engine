@@ -802,12 +802,22 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .solve-open :is(.scr, pre) { font-family: var(--sans); word-spacing: 0.09em; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .solve-open .scr { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .solve-open .tok-comment { color: var(--comment); }
-.critique { margin: 0; padding: 0; list-style: none; }
-.critique li { padding: 7px 10px 8px; border-top: 1px solid var(--line); }
-.critique li:last-child { border-bottom: 1px solid var(--line); }
-.critique-top { display: flex; gap: 8px; justify-content: space-between; }
-.critique-top .num { white-space: nowrap; }
-.critique-at { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.critique, .critique-solves { margin: 0; padding: 0; list-style: none; }
+.critique li { padding: 7px 10px 8px; border-bottom: 1px solid var(--line); }
+.critique-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; justify-content: space-between; }
+.critique .first .critique-top > b { font-size: var(--big); font-weight: 400; }
+.critique-at { display: flex; flex-wrap: wrap; gap: 4px; }
+.critique-way { margin-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
+.critique-way b { font-weight: 400; word-spacing: 0.09em; }
+.critique-fine { font-size: var(--big); }
+.critique-steps summary { padding: 4px 0; cursor: pointer; }
+.critique-steps table { width: 100%; border-collapse: collapse; }
+.critique-steps :is(th, td) { padding: 3px 0; border-top: 1px solid var(--line); text-align: right; font-weight: 400; }
+.critique-steps :is(th, td):first-child { text-align: left; }
+.critique-steps td[colspan] { padding: 0 0 4px; border-top: 0; }
+.solve-open > .critique, .solve-open > .critique-solves { padding: 0; }
+.critique-solve { display: grid; grid-template-columns: 2ch 6ch 1fr; gap: 8px; width: 100%; padding: 5px 10px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.critique-solve:hover { background: var(--hover, rgba(0, 0, 0, 0.08)); }
 .solve-actions { display: grid; grid-template-columns: 2fr 1fr 1fr; margin-top: 12px; border: solid var(--line); border-width: 1px 0; }
 .solve-actions .btn { min-height: var(--row); border-width: 0 1px 0 0; } .solve-actions .btn:last-child { border-right: 0; }
 #solve-list-end { display: block; height: 1px; }

@@ -33,7 +33,7 @@ const SolveBatch = (() => {
   const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   let data = null, client = null, prover = null, run = null, dlg = null;
   // with the settings as they are now
-  async function setup(id) {
+  async function setup(id, proofs = true) {
     const m = methodById(id), cfop = m.name === 'CFOP', hand = Hand.get(), { colors, advanced } = SiteOptions.criteria(), view = SiteOptions.view(), p = cubeProfiles ? cubeProfiles.active() : null, algs = p ? cubeProfiles.algs(p.id) : { main: {}, own: {} };
     const last = id === 'CFOP' && hand !== 'oh' && SiteOptions.LAST_SLOT.some(k => view.lsSets[k]);
     if (last) { LastLayer.setHand(Hand.key()); LastLayer.setPrefs({ sets: view.llSets, main: algs.main, known: algs.known, own: algs.own, lastSlot: { ...view.lsSets } }); await Promise.all(['zbls', 'ols'].map(k => LastLayer.load(k))); if (view.lsSets.ols) await LastLayer.loadOlsMore(); }
@@ -44,7 +44,7 @@ const SolveBatch = (() => {
     const prove = (question, onUpdate) => { if (!question) { if (prover) prover.stop(); return null; } if (!prover) prover = new StepClient(StepClient.PROOFS); return ask((...a) => prover.prove(...a), question, onUpdate); };
     const options = MethodGuide.choices({ cfop, sets, advanced, view, lastSlot: last }), white = colors.length === 1 && colors[0] === 'white';
     const guide = new MethodGuide(id, { data, algs: AlgData, hand: Hand.key(), prefs: { main: algs.main || {}, own: algs.own || {} }, search, ...options, never: Moves.letters() + (Moves.avoidM() ? 'M' : ''), extras: last ? cube => LastLayer.lastSlotRows(cube, hand) : null,
-      holds: step => Train.holdsFor(data.steps.find(s => s.id === step).holds, colors), prove: (data.hands[hand] || {}).proof && !(navigator.deviceMemory < 4) ? prove : null });
+      holds: step => Train.holdsFor(data.steps.find(s => s.id === step).holds, colors), prove: proofs && (data.hands[hand] || {}).proof && !(navigator.deviceMemory < 4) ? prove : null });
     const on = k => advanced.includes(k), longest = ['xxxcross', 'xxcross', 'xcross'].find(on);
     const name = nameOf({ method: id === 'CFOP' || !m.variant ? m.name : `${m.name}: ${m.variant}`, hand, colors: white ? '' : colors.length === 6 ? caption('batch.anyColor') : colors.join(' + '),
       extras: cfop ? [longest ? `${longest.replace('cross', '').toUpperCase()}Cross` : '', view.multislot ? caption('batch.two') : '', options.pseudo ? 'pseudo' : '', ...(sets ? view.llSets.map(k => k.toUpperCase()) : [])] : [] });
@@ -56,7 +56,7 @@ const SolveBatch = (() => {
     const mine = run = { on: true }, alive = () => run === mine && mine.on, wait = () => new Promise(r => setTimeout(r, 60));
     let n = 0, tried = 0;
     try {
-      data = data || await (await fetch('data/train/steps.json?v=29970812')).json(); await AlgData.manifest();
+      data = data || await (await fetch('data/train/steps.json?v=29970822')).json(); await AlgData.manifest();
       const x = await setup(id), t0 = Date.now(); await x.guide.load();
       said({ n: 0, of, group: x.name });
       for (let i = 0; i < of && alive(); i++) {
@@ -72,6 +72,17 @@ const SolveBatch = (() => {
     } finally { if (run === mine) { run = null; for (const c of [client, prover]) if (c) c.close(); client = prover = null; } ended(n, tried); }
   }
   const stop = () => { if (run) run.on = false; };
+  /** One written solve next to the best from the same cubes: onStep(i, entry) as SolveReview tells. steps: [{ toks, label }]. false: it could not be begun */
+  async function review({ id, hand, scramble, steps, onStep, alive }) {
+    if (run || hand !== Hand.get()) return false;
+    const mine = run = { on: true, review: true };
+    try {
+      data = data || await (await fetch('data/train/steps.json?v=29970822')).json(); await AlgData.manifest();
+      const x = await setup(id, false), M = a => (Hand.mirrored() ? AlgTools.mirrorAlg(a) : a); await x.guide.load();
+      await SolveReview.run({ guide: x.guide, start: applyAlgorithm(SOLVED_FACELETS, scramble), moves: scramble, steps, cancel: x.cancel, seconds: (m, isAlg) => (m ? TimeModel.seconds(M(m), hand, isAlg) : 0), wait: () => new Promise(r => setTimeout(r, 60)), alive: () => mine.on && alive(), onStep });
+      return true;
+    } finally { if (run === mine) { run = null; for (const c of [client, prover]) if (c) c.close(); client = prover = null; } }
+  }
   /** asks for the method and the scrambles; start({ id, next, of }) */
   function open({ method, start }) {
     if (dlg) dlg.remove();
@@ -89,6 +100,6 @@ const SolveBatch = (() => {
     b.addEventListener('click', () => { const l = many.value === '0' ? scrambles(list.value) : null; dlg.close(); start({ id: which.value, of: l ? l.length : +many.value, next: i => (l ? l[i] : Scrambles.next()) }); });
     dlg.showModal(); b.focus();
   }
-  return { open, go, stop, solve, written, scrambles, nameOf, running: () => !!run };
+  return { open, go, review, stop, solve, written, scrambles, nameOf, running: () => !!run && !run.review };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolveBatch };
