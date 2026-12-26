@@ -845,7 +845,8 @@ const FilmRead = (() => {
    *   habits: Float32Array(19*19*18), optional: how turns follow each other, for a solve that is not found without
    */
   // a solve without its end is taken when its start is clearly another than the next likely one, and the pictures agree with the turns about as well as they can
-  const LEAD = 6, SHORT = 2, CLEAR = 4;
+  // (OPEN: of 36 clips cut out of known solves those up to 3.2 had 0 to 5 of 42 turns wrong, but for one, those from 3.6 mostly about half of them)
+  const LEAD = 6, SHORT = 2, OPEN = 3.3, CLEAR = 4;
   // The cubes a timer's list names, among those the pictures suggest: each is worth HINT more than what is seen of it, for there are only a few of them.
   const HINT = 25;
   function likely(Z, z0, A, known) {
@@ -941,7 +942,8 @@ const FilmRead = (() => {
       const r = { best: mv, state: tried[0].z, total: tried[0].total, alt_total: tried[1] ? tried[1].total : undefined, doubt: [] }; retime(r, e);
       const x = { ...describe({ name: 0, E, c: b.c, Z, r, t: q.t }), open: true, short: (r.fit[1] - r.fit[0]) / Math.max(1, sum(e.w)) };
       say({ stage: 'read', solve: 0, joined: true, turns: words(mv.map(y => y[1])), by: 'open', pictures: r.fit });
-      if (x.margin < LEAD || x.short > SHORT) { x.joined = false; return { x, pic: null }; }
+      if (x.margin < LEAD || x.short > OPEN) { x.joined = false; return { x, pic: null }; }
+      if (x.short > SHORT) x.margin = LEAD;      // (a few turns may be wrong: not sure)
       return { x, pic: join([frames(coarse, b.c - 1500, q.t.length ? q.t[0] - 1e-6 : E), q]) };
     }
 
