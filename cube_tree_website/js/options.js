@@ -123,3 +123,10 @@ const SiteOptions = (() => {
   return { LAST_SLOT, LAST_LAYER, profile, answers, prefs, criteria, view, setPref, setAnswer, setCriteria, setView, check, onChange: f => listeners.push(f) };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { STORAGE_KEY, VIEW_PREFS_KEY, ALWAYS_ON_OPTIONS, RETIRED_OPTIONS, CRITERIA_VERSION, siteStore, scopedKey, normalizeCriteria, loadSearchCriteria, SiteOptions };
+
+// The page behind a tab is made ready while the pointer rests on it, where the browser can: the press only shows it.
+(() => {
+  if (typeof document === 'undefined' || !HTMLScriptElement.supports || !HTMLScriptElement.supports('speculationrules')) return;
+  const rules = document.createElement('script'); rules.type = 'speculationrules';
+  rules.textContent = JSON.stringify({ prerender: [{ where: { selector_matches: '.tabs a:not([aria-current])' }, eagerness: 'moderate' }] }); document.head.append(rules);
+})();

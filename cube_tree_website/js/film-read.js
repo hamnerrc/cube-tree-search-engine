@@ -89,7 +89,7 @@ const FilmRead = (() => {
   function argmax(v, from = 0, n = v.length - from) { let b = 0; for (let i = 1; i < n; i++) if (v[from + i] > v[from + b]) b = i; return b; }
 
   /** Share of the stickers in view that have the color of their side's center; NaN with too few in view. */
-  function solvedness(o) {
+  function solvedness(o, least = 9, seen = null) {
     const T = o.t.length, st = o.st, u = new Float64Array(T);
     for (let k = 0; k < T; k++) {
       let n = 0, ok = 0;
@@ -101,7 +101,7 @@ const FilmRead = (() => {
           const c = argmax(st, at, 6); n++; ok += c === f ? 1 : c === TWIN[f] ? .9 : 0;
         }
       }
-      u[k] = n >= 9 ? ok / n : NaN;
+      u[k] = n >= least ? ok / n : NaN; if (seen) seen[k] = n;
     }
     return u;
   }
@@ -131,14 +131,17 @@ const FilmRead = (() => {
   }
 
   /** When the cube is solved for good after not having been. */
-  function ends(o, u) {
-    const t = o.t, r = []; let since = -1, before = -1e9;
+  function ends(o, few = 6, many = 9) {
+    const t = o.t, seen = new Uint8Array(t.length), u = solvedness(o, few, seen), r = []; let since = -1, before = -1e9, good = 0;
     for (let k = 0; k < t.length; k++) {
       if (Number.isNaN(u[k])) continue;
       if (u[k] < .88) { if (u[k] < .8) { before = t[k]; since = -1; } continue; }
-      if (since < 0) since = k;
-      const at = t[since];
-      if (!(t[k] - at >= 350 && at - before < 1500 && (!r.length || at - r[r.length - 1] > 2500))) continue;
+      if (since < 0) { since = k; good = 0; }
+      if (seen[k] >= many) good++;
+      // solved for a moment with two sides in view, or for longer with only one
+      // (or for as long as the film goes on: many stop it at once)
+      const at = t[since], long = t[k] - at, last = t[t.length - 1] - t[k] < 100;
+      if (!(((long >= 350 && good >= 2) || long >= 900 || (last && good >= 2)) && at - before < 1500 && (!r.length || at - r[r.length - 1] > 2500))) continue;
       let n = 0, open = 0;
       for (let j = lower(t, at - 3000, true); t[j] < at - 100; j++) if (!Number.isNaN(u[j])) { n++; if (u[j] < .88) open++; }
       if (n > 5 && open / n > .8) r.push(at);
@@ -392,8 +395,8 @@ const FilmRead = (() => {
     return best;
   }
   /** The inspection before the end E: when the cube is still, and the evidence for its stickers. -> { a, c, A, n } or null */
-  function inspection(o, u, E, prev, p) {
-    const b = still(o, u, E, prev, p); if (!b) return null;
+  function inspection(o, u, E, prev, p, least = prev) {
+    const b = still(o, u, E, least, p); if (!b) return null;
     let { from, to } = b, { A, n } = collect(emission(frames(o, from, to), p)), a = 0, c = 0;
     // further pictures of the same cube, before and after: where they begin to disagree the turning begins
     for (let again = 0; again < 2; again++) {
@@ -407,7 +410,40 @@ const FilmRead = (() => {
       ({ A, n } = collect(emission(slice(near, a, c + 1), p)));
       a = t[a]; c = t[c]; from = Math.max(a, c - 4000);
     }
-    return { a, c, A, n };
+    return { a, c, A, n, fit: b.fit };
+  }
+
+  // the eight stickers of each side's cross: its own four and their neighbors
+  const CROSS = [0, 1, 2, 3, 4, 5].map(f => [].concat(...EP.filter(e => e.some(i => (i / 9 | 0) === f))));
+  const STILL = -1.6;      // how far the pictures of a cube that stands still may be from agreeing on it, each
+  const crossed = z => CROSS.some(c => c.every(i => z[i] === (i / 9 | 0)));
+  /**
+   * Where the reading of a solve begins. Usually the inspection. A cube with its cross done is a pause in the middle of the solve: then the longest earlier moment without one,
+   * or the first moment the cube is in view (the film may begin with the first turn). -> { a, c, A, n, open: the cube was hardly seen before the turns } or null
+   */
+  function beginning(o, u, E, prev, p) {
+    const T = o.t.length; let from = 0; if (prev > 0) { from = lower(o.t, prev); while (from < T && !(u[from] < .8)) from++; }
+    const least = from < T ? o.t[from] : E, b = inspection(o, u, E, prev, p); if (b && b.fit > STILL && !crossed(cubes(b.A, 1).Z[0])) return b;
+    let limit = b ? b.a : E, best = null;
+    while (limit - 2500 > least && limit > E - 180000) {
+      const x = inspection(o, u, limit + 3500, Math.max(prev, limit - 13500), p, Math.max(least, limit - 13500)); if (!x) { limit -= 13500; continue; }
+      if (x.fit > STILL && !crossed(cubes(x.A, 1).Z[0]) && (!best || x.c - x.a > best.c - best.a)) best = x;
+      limit = Math.min(limit - 1000, x.a);
+    }
+    if (best && best.c - best.a >= 3000) return best;
+    // from the first second the cube is in view, not further back than a slow solve takes
+    let k = lower(o.t, Math.max(least, E - 90000)); const seen = i => { for (let f = 0; f < 6; f++) if (o.present[i * 6 + f] >= .5) return true; return false; };
+    while (k < T && o.t[k] < E && !seen(k)) k++;
+    if (!(o.t[k] < E - 1500)) return best;
+    const { A, n } = collect(emission(frames(o, o.t[k], o.t[k] + 900), p)); return { a: o.t[k], c: o.t[k] + 150, A, n, open: true };
+  }
+  // most turns within a quarter of a second: more than anyone does means that something was joined by force
+  const RUSH = 6, rush = (r, t) => { const at = r.best.map(([k]) => t[k]).filter(x => x !== undefined); return Math.max(0, ...at.map(x => at.filter(y => y >= x && y < x + 250).length)); };
+  /** The cubes the turns read back from the end would begin with, and what the pictures along them say about it; scored by the first pictures as all the others. */
+  function behind(e, A, r) {
+    const all = new Map(), add = (z) => { const k = z.join(''); if (!all.has(k)) { let s = 0; for (let i = 0; i < 54; i++) s += A[i * 6 + z[i]]; all.set(k, [s, z]); } };
+    for (const b of r.backs) add(SOLVED.constructor.from(b.state)); for (const b of r.backs.slice(0, 2)) for (const z of retrace(e, A, b.path).Z.slice(0, 150)) add(z);
+    const l = [...all.values()].sort((x, y) => y[0] - x[0]).slice(0, 400); return { Z: l.map(x => x[1]), z0: l.map(x => x[0]) };
   }
 
   // --- the turns
@@ -703,12 +739,12 @@ const FilmRead = (() => {
    *   habits: Float32Array(19*19*18), optional: how turns follow each other, for a solve that is not found without
    */
   async function solves(coarse, { more, search, say = () => {}, habits: table = null, crew = 1 }) {
-    const u = solvedness(coarse), El = ends(coarse, u), p = { ...DEF, cal: colors(coarse, u), fast: 40 }, list = [], pics = [];
+    const u = solvedness(coarse), El = ends(coarse), p = { ...DEF, cal: colors(coarse, u), fast: 40 }, list = [], pics = [];
     say({ stage: 'ends', ends: El });
     // the pictures are read solve by solve; what they mean is worked out beside that, `crew` solves at a time
     const going = new Set(), found_ = []; let broke = null;
     for (let k = 0; k < El.length && !broke; k++) {
-      const E = El[k], b = inspection(coarse, u, E, k ? El[k - 1] : -1e9, p); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
+      const E = El[k], b = beginning(coarse, u, E, k ? El[k - 1] : -1e9, p); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
       const first = cubes(b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
       const q = await more(b.c - 150, E + 400), one = solveOne(k, E, b, first, q).then((r) => { found_[k] = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
       going.add(one); while (going.size >= crew) await Promise.race(going);
@@ -727,6 +763,14 @@ const FilmRead = (() => {
         Z = next.Z.slice(0, 400); z0 = next.z0.slice(0, 400); say({ stage: 'again', solve: k });
         r = found(await search(searchInput(q, e, Z, z0.map(v => v - z0[0]), p), ARGS.solve));
       }
+      const top = z0[0]; let kept = r.best && !(b.open || rush(r, q.t) > RUSH) ? r : null;
+      for (let again = 0; again < 3 && !kept && r.backs && r.backs.length; again++) {
+        const next = behind(e, b.A, r), was = r; say({ stage: 'again', solve: k });
+        r = found(await search(searchInput(q, e, next.Z, next.z0.map(v => v - top), p), ARGS.solve)); Z = next.Z;
+        if (r.best && rush(r, q.t) <= RUSH) { kept = r; break; }
+        if (!r.best && was.best) r = was;
+      }
+      if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
       if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
       if (r.best) retime(r, e);
       const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
@@ -738,7 +782,7 @@ const FilmRead = (() => {
 
   return {
     solves, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, cutEmission, scoreStates, bestPossible,
-    collect, cubes, deduce, still, inspection, searchInput, reveal, retrace, canon, found, forced, retime, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
+    collect, cubes, deduce, still, inspection, beginning, crossed, rush, behind, searchInput, reveal, retrace, canon, found, forced, retime, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmRead };
