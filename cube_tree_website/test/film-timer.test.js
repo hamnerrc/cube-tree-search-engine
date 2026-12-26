@@ -13,6 +13,10 @@ for (const by of ['begin', 'end']) {
   // another day's list
   assert.deepStrictEqual(T.match(film.slice(0, 2), [{ state: 'q', time: 30, date: T0 }, { state: 'r', time: 31, date: T0 + 9e5 }]).of, [-1, -1]);
 }
+// a copied list, without a clock: by the order between those that are known; not where the numbers differ or the times do
+{ const at = (state, k, time = 10) => ({ state, begin: 60000 * k, end: 60000 * k + 1000 * time }), list = [...'abcde'].map(state => ({ state, time: 10.2 }));
+  assert.deepStrictEqual(T.match([at('a', 0), at('?', 1), at('c', 2), at('d', 3), at('!', 4)], list).of, [0, 1, 2, 3, 4]); assert.deepStrictEqual(T.match([at('?', 1), at('a', 0), at('c', 2)], list).of, [1, 0, 2, -1, -1]);
+  assert.deepStrictEqual(T.match([at('a', 0), at('?', 1), at('d', 3)], list).of, [0, -1, -1, 2, -1]); assert.deepStrictEqual(T.match([at('a', 0), at('?', 1, 14), at('c', 2)], list).of, [0, -1, 2, -1, -1]); }
 assert.deepStrictEqual(T.match([], [{ state: 'q', time: 3, date: T0 }]), { of: [-1], same: [false], at: [null] });
 assert.deepStrictEqual(T.match(film, []).of, []);
 // a list of years, of which the film has five; with the cubes read, and with none of them: by clock and times, never two by chance

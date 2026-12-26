@@ -129,7 +129,7 @@ const SolveLines = (() => {
   async function show(s) {
     const mine = ++asked, hand = host.hand();
     let x = null;
-    try { [x] = await Promise.all([caseOf(s.label, s.toks, hand), typeof CaseDiagram === 'undefined' ? script('js/case-diagram.js?v=29971965') : null]); } catch (e) { return; }
+    try { [x] = await Promise.all([caseOf(s.label, s.toks, hand), typeof CaseDiagram === 'undefined' ? script('js/case-diagram.js?v=29971990') : null]); } catch (e) { return; }
     if (mine !== asked || !x) return;
     hide();
     shownFor = key(s);

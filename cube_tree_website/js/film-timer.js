@@ -11,8 +11,18 @@ const FilmTimer = (() => {
    * solves: [{ state, begin, end }] (ms of the film); timed: [{ state, time (s, without the penalty), date (ms) }].
    * -> { of: for each of timed the number of its solve or -1, same: whether it began with that cube, at: for each the ms of the film where it should have ended, null if nothing says so }
    */
-  function match(solves, timed) {
-    const of = timed.map(y => solves.findIndex(x => x.state === y.state)), same = of.map(i => i >= 0), close = (x, y) => y.time && Math.abs((x.end - x.begin) / 1000 - y.time) < TIME;
+  function match(solves, timed) { const m = byClock(solves, timed); inOrder(solves, timed, m.of); return m; }
+  // A copied list has no clock, but an order: between two solves that are known (or before the first, after the last) as many solves as times belong together
+  function inOrder(solves, timed, of) {
+    const row = solves.map((x, i) => i).sort((a, b) => solves[a].begin - solves[b].begin), place = of.map(i => row.indexOf(i)), known = of.map((i, j) => j).filter(j => of[j] >= 0); if (!known.length) return;
+    for (const [a, b] of [-1, ...known].map((j, k) => [j, k < known.length ? known[k] : timed.length])) {
+      const from = a < 0 ? -1 : place[a], to = b < timed.length ? place[b] : solves.length, n = b - a - 1; if (!n || to - from - 1 !== n) continue;
+      const pairs = Array.from({ length: n }, (_, k) => [a + 1 + k, row[from + 1 + k]]); if (pairs.every(([j, i]) => !timed[j].date && !of.includes(i) && close(solves[i], timed[j]))) for (const [j, i] of pairs) of[j] = i;
+    }
+  }
+  const close = (x, y) => y.time && Math.abs((x.end - x.begin) / 1000 - y.time) < TIME;
+  function byClock(solves, timed) {
+    const of = timed.map(y => solves.findIndex(x => x.state === y.state)), same = of.map(i => i >= 0);
     // (in a long list two times fit somewhere by chance)
     const least = timed.length > 20 ? Math.max(3, Math.ceil(0.6 * solves.length)) : 2; let best = null;
     for (const anchor of ANCHORS) {
