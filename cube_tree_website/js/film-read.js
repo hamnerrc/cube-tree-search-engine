@@ -639,9 +639,20 @@ const FilmRead = (() => {
         }
         r.push(...(run.some(l => l.length > 1) ? run.flat().sort((a, b) => a[2] - b[2]) : run.flat())); i = j;
       }
-      if (r.length === q.length) return { turns: r.map(([f, n]) => f * 3 + n - 1), at: r.map(x => x[2]) };
+      if (r.length === q.length) { const l = lasting(r); return { turns: l.map(([f, n]) => f * 3 + n - 1), at: l.map(x => x[2]) }; }
       q = r;
     }
+  }
+  // Turns that take each other back as a whole are none before the first that lasts (the cube is looked at and tilted), nor later where they come faster than hands turn.
+  const HANDS = 80;      // ms a turn
+  function lasting(l) {
+    const home = Uint8Array.from({ length: 54 }, (_, j) => j);
+    for (let i = 0; i < l.length; i++) {
+      let z = home, end = 0;
+      for (let j = i; j < l.length; j++) { z = turned(z, l[j][0] * 3 + l[j][1] - 1); if (j > i && z.every((v, k) => v === k) && (!i || (j - i >= 3 && l[j][2] - l[i][2] < HANDS * (j - i)))) end = j + 1; }
+      if (end) { l = [...l.slice(0, i), ...l.slice(end)]; i--; }
+    }
+    return l;
   }
   /** Turn by turn, or with the last layer as whole algs: what explains the pictures better goes into r.best. */
   function found(r) {

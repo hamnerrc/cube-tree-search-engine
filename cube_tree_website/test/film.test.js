@@ -48,5 +48,9 @@ const file = (f) => { const b = fs.readFileSync(at(f)); return { size: b.length,
     assert.strictEqual(FilmSolves.of([{ ...blank, start: undefined }], { model, group: 'B', date: 0 }).unread.length, 1);
     // (only a guess of it: the solve is kept, its scramble is said to be unknown; a timer's list gives it)
     const maybe = { ...blank, start: undefined, guess: x.start }, [g] = FilmSolves.of([maybe], { model, group: 'B', date: 0 }).solves; assert.strictEqual(g.film.lost, 1); assert.ok(!('lost' in b.film)); }
-console.log('film passes');
+{ // what cancels as a whole before the first turn that lasts is no turn, nor is a burst that cancels faster than hands turn; a turn taken back later is one
+    const m = t => t.split(' ').map(x => 'URFDLB'.indexOf(x[0]) * 3 + (x[1] === '2' ? 1 : x[1] ? 2 : 0)), said = (t, at) => { const r = FilmRead.made(m(t), at); return [r.turns.length, r.at[0]]; };
+    assert.deepStrictEqual(said("U2 R F F' R' U2 R U F", [0, 70, 800, 830, 2200, 2300, 6000, 6300, 6600]), [3, 6000]);
+    assert.deepStrictEqual(said("R U F F' U' B", [0, 300, 900, 1300, 1700, 2000]), [6, 0]); assert.deepStrictEqual(said("R U F F' U' B", [0, 300, 330, 540, 545, 900]), [6, 0]); assert.deepStrictEqual(said("R U F U' U F' U' B", [0, 300, 330, 360, 400, 430, 460, 900]), [2, 0]); }
+  console.log('film passes');
 })().catch((x) => { console.error(x); process.exit(1); });

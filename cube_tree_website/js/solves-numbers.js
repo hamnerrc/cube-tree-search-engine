@@ -39,7 +39,7 @@ const SolvesNumbers = (() => {
   /** into box: the averages of these solves; seconds(hand): the solver's average */
   async function draw(box, solves, methodOf, seconds) {
     const mine = ++turn, all = groups(solves, methodOf), g = all.find(x => x.key === draw.group) || all[0];
-    if (!pros) { try { pros = await (await fetch('data/train/pros.json?v=29971869')).json(); } catch (e) { pros = {}; } if (mine !== turn) return; }
+    if (!pros) { try { pros = await (await fetch('data/train/pros.json?v=29971877')).json(); } catch (e) { pros = {}; } if (mine !== turn) return; }
     if (!g) return;
     const some = g.solves.filter(x => x.text).slice(0, MOST), times = g.solves.map(x => x.result).filter(x => x > 0), out = [];
     for (let i = 0; i < some.length; i++) { const s = of(some[i], g.method); if (s) out.push(s); if (i % 20 === 19) { await new Promise(r => setTimeout(r)); if (mine !== turn) return; } }
