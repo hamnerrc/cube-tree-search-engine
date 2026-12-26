@@ -20,11 +20,14 @@ const SolvesCube = (() => {
     new ResizeObserver(() => { if ($('solve-stage').offsetWidth) cube.resize(); }).observe($('solve-stage'));
     addEventListener('themechange', () => { theme(); cube.draw(); });
   }
+  // what cancels between two steps is not turned (Options)
+  const joins = () => SiteOptions.prefs().cancel !== false, cutOf = () => (joins() ? Cancel.join(steps.map(s => player.tokens.slice(s.from, s.to))) : null);
   // as it was turned in its video; without one, as fast as such a solve is likely to be turned in the time it took
   function rhythm() {
     const x = open, seen = x.film && !x.film.blank ? Rhythm.filmed(x.text, x.film.at, x.film.was) : null; if (seen && seen.length === player.length) return seen;
     const parts = steps.map(s => ({ moves: player.tokens.slice(s.from, s.to).join(' '), label: s.name })), hand = x.hand || '2h';
-    try { const l = Rhythm.solve(parts, AlgData.sets(), hand, 1); return l && l.length === player.length ? l.map((m) => { const k = x.result ? x.result / Rhythm.total(l) : Pace.factor(hand); return m.held ? m : { wait: m.wait * k, ms: m.ms * k }; }) : null; } catch (e) { return null; }
+    const cut = cutOf(); if (cut) parts.forEach((p, i) => { p.moves = cut.steps[i].join(' '); });
+    try { const own = Rhythm.solve(parts, AlgData.sets(), hand, 1); let n = 0; const l = own && cut ? player.tokens.map((_, i) => (cut.gone.has(i) ? { wait: 0, ms: 0 } : own[n++])) : own; return l && l.length === player.length ? l.map((m) => { const k = x.result ? x.result / Rhythm.total(l) : Pace.factor(hand); return m.held ? m : { wait: m.wait * k, ms: m.ms * k }; }) : null; } catch (e) { return null; }
   }
   function paint() {
     if (!player) return;
@@ -37,13 +40,14 @@ const SolvesCube = (() => {
   /** a solve of the list, or null */
   function show(x) {
     if (!$('solve-stage').offsetWidth) return;
-    const key = x && `${x.scramble}|${x.text}`; if (x && shown === key) return;
+    const key = x && `${x.scramble}|${x.text}|${joins()}`; if (x && shown === key) return;
     build(); player.pause(); shown = key; open = x; steps = [];
     const moves = l => l.replace(/\/\/.*$/, '').replace(/[()[\],.…]/g, ' ').split(/\s+/).filter(Boolean), all = [];
     for (const l of x ? x.text.split('\n') : []) { const m = moves(l); if (!m.length) continue; const from = all.length; all.push(...m); steps.push({ from, to: all.length, name: (l.split('//')[1] || '').trim() }); }
     $('solve-steps').replaceChildren(...steps.filter(s => s.name).length ? steps.map((s) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.to = s.to; b.title = s.name; b.textContent = s.name.replace(/ \([\d.]+\)$/, '').replace(/ (pair|block)$/, '').replace(/^(?!UL )([A-Z0-9]{2,}) .*/, '$1').slice(0, 14) || '·'; return b; }) : []);
     // (what is no move leaves the cube as it was scrambled)
     try { player.setSequence(all, [], 0, x ? applyAlgorithm(SOLVED_FACELETS, moves(x.scramble).join(' ')) : SOLVED_FACELETS, { instant: true }); player.stateAt(all.length); } catch (e) { steps = []; $('solve-steps').replaceChildren(); player.setSequence([], [], 0, SOLVED_FACELETS, { instant: true }); }
+    const cut = steps.length && cutOf(); player.skip = cut ? cut.skip : [];
     $('solve-playback').inert = !all.length; paint();
   }
   /** the open solve before its move k, standing */

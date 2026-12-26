@@ -27,4 +27,6 @@ for (let i = 0; i < 6000; i++) {
 }
 assert(some > 1000);
 assert.strictEqual(Cancel.text("x2 // inspection\nR U R' // pair\nR U2 R' // oll"), "x2 R U' R'"); assert.strictEqual(Cancel.text("R U R' // pair\nR U2 R'", false), "R U R' R U2 R'");
+// written out again with what falls away marked
+{ const T = "x2 y // inspection\nF R' D R D2 R' // xcross\nR U' (R' U') R // pairs\ny R U2 R2 // 4th\nR U R'... // x", p = Cancel.pieces(T); assert.strictEqual(p.map(x => x.text).join(''), T); assert.deepStrictEqual(p.filter(x => x.gone || x.now).map(x => [x.text, x.now || '']), [["R'", ''], ['R', ''], ['R2', "R'"], ['R', '']]); assert.ok(!Cancel.pieces(T, false).some(x => x.gone || x.now)); }
 console.log(`cancel: ok (${some} of 6000 random solves had something to cancel)`);

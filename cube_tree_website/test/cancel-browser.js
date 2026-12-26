@@ -23,6 +23,9 @@ require('./browser-page.js')(async (p) => {
   await p.ev(`(() => { window.seen = []; const s = document.getElementById('scrub'); document.getElementById('pb-start').click(); window.watch = setInterval(() => { const n = +s.value; if (seen[seen.length - 1] !== n) seen.push(n); }, 5); setTimeout(() => document.getElementById('pb-play').click(), 700); return 1; })()`);
   await p.until("document.getElementById('scrub').value === document.getElementById('scrub').max", 30000); const seen = await p.ev('clearInterval(window.watch), window.seen'); console.log(String(seen));
   assert.ok(!seen.includes(8) && seen.includes(7) && seen.includes(10), String(seen));
+  // simulated: as long as the time beside the solution says
+  const lasts = async (start, real, scrub, clock) => { await p.ev(`(() => { window.last = 0; document.getElementById('${start}').click(); window.watch = setInterval(() => { last = Math.max(last, parseFloat(document.getElementById('${clock}').textContent) || 0); }, 5); document.getElementById('${real}').click(); return 1; })()`); await p.sleep(400); await p.until(`document.getElementById('${scrub}').value === document.getElementById('${scrub}').max`, 40000); await p.sleep(300); return p.ev('clearInterval(window.watch), window.last'); };
+  { const l = await lasts('pb-start', 'pb-real', 'scrub', 'cube-clock'); console.log('simulated', l, 'predicted', on.time); assert.ok(Math.abs(l - on.time) < 0.02, `${l} ${on.time}`); }
   // the Tools menu closes by its own button, on a computer and on a phone
   for (const [w, h, mobile] of [[1440, 900, false], [390, 800, true]]) {
     await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
@@ -30,5 +33,16 @@ require('./browser-page.js')(async (p) => {
     const at = await p.ev("(() => { const b = document.getElementById('tools-close'); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { w: r.width, h: r.height, top: r.top, hit: e === b }; })()"); console.log(w, at); await p.shot(`tools-${w}`);
     assert.ok(at.hit && at.w >= 34 && at.h >= 30, JSON.stringify(at)); await p.ev("document.getElementById('tools-close').click(), 1"); assert.strictEqual(await p.ev("document.getElementById('tools').open"), false);
   }
+  await p.send('Emulation.clearDeviceMetricsOverride');
+  // the same solve on Solves: the same moves struck through, skipped when it plays
+  const gone = "[...document.querySelectorAll('#open-text .tok-gone')].map(x => x.textContent).join(' ')"; await p.go('solves.html'); await p.until("document.documentElement.dataset.ready === '1'"); await p.ev(`Records.here.add([{ t: Date.now(), scramble: ${JSON.stringify(SCRAMBLE)}, text: ${JSON.stringify(TEXT)}, hand: '2h', method: 'CFOP', title: 'joined', result: 9 }]), 1`); await p.sleep(400);
+  await p.go('solves.html'); await p.until("document.documentElement.dataset.ready === '1' && document.querySelector('.solve-row')"); await p.ev("[...document.querySelectorAll('.solve-row')].find(r => /joined/.test(r.textContent)).click(), 1"); await p.sleep(300);
+  assert.strictEqual(await p.ev(gone), on.gone); assert.deepStrictEqual(await p.ev("[...document.querySelectorAll('#open-text [data-now]')].map(x => [x.textContent, x.dataset.now])"), [['R2', 'R']]); assert.strictEqual(await p.ev("document.getElementById('open-text').textContent"), TEXT); await p.shot('cancel-solves');
+  for (const button of ['solve-play', 'solve-real']) {
+    await p.ev(`(() => { window.seen = []; const s = document.getElementById('solve-scrub'); document.getElementById('solve-start').click(); window.watch = setInterval(() => { const n = +s.value; if (seen[seen.length - 1] !== n) seen.push(n); }, 5); document.getElementById('${button}').click(); return 1; })()`);
+    await p.sleep(400); await p.until("document.getElementById('solve-scrub').value === document.getElementById('solve-scrub').max", 40000); const l = await p.ev('clearInterval(window.watch), window.seen'); assert.ok(!l.includes(8) && l.includes(7) && l.includes(10), `${button} ${l}`);
+  }
+  assert.ok(Math.abs(await lasts('solve-start', 'solve-real', 'solve-scrub', 'solve-clock') - 9) < 0.02, 'its own time');
+  await p.ev("SiteOptions.setPref({ cancel: false }), 1"); await p.sleep(200); assert.strictEqual(await p.ev(gone), '');
   console.log('cancel passes');
 });

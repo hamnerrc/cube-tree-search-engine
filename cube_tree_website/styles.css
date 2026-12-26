@@ -305,9 +305,9 @@ a.btn { color: var(--ink); }
 .editor .tok-comment { color: var(--comment); }
 .editor .tok-pending { color: var(--dim); }
 /* what is turned instead, above the move */
-.editor [data-now] { position: relative; }
-.editor [data-now]::after { content: attr(data-now); position: absolute; left: 0; bottom: 88%; font-size: .72em; line-height: 1; }
-.editor .tok-gone, .pick s { opacity: .45; text-decoration: line-through; }
+:is(.editor, .solve-open) [data-now] { position: relative; }
+:is(.editor, .solve-open) [data-now]::after { content: attr(data-now); position: absolute; left: 0; bottom: 88%; font-size: .72em; line-height: 1; }
+:is(.editor, .solve-open) .tok-gone, .pick s { opacity: .45; text-decoration: line-through; }
 .editor .tok-bad { text-decoration: underline wavy var(--bad); }
 .editor .ghost { color: var(--faint); }
 .editor-gutter > *, .line-tools > :is(.line-no, .line-secs) { margin-top: calc((1.15em - var(--lh)) / 2); }
@@ -810,6 +810,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .solve-open .panel-head { border-top: 0; font-size: var(--big); overflow-wrap: anywhere; }
 .solve-open .facts { font-size: var(--small); }
 .solve-open :is(.scr, pre) { font-family: var(--sans); word-spacing: 0.09em; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.solve-open pre:has([data-now]) { line-height: 1.9; }
 .solve-open .scr { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .solve-open .tok-comment { color: var(--comment); }
 .critique, .critique-better, .critique-solves { margin: 0; padding: 0; list-style: none; }

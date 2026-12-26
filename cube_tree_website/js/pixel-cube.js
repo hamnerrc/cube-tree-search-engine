@@ -785,8 +785,8 @@ class CubePlayer {
     const n = this.tokens.length, speed = rhythm.whole ? 1 : this.speed, { from, to, zero, over, end } = this._times(rhythm), long = i => to[i] - from[i];      // (a video as fast as it was, whatever speed is chosen)
     const joined = i => i > 0 && i < n && !rhythm[i].held && !rhythm[i - 1].held && from[i] - to[i - 1] < 1 && long(i) > 0 && long(i - 1) > 0, pace = (i, k) => (joined(k) ? 2 * long(i) / (long(k) + long(k - 1)) : 0);
     this._settle(this.pos);
-    // (whoever pressed Simulate waits for nothing)
-    let k = this.pos, mine = null, drawn = true; const start = performance.now(), begun = k < n ? from[k] : end;
+    // (whoever pressed Simulate in the middle waits for nothing; at the first turn the clock runs before it)
+    let k = this.pos, mine = null, drawn = true; const start = performance.now(), begun = k < n ? (from[k] - rhythm[k].wait <= zero && from[k] > zero ? zero : from[k]) : end;
     return new Promise((done) => {
       const frame = () => {
         // stopped within a turn: it is finished
@@ -812,13 +812,14 @@ class CubePlayer {
 
   // when each move begins and ends, in ms; zero: when the clock starts, over: when it stops
   _times(rhythm) {
-    const from = [], to = [], timed = []; let t = 0;
+    const from = [], to = [], timed = []; let t = 0, zero = 0;
     for (let i = 0; i < this.tokens.length; i++) {
       const { wait, ms, rest = 0, held } = rhythm[i], gone = !rhythm.whole && this.skip.some(s => i >= s[0] && i < s[1]);
+      if (!held && !timed.length) zero = t;
       from[i] = t += gone ? 0 : wait; to[i] = t += gone ? 0 : ms; t += gone ? 0 : rest; if (!held) timed.push(i);
     }
-    // (in a video a turn has the moment it was done: the first one starts the clock)
-    return { from, to, zero: timed.length ? (rhythm.whole ? to : from)[timed[0]] : 0, over: timed.length ? to[timed[timed.length - 1]] : 0, end: t };
+    // (the hands go to the cube when the clock has started; in a video a turn has the moment it was done, and the first one starts it)
+    return { from, to, zero: rhythm.whole && timed.length ? to[timed[0]] : zero, over: timed.length ? to[timed[timed.length - 1]] : 0, end: t };
   }
 
   /** The moves with something else that plays them, a video: clock() tells the ms since the clock of the solve started, before that less than 0. Until it is stopped. */

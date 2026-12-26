@@ -58,6 +58,20 @@ const Cancel = (() => {
   const split = l => l.replace(/\/\/.*$/, '').replace(/[()[\],.…]/g, ' ').split(/\s+/).filter(t => /^[URFDLBurfdlbMESxyz]w?[23]?'?$/.test(t));
   /** the moves of a written solve, a step to a line; on: without what cancels */
   const text = (written, on = true) => { const l = written.split('\n').map(split); return (on ? join(l).steps : l).flat().join(' '); };
-  return { join, behind, text };
+  /** a written solve in pieces that make it up again: [{ text, comment, gone, now }]. gone: a move that falls away; now: what is turned instead of it */
+  function pieces(written, on = true) {
+    const lines = written.split('\n'), cut = on ? join(lines.map(split)) : { gone: new Set(), changed: new Map() }, out = []; let at = 0;
+    const plain = (t) => { const l = out[out.length - 1]; if (!t) return; if (l && !l.comment && !l.gone && !l.now) l.text += t; else out.push({ text: t }); };
+    lines.forEach((l, k) => {
+      const c = l.indexOf('//'), moves = c < 0 ? l : l.slice(0, c); let to = 0; if (k) plain('\n');
+      for (const m of moves.matchAll(/[^\s()[\],.…]+/g)) {
+        if (!split(m[0]).length) continue; const gone = cut.gone.has(at), now = cut.changed.get(at); at++; if (!gone && !now) continue;
+        plain(moves.slice(to, m.index)); out.push({ text: m[0], gone, now }); to = m.index + m[0].length;
+      }
+      plain(moves.slice(to)); if (c >= 0) out.push({ text: l.slice(c), comment: true });
+    });
+    return out;
+  }
+  return { join, behind, text, pieces };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Cancel };

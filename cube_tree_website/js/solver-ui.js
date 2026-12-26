@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29972139').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29972150').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -1060,7 +1060,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (!joins()) { try { return Rhythm.solve(steps, AlgData.sets(), Hand.key(), Pace.factor(hand())); } catch (e) { return null; } }
     // (what cancels takes no time of its own)
     const cut = Cancel.join(steps.map(s => s.moves.split(' ').filter(Boolean)));
-    try { const list = Rhythm.solve(steps.map((s, i) => ({ ...s, moves: cut.steps[i].join(' ') })), AlgData.sets(), Hand.key(), Pace.factor(hand())); let k = 0; return list && player.tokens.map((_, i) => (cut.gone.has(i) ? { wait: 0, ms: 30 } : list[k++])); } catch (e) { return null; }
+    try { const list = Rhythm.solve(steps.map((s, i) => ({ ...s, moves: cut.steps[i].join(' ') })), AlgData.sets(), Hand.key(), Pace.factor(hand())); let k = 0; return list && player.tokens.map((_, i) => (cut.gone.has(i) ? { wait: 0, ms: 0 } : list[k++])); } catch (e) { return null; }
   }
 
   function preview(toks, el) {
@@ -1501,7 +1501,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29972139', 'js/paint-photo.js?v=29972139', 'js/paint-photo-ui.js?v=29972139', 'js/paint-cube-ui.js?v=29972139'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29972150', 'js/paint-photo.js?v=29972150', 'js/paint-photo-ui.js?v=29972150', 'js/paint-cube-ui.js?v=29972150'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();

@@ -17,5 +17,14 @@ async function play(ms, stopAt = Infinity) {
   assert.ok(speed(1420) > 0.5 / 65 && speed(1490) > 0.5 / 65, 'goes on from turn to turn'); assert.ok(speed(900) === 0 && speed(1700) === 0, 'stands still where the hands did');
   for (let i = 1; i < seen.length; i++) assert.ok(seen[i][1] >= seen[i - 1][1] - 1e-9, 'never backwards');
   const { p, cube } = await play(16, lead + 60); assert.ok(!p.playing && p.pos > 0 && p.pos < toks.length && !p.glide && !cube.anim, 'stopped: the turn is finished');
+  // without a video: as long as the time that is predicted, from the hands' way to the cube to the last turn, also where moves cancel
+  global.TimeModel = require(js('time-model.js')).TimeModel; global.SolveTime = require(js('solve-time.js')).SolveTime; global.AlgTools = require(js('alg-tools.js')).AlgTools; const { Cancel } = require(js('cancel.js')), sets = [{ name: 'OLL', n: 57 }, { name: 'PLL', n: 21 }];
+  for (const lead of [["x2", "y"], []]) {
+    const steps = [[...lead, ..."R D2 R2 D2 U F' D'".split(' ')], "D u' R' U' R".split(' '), "R' U2 R U' R'".split(' '), "R U R' U R U2 R'".split(' '), "R U R' U' R' F R2 U' R' U' R U R' F'".split(' ')], labels = ['cross', '2nd pair', '3rd pair', 'oll 27', 'pll t'], cut = Cancel.join(steps), turned = i => cut.steps[i].slice(i ? 0 : lead.length);
+    const want = SolveTime.of(labels.map((label, i) => ({ label, moves: turned(i).join(' ') })), sets, '2h').seconds, own = R.solve(labels.map((label, i) => ({ label, moves: cut.steps[i].join(' ') })), sets, '2h', 1); let k = 0; const toks = steps.flat(), list = toks.map((_, i) => (cut.gone.has(i) ? { wait: 0, ms: 0 } : own[k++]));
+    now = 0; queue = []; const p = new CubePlayer({ setFacelets() {}, drawNow() {}, anim: null }), times = []; p.setSequence(toks, [], 0, undefined, { instant: true }); p.skip = cut.skip; p.rhythm = () => list; p.onClock = t => times.push([now, t]); assert.ok(cut.gone.size && own[lead.length].wait > 300);
+    let over = false; p.play(true).then(() => { over = true; }); for (let i = 0; i < 5000 && !over; i++) { now += 5; const q = queue; queue = []; q.forEach(f => f(now)); await null; await null; }
+    const shown = times.filter(x => x[1] !== null), first = shown.find(x => x[1] > 0), zero = first[0] - 1000 * first[1]; assert.ok(Math.abs(shown[shown.length - 1][1] - want) < 0.002, `${shown[shown.length - 1][1]} ${want}`); assert.ok(Math.abs(shown[shown.length - 1][0] - zero - 1000 * want) < 20, 'and really takes that long'); assert.strictEqual(p.pos, toks.length);
+  }
   console.log('simulate passes');
 })().catch((e) => { console.error(e); process.exit(1); });
