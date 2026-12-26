@@ -871,14 +871,18 @@ const FilmRead = (() => {
     // the pictures are read solve by solve; what they mean is worked out beside that, `crew` solves at a time
     const going = new Set(), found_ = []; let broke = null, over = false; const until = x => Promise.race([x, stopped]); stopped.then(() => { over = true; });
     if (!early) El.forEach((E, k) => { if (!todo[k]) { found_[k] = had(k); say({ stage: 'read', solve: k, joined: true, early: true }); } });
-    for (let k = 0; k < El.length && !broke && !over; k++) {
-      if (!todo[k]) continue;
+    // the surest beginnings first; what a narrow search leaves open waits for the others (a stop then costs little), or for the whole film
+    const lead = El.map((E, k) => { const c = todo[k] && cubesAt[k] && cubesAt[k].c; return c && c.z0.length > 1 ? c.z0[1] - c.z0[0] : 0; }), later = [];
+    const run = async (work) => { const one = work().finally(() => going.delete(one)); going.add(one); while (going.size >= crew && !over) await until(Promise.race(going)); };
+    for (const k of El.map((_, i) => i).filter(i => todo[i]).sort((x, y) => lead[x] - lead[y] || x - y)) {
+      if (broke || over) break;
       const E = El[k], b = beginning(coarse, u, E, before(k), p); if (early) done.set(E, { before: before(k), r: null }); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
       const first = cubesOf(k, b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
       const q = await until(more(b.c - 150, E + 400)); if (over) break;
-      const one = solveOne(k, E, b, first, q, p).then((r) => { found_[k] = r; if (early && r.x.joined && r.x.margin >= LEAD) done.get(E).r = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
-      going.add(one); while (going.size >= crew && !over) await until(Promise.race(going));
+      const keep = (r) => { if (r.later) { if (!early) later.push(() => r.later().then(keep, fail)); return; } found_[k] = r; if (early && r.x.joined && r.x.margin >= LEAD) done.get(E).r = r; }, fail = (x) => { broke = broke || x; };
+      await run(() => solveOne(k, E, b, first, q, p).then(keep, fail));
     }
+    await until(Promise.all(going)); for (const work of later) if (!broke && !over) await run(work);
     await until(Promise.all(going)); if (broke) throw broke;      // (stopped: with the solves read by then)
     if (early) return null;
     if (!over) await byTimer();
@@ -959,19 +963,22 @@ const FilmRead = (() => {
         return { r, kept, Z, z0, wide: args === ARGS.solve };
       };
       // (most solves are found by a search a third as wide; one that leaves a doubt is looked for in full, and so is one that is not found by it)
-      let had = await round(ARGS.quick); if (!had.kept && !had.wide) { const full = await round(ARGS.solve); if (full.r.best || !had.r.best) had = full; }
-      let r = had.r; const kept = had.kept; ({ Z, z0 } = had);
-      if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
-      if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
-      if (r.best) retime(r, e);
-      const invented = r.best && madeUp(r, e, q.t); if (invented) r.best = null;      // (by the times as they are in the film)
-      if (r.best) halfway(r);
-      if (r.best && !real(r, q.t)) r.best = null;
-      const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
-      if (!x.joined && held && !invented) { const o = outline(q, E); if (o) { x.outline = o; x[sure ? 'start' : 'guess'] = Array.from(held, v => FACES[v]).join(''); } }
-      const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
-      say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });
-      return { x, pic };
+      const had = await round(ARGS.quick);
+      return had.kept || had.wide ? finish(had) : { later: async () => { const full = await round(ARGS.solve); return finish(full.r.best || !had.r.best ? full : had); } };
+      async function finish(got) {
+        let r = got.r; const kept = got.kept; ({ Z, z0 } = got);
+        if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
+        if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
+        if (r.best) retime(r, e);
+        const invented = r.best && madeUp(r, e, q.t); if (invented) r.best = null;      // (by the times as they are in the film)
+        if (r.best) halfway(r);
+        if (r.best && !real(r, q.t)) r.best = null;
+        const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
+        if (!x.joined && held && !invented) { const o = outline(q, E); if (o) { x.outline = o; x[sure ? 'start' : 'guess'] = Array.from(held, v => FACES[v]).join(''); } }
+        const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
+        say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });
+        return { x, pic };
+      }
     }
   }
 
