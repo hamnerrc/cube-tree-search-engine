@@ -64,9 +64,9 @@ const Critique = (() => {
   function press(text, act, cls = 'btn tiny') { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', act); return b; }
 
   /**
-   * into box. go(solve, move): shows a solve at a move; better(solve, step): way() of it, as far as it is known; busy: more may come
+   * into box. go(solve, move): shows a solve at a move; better(solve, step): way() of it, caseOf(solve, step): the name of its last-layer case, as far as they are known; busy: more may come
    */
-  function draw(box, solves, { go, better = () => null, busy = false, of = '', model = () => null }) {
+  function draw(box, solves, { go, better = () => null, caseOf = () => '', busy = false, of = '', model = () => null }) {
     const list = solves.map(read).filter(Boolean);
     if (!list.length) { box.replaceChildren(el('p', 'facts', caption('critique.none'))); return; }
     const r = FilmCoach.read(list), one = list.length === 1, two = list.every(x => x.solve.hand !== 'oh'), rest = [], points = FilmCoach.points(r, better, two, one || typeof FilmHabits === 'undefined' ? [] : FilmHabits.of(list, r, model), rest), out = [], at = r.t >= 10 ? Math.round(r.t) : num(r.t), open = (box.querySelector('.critique-steps') || {}).open;
@@ -74,7 +74,7 @@ const Critique = (() => {
     points.forEach((p, i) => {
       const li = ol.appendChild(el('li', i ? '' : 'first')), top = li.appendChild(el('p', 'critique-top')); li.dataset.what = `${p.how} ${p.kind || ''}`.trim(); top.append(el('b', '', title(p, one)));
       const seen = top.appendChild(el('span', 'critique-at'));
-      for (const m of p.moments || []) seen.append(press(one ? clock(m.at) : caption('critique.solve', { n: m.solve + 1 }), () => go(list[m.solve].solve, place(list[m.solve].steps[m.step], m.after))));
+      for (const m of p.moments || []) seen.append(press(one ? clock(m.at) : [caption('critique.solve', { n: m.solve + 1 }), caseOf(m.solve, m.step)].filter(Boolean).join(', '), () => go(list[m.solve].solve, place(list[m.solve].steps[m.step], m.after))));
       if (!i && p.normal) li.append(el('p', 'facts', [caption(p.how === 'slow' || p.how === 'rotations' ? 'critique.normal.count' : 'critique.normal', { at, t: p.how === 'rotations' ? p.normal : num(p.normal) }), !one && p.n ? caption('critique.in', { n: p.n, of: list.length }) : ''].filter(Boolean).join(' ')));
       if (p.how === 'turn') li.append(el('p', 'facts', caption('critique.turn.why', { n: num(p.count), a: p.each.toFixed(2), b: p.usual.toFixed(2) })));
       if (p.how === 'held') li.append(el('p', 'facts', caption('critique.held.why', { t: p.each.toFixed(2) })));
@@ -90,7 +90,7 @@ const Critique = (() => {
       const d = el('details', 'critique-steps'), t = el('table', 'num'), head = t.createTHead().insertRow(), body = t.createTBody(); d.open = !!open; d.append(el('summary', '', caption('critique.each')), t);
       for (const w of ['critique.col.step', 'critique.col.time', 'critique.col.stopped']) head.append(el('th', '', caption(w)));
       r.solves[0].steps.forEach((s, k) => {
-        const row = body.insertRow(), name = row.insertCell(), w = better(0, k); name.append(press(s.name || step(s.kind), () => go(list[0].solve, place(list[0].steps[k])), 'link'));
+        const row = body.insertRow(), name = row.insertCell(), w = better(0, k); name.append(press(caseOf(0, k) || s.name || step(s.kind), () => go(list[0].solve, place(list[0].steps[k])), 'link'));
         row.insertCell().textContent = s.seconds.toFixed(2); row.insertCell().textContent = s.stood >= 0.05 ? s.stood.toFixed(2) : '';
         if (w) { const c = body.insertRow().insertCell(); c.colSpan = 3; c.append(faster(w)); }
       });

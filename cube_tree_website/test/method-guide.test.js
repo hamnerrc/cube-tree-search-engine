@@ -121,6 +121,12 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/train/steps.json')
     for (const [m, u] of [["R2 F2 L2 D2 L2 F2 R2 U'", "U'"], ["D2 R2 B2 L2 U2 R2 F2 R2 D' x2", 'U']]) assert.deepStrictEqual(g.suggestions(applyAlgorithm(SOLVED_FACELETS, m), m).rows.map(r => r.toks.join(' ')), [u], m); }
   assert.ok(others <= 10, `${others} of ${tried} by another base`);
   // parallel turns in every order, and never a free turn of the top put last
-  for (const [a, want] of [["r R D2", ["r R D2", "R r D2"]], ["F D' R L' D", ["F D' R L' D", "F D' L' R D"]], ['U D', ['U D']], ['D U', ['D U', 'U D']], ['R U M E', ['R U M E']], ['y U y D', ['y U y D']]]) assert.deepStrictEqual(MethodGuide.orders(a.split(' ')).map(x => x.join(' ')), want);
+  for (const [a, want] of [["r R D2", ["r R D2", "R r D2"]], ["F D' R L' D", ["F D' R L' D", "F D' L' R D"]], ['U D', ['U D']], ['D U', ['D U', 'U D']], ['R U M E', ['R U M E']], ['y U y D', ['y U y D']]]) assert.deepStrictEqual(StepSearch.orders(a.split(' ')).map(x => x.join(' ')), want);
+  // what goes on behind typed moves is rated in the search's worker: the same rows as when the page rates it
+  { global.TimeModel = global.TimeModel || require(path.join(ROOT, 'js/time-model.js')).TimeModel; const scr = "R2 U F2 L2 D' B2 U R2 F2 D L2 B' R U2 F' L D2 B R' U'", f = applyAlgorithm(SOLVED_FACELETS, scr), list = ["R' D F L2 D2 R", "L R D' F2 B U R'", "D U' F R2 L D2", "F' L R' D B2 D", "x' R D' L2 U R"].map((m, i) => ({ hold: '', moves: m, score: i, seconds: 1 }));
+    for (const [hand, typed] of [['2h', 'x2 D R'], ['oh', "z2 F U'"], ['2h', "D' L"], ['ohm', "z2 F U'"]]) {
+      const M = hand.length > 2 ? AlgTools.mirrorAlg : a => a, turned = l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves), ...(x.rated ? { rated: { ...x.rated, rest: M(x.rated.rest) } } : {}) }));      // (as js/hand.js asks it)
+      const rows = async (worker) => { const g = new MethodGuide('CFOP', { data, algs: AlgData, hand, search: async (args) => ({ list: worker ? turned(StepSearch.prototype.behind.call({ data }, { ...args, rate: { ...args.rate, lead: M(args.rate.lead) }, hand: hand.slice(0, 2) })(turned(list))) : list }), holds: () => [''] }); await g.load(); g.typedRows(f, scr, typed.split(' ')); await new Promise(r => setTimeout(r, 20)); return g.typedRows(f, scr, typed.split(' ')).rows; };
+      const [a, b] = [await rows(false), await rows(true)]; assert.ok(a.length >= 3, `${typed}: ${a.length}`); assert.deepStrictEqual(b, a, typed); } }
   console.log(`method-guide: ${seen.size} alg steps, ${tried} cases (${others} by another base), ${rows} algs; slowest ${slowest} ms (${where})`);
 })().catch((e) => { console.error(e); process.exit(1); });

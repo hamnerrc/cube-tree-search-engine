@@ -26,9 +26,9 @@ const Hand = (() => {
     return h === 'oh' ? a.ohHand === 'right' : !!a.leftHanded;
   }
   /** a question to the step engine as this hand has it (mirrored for the other one), and what turns its solutions back */
-  function asked({ scramble, holds, views, ...args }) {
+  function asked({ scramble, holds, views, rate, ...args }) {
     const other = mirrored(), M = a => (other ? AlgTools.mirrorAlg(a) : a);
-    return { args: { ...args, hand: get(), scramble: M(scramble), ...(holds ? { holds: holds.map(M) } : {}), ...(views ? { views: views.map(v => v.map(M)) } : {}) }, back: l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves) })) };
+    return { args: { ...args, hand: get(), scramble: M(scramble), ...(holds ? { holds: holds.map(M) } : {}), ...(views ? { views: views.map(v => v.map(M)) } : {}), ...(rate ? { rate: { ...rate, lead: M(rate.lead) } } : {}) }, back: l => l.map(x => ({ ...x, hold: M(x.hold), moves: M(x.moves), ...(x.rated ? { rated: { ...x.rated, rest: M(x.rated.rest) } } : {}) })) };
   }
   // the lists' name for the hand: '2h', 'oh', and '2hm', 'ohm' mirrored
   const key = () => get() + (mirrored() ? 'm' : '');

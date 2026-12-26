@@ -2,9 +2,9 @@
 'use strict';
 // (with &proof: one that only proves)
 const PROOFS = /proof/.test(self.location.search);
-importScripts('time-model.js?v=29971151', 'step-search.js?v=29971151', '../stepsearch/stepsearch.js?v=29971151');
+importScripts('time-model.js?v=29971206', 'step-search.js?v=29971206', '../stepsearch/stepsearch.js?v=29971206');
 
-const ready = fetch('../data/train/steps.json?v=29971151').then((r) => { if (!r.ok) throw new Error(`steps.json: ${r.status}`); return r.json(); })
+const ready = fetch('../data/train/steps.json?v=29971206').then((r) => { if (!r.ok) throw new Error(`steps.json: ${r.status}`); return r.json(); })
   .then(data => StepSearch.create(data, createStepsearch, {
     locateFile: f => `../stepsearch/${f}?v=${data.engine}`, space: PROOFS,
     least: file => fetch(`../data/train/${file}?v=${data.engine}`).then((r) => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer(); }),
@@ -20,10 +20,11 @@ self.onmessage = ({ data: { id, type, args } }) => {
   queue = queue.then(async () => {
     try {
       const engine = await ready;
+      const behind = args && args.rate ? engine.behind(args) : l => l;
       const result = type === 'grade' ? engine.grade(args) : await engine[type](args, {
-        onUpdate: list => self.postMessage({ id, list }), isCancelled: () => latest !== id, pause,
+        onUpdate: list => self.postMessage({ id, list: behind(list) }), isCancelled: () => latest !== id, pause,
       });
-      self.postMessage({ id, done: true, result });
+      self.postMessage({ id, done: true, result: result && result.list ? { ...result, list: behind(result.list) } : result });
     } catch (e) { self.postMessage({ id, done: true, error: String((e && e.message) || e) }); }
   });
 };

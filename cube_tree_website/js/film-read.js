@@ -483,11 +483,11 @@ const FilmRead = (() => {
    */
   function beginning(o, u, E, prev, p) {
     const T = o.t.length; let from = 0; if (prev > 0) { from = lower(o.t, prev); while (from < T && !(u[from] < .8)) from++; }
-    const least = from < T ? o.t[from] : E, b = inspection(o, u, E, prev, p); if (b && b.fit > STILL && !crossed(cubes(b.A, 1).Z[0])) return b;
+    const least = from < T ? o.t[from] : E, b = inspection(o, u, E, prev, p); if (b && b.fit > STILL && !crossed(cubes(b.A, 1, 2000).Z[0])) return b;
     let limit = b ? b.a : E, best = null;
     while (limit - 2500 > least && limit > E - 180000) {
       const x = inspection(o, u, limit + 3500, Math.max(prev, limit - 13500), p, Math.max(least, limit - 13500)); if (!x) { limit -= 13500; continue; }
-      if (x.fit > STILL && !crossed(cubes(x.A, 1).Z[0]) && (!best || x.c - x.a > best.c - best.a)) best = x;
+      if (x.fit > STILL && !crossed(cubes(x.A, 1, 2000).Z[0]) && (!best || x.c - x.a > best.c - best.a)) best = x;
       limit = Math.min(limit - 1000, x.a);
     }
     if (best && best.c - best.a >= 3000) return best;
@@ -856,20 +856,31 @@ const FilmRead = (() => {
     const A = new Float64Array(324); for (let i = 0; i < 54; i++) A[i * 6 + SOLVED[i]] = 10;
     return { a: o.t[k], c: o.t[last], A, n: new Float64Array(6).fill(1) };
   }
-  async function solves(coarse, { more, search, say = () => {}, habits: table = null, crew = 1, timed = [], stopped = new Promise(() => {}) }) {
+  async function solves(coarse, { more, search, say = () => {}, habits: table = null, crew = 1, timed = [], stopped = new Promise(() => {}), done = new Map(), upto = Infinity }) {
     const u = solvedness(coarse), El = ends(coarse), p = { ...DEF, cal: colors(coarse, u), fast: 40 }, list = [], pics = [];
-    p.logo = logos(El.map((E, k) => beginning(coarse, u, E, k ? El[k - 1] : -1e9, p)).filter(Boolean).map(b => [b, cubes(b.A)]).filter(([, c]) => c.z0[1] - c.z0[0] < -8).map(([b, c]) => [frames(coarse, b.a, b.c), c.Z[0]]), p);
+    // (the cubes of a solve's beginning are asked for twice, mostly from the same pictures)
+    const cubesAt = [], cubesOf = (k, A) => { const was = cubesAt[k]; if (was && was.A.every((v, i) => v === A[i])) return was.c; const c = cubes(A); cubesAt[k] = { A, c }; return c; };
+    // (done: the solves worked out while the film was still being looked at, by their end; they hold as long as the whole film has the same ends. With upto only those that end before it are worked out, and the sure ones kept there)
+    const early = upto < Infinity, before = k => (k ? El[k - 1] : -1e9), had = k => { const d = done.get(El[k]); return d && d.r && d.before === before(k) ? d.r : null; }, todo = El.map((E, k) => E <= upto && !(early ? done.has(E) : had(k)));
+    if (early && !todo.some(Boolean)) return null;
+    if (todo.some(Boolean)) {
+      const scrambled = (E, k) => { const b = beginning(coarse, u, E, before(k), p), c = b && cubesOf(k, b.A); return c && c.z0[1] - c.z0[0] < -8 ? [frames(coarse, b.a, b.c), c.Z[0]] : null; }, marks = done.marks = done.marks || new Map();
+      p.logo = logos(El.map((E, k) => { if (!early && !(had(k) && marks.has(E))) return scrambled(E, k); if (E > upto) return null; if (!marks.has(E)) marks.set(E, scrambled(E, k)); return marks.get(E); }).filter(Boolean), p);
+    }
     say({ stage: 'ends', ends: El });
     // the pictures are read solve by solve; what they mean is worked out beside that, `crew` solves at a time
     const going = new Set(), found_ = []; let broke = null, over = false; const until = x => Promise.race([x, stopped]); stopped.then(() => { over = true; });
+    if (!early) El.forEach((E, k) => { if (!todo[k]) { found_[k] = had(k); say({ stage: 'read', solve: k, joined: true, early: true }); } });
     for (let k = 0; k < El.length && !broke && !over; k++) {
-      const E = El[k], b = beginning(coarse, u, E, k ? El[k - 1] : -1e9, p); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
-      const first = cubes(b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
+      if (!todo[k]) continue;
+      const E = El[k], b = beginning(coarse, u, E, before(k), p); if (early) done.set(E, { before: before(k), r: null }); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
+      const first = cubesOf(k, b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
       const q = await until(more(b.c - 150, E + 400)); if (over) break;
-      const one = solveOne(k, E, b, first, q, p).then((r) => { found_[k] = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
+      const one = solveOne(k, E, b, first, q, p).then((r) => { found_[k] = r; if (early && r.x.joined && r.x.margin >= LEAD) done.get(E).r = r; }, (x) => { broke = broke || x; }).finally(() => going.delete(one));
       going.add(one); while (going.size >= crew && !over) await until(Promise.race(going));
     }
     await until(Promise.all(going)); if (broke) throw broke;      // (stopped: with the solves read by then)
+    if (early) return null;
     if (!over) await byTimer();
     for (const r of [...found_]) if (r) { list.push(r.x); pics.push(r.pic); }
     // no solve ends in it: what is turned in it all the same
@@ -928,22 +939,24 @@ const FilmRead = (() => {
       Z = Z.slice(0, 400); z0 = z0.slice(0, 400);
       ({ Z, z0 } = likely(Z, z0, b.A, timed.map(x => x.state)));
       const held = !crossed(Z[0]) && !b.open ? Z[0] : null, sure = z0[1] - z0[0] < -HELD;      // (the scrambled cube, whatever becomes of the turns)
-      const lead = z0.map(v => v - z0[0]), wide = async () => found(await search(searchInput(q, e, Z, lead, p), ARGS.solve));
+      const lead = z0.map(v => v - z0[0]), Z1 = Z, wide = async () => { Z = Z1; return found(await search(searchInput(q, e, Z1, lead, p), ARGS.solve)); };
       // (most solves are found by a search a third as wide; one that leaves a doubt is looked for in full)
       let r = found(await search(searchInput(q, e, Z, lead, p), ARGS.quick));
-      if (!r.best || b.open || rush(r, q.t) > RUSH || r.total - (r.alt_total === undefined ? -Infinity : r.alt_total) < CLEAR) r = await wide();
+      if (r.best && (b.open || rush(r, q.t) > RUSH || r.total - (r.alt_total === undefined ? -Infinity : r.alt_total) < CLEAR)) r = await wide();
       for (let again = 0; again < 3 && !r.best && r.free && r.free.length; again++) {
         const was = Z[0], next = retrace(e, b.A, r.free); if (again && next.Z[0].every((v, j) => v === was[j])) break;
         Z = next.Z.slice(0, 400); z0 = next.z0.slice(0, 400); say({ stage: 'again', solve: k });
-        r = found(await search(searchInput(q, e, Z, z0.map(v => v - z0[0]), p), ARGS.solve));
+        r = found(await search(searchInput(q, e, Z, z0.map(v => v - z0[0]), p), ARGS.quick));
       }
       const top = z0[0]; let kept = r.best && !(b.open || rush(r, q.t) > RUSH) ? r : null;
       for (let again = 0; again < 3 && !kept && r.backs && r.backs.length; again++) {
         const next = behind(e, b.A, r), was = r; say({ stage: 'again', solve: k });
-        r = found(await search(searchInput(q, e, next.Z, next.z0.map(v => v - top), p), ARGS.solve)); Z = next.Z;
+        r = found(await search(searchInput(q, e, next.Z, next.z0.map(v => v - top), p), ARGS.quick)); Z = next.Z;
         if (r.best && rush(r, q.t) <= RUSH) { kept = r; break; }
         if (!r.best && was.best) r = was;
       }
+      // (nothing yet: once in full, from the cubes it began with)
+      if (!kept && !r.best) { const w = await wide(); if (w.best) { r = w; if (!b.open && rush(r, q.t) <= RUSH) kept = r; } }
       if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
       if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
       if (r.best) retime(r, e);

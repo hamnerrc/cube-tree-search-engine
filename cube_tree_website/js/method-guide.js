@@ -461,13 +461,6 @@ class MethodGuide {
     const l = under ? StepGoals.ROTATIONS.map(at).filter(c => c[3] === under) : all;
     return /cross/.test(node.step) && !/^eo/.test(node.step) ? l.filter((c, i) => l.findIndex(x => x[3] === c[3]) === i) : [...new Set(l)];
   }
-  // the same turns with those of parallel layers that follow each other in every order (one that ends with a turn of the top, where the given one does not, is left out: that turn is free)
-  static orders(toks) {
-    const axis = t => ({ U: 0, D: 0, E: 0, R: 1, L: 1, M: 1, F: 2, B: 2, S: 2 }[/[MES]/.test(t[0]) ? t[0] : t[0].toUpperCase()] ?? -1), all = l => (l.length < 2 ? [l] : l.flatMap((x, i) => all([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [x, ...r])));
-    let out = [[]];
-    for (let i = 0, j; i < toks.length; i = j) { for (j = i + 1; j < toks.length && axis(toks[i]) >= 0 && axis(toks[j]) === axis(toks[i]);) j++; const runs = all(toks.slice(i, j)); out = out.flatMap(o => runs.map(r => [...o, ...r])); }
-    const top = t => t[0] === 'U'; return [toks, ...out.filter(o => o.join() !== toks.join() && (top(toks[toks.length - 1]) || !top(o[o.length - 1])))];
-  }
   /**
    * The step's first moves are typed and no suggestion begins with them: the best ways to finish it from there, each the whole step and
    * ranked as one: { rows, busy }. search: false: only what is known already.
@@ -498,12 +491,13 @@ class MethodGuide {
         if (!rest.length || (rest[0][0] === last && !/[xyz]/.test(last))) return null;
         const a = rest.join(' '), whole = r => [...typed, ...r].slice(before ? 0 : n).join(' '), rate = r => StepSearch.rate(hand.length > 2 ? AlgTools.mirrorAlg(whole(r)) : whole(r), two, this.ranks[two].rank, StepSearch.habitOf(node.habit, this.ranks[two]));
         // (turns of parallel layers are in the order that suits the rest by itself; behind the typed moves another may)
-        if (!costs.has(a)) { const by = MethodGuide.orders(rest).filter(r => r[0][0] !== last || /[xyz]/.test(last)).map(r => ({ rest: r, ...rate(r) })); costs.set(a, { ...by.reduce((x, y) => (y.score < x.score - 1e-9 ? y : x)), flow: this.flowCost(node, next, applyAlgorithm(at, a)), pseudo: pseudo && this.isPseudo(node, applyAlgorithm(at, a)) }); }
+        // (the search's worker has rated them already, so that the page stays free; not where the search has no worker)
+        if (!costs.has(a)) { const by = x.rated ? [{ ...x.rated, rest: x.rated.rest.split(' ') }] : StepSearch.orders(rest).filter(r => r[0][0] !== last || /[xyz]/.test(last)).map(r => ({ rest: r, ...rate(r) })); costs.set(a, { ...by.reduce((x, y) => (y.score < x.score - 1e-9 ? y : x)), flow: this.flowCost(node, next, applyAlgorithm(at, a)), pseudo: pseudo && this.isPseudo(node, applyAlgorithm(at, a)) }); }
         const c = costs.get(a), toks = [...typed, ...c.rest], own = whole(c.rest);
         return Number.isFinite(c.seconds) ? { step: node.step, label: c.pseudo ? MethodGuide.loosely(node.name) : node.name, ...(c.pseudo ? { pseudo: true } : {}), hold: '', moves: own, toks, seconds: c.seconds, flow: c.flow, score: c.score + c.flow, searched: true } : null;
       };
       this.remember(key, entry); busy = true;
-      this.ask(at, key, entry, { step, scramble: `${moves} ${text}`, ...kept, ...(kept.keep ? { typed: typed.length } : {}), topN: 200, ...(n < typed.length ? { begun: true } : {}), ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : pseudo ? { nodeCap: 1e7 } : {}), ...MethodGuide.after(views) },
+      this.ask(at, key, entry, { step, scramble: `${moves} ${text}`, ...kept, ...(kept.keep ? { typed: typed.length } : {}), topN: 200, rate: { lead: typed.slice(before ? 0 : n).join(' '), habit: node.habit }, ...(n < typed.length ? { begun: true } : {}), ...(this.never ? { never: this.never } : {}), ...(node.leap ? { nodeCap: 4e6, extra: true } : pseudo ? { nodeCap: 1e7 } : {}), ...MethodGuide.after(views) },
         l => l.map(rowOf).filter(Boolean).sort((a, b) => a.score - b.score).slice(0, 20), true);
     }
     const rows = all.map(x => this.joined(x)).sort((a, b) => a.score - b.score), had = new Set();

@@ -13,7 +13,7 @@ require('./browser-page.js')(async (p) => {
   await p.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); await p.sleep(300);
   // a moment: that solve, its cube standing there
   const at = await p.ev("(() => { const b = document.querySelector('.critique button'); const t = b.textContent; b.click(); return { t, title: document.querySelector('.solve-row[aria-selected] .what').textContent, scrub: +document.getElementById('solve-scrub').value, max: +document.getElementById('solve-scrub').max }; })()"); console.log(at);
-  assert.strictEqual(at.t.split(' ')[1], at.title.split(' ')[1]); assert.ok(at.scrub > 0 && at.scrub < at.max);
+  assert.strictEqual(parseInt(at.t.split(' ')[1], 10), parseInt(at.title.split(' ')[1], 10)); assert.ok(at.scrub > 0 && at.scrub < at.max);
   // averages take its place, and a press on a solve
   await p.ev("document.getElementById('solves-numbers').click(), 1"); await p.until("!document.getElementById('solve-numbers').hidden"); assert.ok(await p.ev("document.getElementById('solve-critique').hidden"));
   await p.ev("document.getElementById('solves-critique').click(), 1"); await p.until("!document.getElementById('solve-critique').hidden && document.getElementById('solve-numbers').hidden");
@@ -23,7 +23,8 @@ require('./browser-page.js')(async (p) => {
   await p.ev("document.querySelectorAll('.solve-row')[4].click(), 1"); assert.match(await p.ev("document.getElementById('open-facts').textContent"), /may differ from the film$/);
   // one solve: the faster turns come by themselves, each step on request
   await p.go('solves.html'); await p.until("document.documentElement.dataset.ready === '1' && document.querySelectorAll('.solve-row').length > 0"); await p.ev("document.querySelectorAll('.solve-row input')[0].click(), 1"); await p.ev("document.getElementById('solves-critique').click(), 1"); await p.until("document.querySelector('.critique-steps') && document.querySelector('.critique-busy')");
-  await p.until("!document.querySelector('.critique-busy')", 100000); await p.ev("document.querySelector('.critique-steps summary').click(), 1"); console.log(await p.ev("document.getElementById('solve-critique').innerText.replace(/\\s+/g, ' ')")); assert.ok(await p.ev("document.querySelectorAll('.critique-steps tbody tr').length >= 5")); await p.shot('critique-one');
+  await p.until("!document.querySelector('.critique-busy')", 100000); await p.ev("document.querySelector('.critique-steps summary').click(), 1"); console.log(await p.ev("document.getElementById('solve-critique').innerText.replace(/\\s+/g, ' ')")); assert.ok(await p.ev("document.querySelectorAll('.critique-steps tbody tr').length >= 5")); // (the last layer by its case)
+  await p.until("/(OLL \\d|PLL [A-Z])/.test([...document.querySelectorAll('.critique-steps tbody button')].map(x => x.textContent).join('|'))", 20000); console.log(await p.ev("[...document.querySelectorAll('.critique-steps tbody button')].map(x => x.textContent).join(' | ')")); await p.shot('critique-one');
   // a link with filmed solves opens with their critique
   const link = await p.ev("SolveShare.pack(SolveHistory.open(siteStorage, profileKey(SolveHistory.KEY)).list(), [])"); await p.go('index.html'); await p.go(`solves.html${link}`); await p.until("document.querySelectorAll('.critique-solve').length > 0");
   assert.ok(await p.ev("!document.getElementById('shared-note').hidden && document.getElementById('solves-critique').getAttribute('aria-pressed') === 'true'")); await p.shot('critique-shared');

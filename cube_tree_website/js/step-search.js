@@ -315,6 +315,25 @@ class StepSearch {
     const score = (rank === 'alg' ? M.M_ALL * M.forSet('OLL').score(moves) : seconds) + StepSearch.habit(moves, habit);
     return { score: Number.isFinite(score) ? score : Infinity, seconds };
   }
+  // the same turns with those of parallel layers that follow each other in every order (one that ends with a turn of the top, where the given one does not, is left out: that turn is free)
+  static orders(toks) {
+    const axis = t => ({ U: 0, D: 0, E: 0, R: 1, L: 1, M: 1, F: 2, B: 2, S: 2 }[/[MES]/.test(t[0]) ? t[0] : t[0].toUpperCase()] ?? -1), all = l => (l.length < 2 ? [l] : l.flatMap((x, i) => all([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [x, ...r])));
+    let out = [[]];
+    for (let i = 0, j; i < toks.length; i = j) { for (j = i + 1; j < toks.length && axis(toks[i]) >= 0 && axis(toks[j]) === axis(toks[i]);) j++; const runs = all(toks.slice(i, j)); out = out.flatMap(o => runs.map(r => [...o, ...r])); }
+    const top = t => t[0] === 'U'; return [toks, ...out.filter(o => o.join() !== toks.join() && (top(toks[toks.length - 1]) || !top(o[o.length - 1])))];
+  }
+  /**
+   * For solutions that go on behind moves made already (rate: { lead: those moves, habit }): list -> the same with rated: { rest, score, seconds } each, lead and solution
+   * as one, in the best order of its parallel turns; without it where the solution goes on with the layer turned last
+   */
+  behind({ hand = '2h', rate: { lead, habit } }) {
+    const known = new Map(), at = this.data.hands[hand], kind = StepSearch.habitOf(habit, at), last = (lead.split(' ').pop() || 'x')[0], free = /[xyz]/.test(last);
+    return list => list.map((x) => {
+      const a = `${x.hold} ${x.moves}`.trim(), toks = a.split(' ').filter(Boolean); if (!toks.length || (!free && toks[0][0] === last)) return x;
+      if (!known.has(a)) known.set(a, StepSearch.orders(toks).filter(r => free || r[0][0] !== last).map((r) => { const rest = r.join(' '); return { rest, ...StepSearch.rate(`${lead} ${rest}`.trim(), hand, at.rank, kind) }; }).reduce((p, q) => (q.score < p.score - 1e-9 ? q : p)));
+      return { ...x, rated: known.get(a) };
+    });
+  }
   cost(moves) { return +this.send(`RSCORE ${moves}`)[0].split(' ')[1]; }
   /** a solution the user gives: { solved, cost, score, seconds } (hold: the turns before the first move) */
   grade({ step: stepId, hand = '2h', scramble, hold = '', moves }) {
@@ -346,7 +365,7 @@ StepSearch.own = (list) => {
 StepSearch.join = (list, more) => { const has = new Set(list.map(x => `${x.hold}|${x.moves}`)); return [...list, ...more.filter(x => !has.has(`${x.hold}|${x.moves}`))].sort((a, b) => a.score - b.score); };
 
 class StepClient {
-  constructor(url = 'js/step-worker.js?v=29971151') {
+  constructor(url = 'js/step-worker.js?v=29971206') {
     this.worker = new Worker(url);
     this.jobs = new Map();
     this.next = 1;
@@ -374,6 +393,6 @@ class StepClient {
   close() { this.worker.terminate(); this.jobs.clear(); }
 }
 // a worker that only proves: the searches do not wait for it
-StepClient.PROOFS = 'js/step-worker.js?v=29971151&proof';
+StepClient.PROOFS = 'js/step-worker.js?v=29971206&proof';
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StepSearch, StepClient };
