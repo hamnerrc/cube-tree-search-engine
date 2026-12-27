@@ -153,7 +153,9 @@ const FilmRead = (() => {
       // solved again soon after: the first time it was only nearly solved, if calm pictures of two sides said so and it was turned on at once
       let sum = 0, calm = 0, on = 0, more = 0, j = lower(t, was); for (; t[j] < at && !(u[j] < .8); j++) if (seen[j] >= 2 * many - 2 && o.turn[j] < .3) { calm++; sum += u[j]; }
       for (; t[j] < at; j++) if (u[j] < .8) { on = on || t[j]; more++; }
-      if (calm > 1 && sum / calm < .95 && more >= 5 && on - was < 1500) r[r.length - 1] = at;
+      // (few such pictures, or not so clear: then all that show enough of it are told against those from now on)
+      const mean = (a, b) => { let n = 0, m = 0; for (let j = lower(t, a); j < t.length && t[j] < b && !(u[j] < .8); j++) if (seen[j] >= many) { n++; m += u[j]; } return n ? m / n : 0; }, then = mean(was, at);
+      if ((calm > 1 && (sum / calm < .95 || sum / calm > .98) ? sum / calm < .95 : then < .97 && mean(at, t[k] + 1) > then + .025) && more >= 5 && on - was < 1500) r[r.length - 1] = at;
     }
     return r;
   }
