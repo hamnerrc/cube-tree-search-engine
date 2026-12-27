@@ -26,9 +26,12 @@ const file = (f) => { const b = fs.readFileSync(at(f)); return { size: b.length,
   const A = new Float64Array(324); for (let x = 0; x < 54; x++) for (let c = 0; c < 6; c++) A[x * 6 + c] = c === other[x] ? 0 : -5;
   assert.notDeepStrictEqual(Array.from(FilmRead.cubes(A, 5).Z[0]), start); assert.deepStrictEqual(Array.from(FilmRead.retrace(e, A, path_).Z[0]), start);
   // where a solve ends: parts [seconds, stickers of 24 not in their place, turning]
-  { const film = (parts) => { const l = parts.flatMap(([s, bad, turn]) => Array.from({ length: Math.round(15 * s) }, () => [bad, turn])), n = l.length, o = { t: Float64Array.from(l, (_, i) => i * 1000 / 15), present: new Float32Array(6 * n), st: new Float32Array(378 * n), turn: Float32Array.from(l, x => x[1]) };
-      l.forEach(([bad], k) => { let left = bad; for (const f of [0, 1, 2]) { o.present[6 * k + f] = 1; for (let i = 0; i < 9; i++) o.st[k * 378 + f * 63 + i * 7 + (i !== 4 && left-- > 0 ? (f + 1) % 3 : f)] = 1; } }); return FilmRead.ends(o).map(t => Math.round(t / 100) / 10); };
+  { let seen = null; const film = (parts) => { const l = parts.flatMap(([s, bad, turn]) => Array.from({ length: Math.round(15 * s) }, () => [bad, turn])), n = l.length, o = { t: Float64Array.from(l, (_, i) => i * 1000 / 15), present: new Float32Array(6 * n), st: new Float32Array(378 * n), turn: Float32Array.from(l, x => x[1]) };
+      l.forEach(([bad], k) => { let left = bad; for (const f of [0, 1, 2]) { o.present[6 * k + f] = 1; for (let i = 0; i < 9; i++) o.st[k * 378 + f * 63 + i * 7 + (i !== 4 && left-- > 0 ? (f + 1) % 3 : f)] = 1; } }); seen = o; return FilmRead.ends(o).map(t => Math.round(t / 100) / 10); };
     assert.deepStrictEqual(film([[5, 14, .5], [2, 0, .1]]), [5]);
+    // the stretches read in full after a thin look: around a solve that is not sure, none where all are
+    const [E] = FilmRead.ends(seen), sure = new Map([[E, { r: { x: { at: [1000, E] } } }]]);
+    assert.deepStrictEqual(FilmRead.unclear(seen, sure), []); assert.deepStrictEqual(FilmRead.unclear(seen, new Map([[E, { r: null }]])).map(l => l.map(Math.round)), [[0, Math.round(E + 1500)]]);
     assert.deepStrictEqual(film([[5, 14, .5], [.6, 2, .6], [1.4, 14, .5], [2, 0, .1]]), [7]);      // nearly solved for a moment, the hands on it
     assert.deepStrictEqual(film([[5, 14, .5], [.6, 0, .1], [1.4, 14, .5], [2, 0, .1]]), [5]);      // solved, then played with
   }

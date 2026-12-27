@@ -950,12 +950,23 @@ const FilmRead = (() => {
     const A = new Float64Array(324); for (let i = 0; i < 54; i++) A[i * 6 + SOLVED[i]] = 10;
     return { a: o.t[k], c: o.t[last], A, n: new Float64Array(6).fill(1) };
   }
-  async function solves(coarse, { more, closer = null, search, say = () => {}, habits: table = null, crew = 1, timed = [], stopped = new Promise(() => {}), done = new Map(), upto = Infinity }) {
+  // (with more pictures an end is told a moment earlier or later: the same one)
+  const SHIFT = 400;
+  /** the stretches [from, to] of a thin first look where a solve is not sure (done: as solves() keeps it), or may have been missed */
+  function unclear(coarse, done) {
+    const t = coarse.t, El = ends(coarse), sure = El.map(E => { const d = done.get(E); return d && d.r ? d.r.x : null; }), gaps = El.map((E, k) => (sure[k] && k ? sure[k].at[0] - El[k - 1] : NaN)), known = gaps.filter(g => g > 0).sort((a, b) => a - b), usual = known.length ? known[known.length >> 1] : 0, out = [];
+    let from = t[0]; const need = (a, b) => { const l = out[out.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else if (b > a) out.push([a, b]); };
+    El.forEach((E, k) => { if (!sure[k]) need(from, E + 1500); else if (sure[k].at[0] - from > Math.max(15000, 1.6 * usual)) need(from, sure[k].at[0] - 500); from = E + 1500; });
+    // (after the last end, a solve that is not over or was not noticed)
+    if (t[t.length - 1] - from > 4000) need(from, t[t.length - 1]);
+    return out;
+  }
+  async function solves(coarse, { more, closer = null, search, say = () => {}, habits: table = null, crew = 1, still = 0, timed = [], stopped = new Promise(() => {}), done = new Map(), upto = Infinity }) {
     const u = solvedness(coarse), El = ends(coarse), p = { ...DEF, cal: colors(coarse, u), fast: 40 }, list = [], pics = [];
     // (the cubes of a solve's beginning are asked for twice, mostly from the same pictures)
     const cubesAt = [], cubesOf = (k, A) => { const was = cubesAt[k]; if (was && was.A.every((v, i) => v === A[i])) return was.c; const c = cubes(A); cubesAt[k] = { A, c }; return c; };
     // (done: the solves worked out while the film was still being looked at, by their end; they hold as long as the whole film has the same ends. With upto only those that end before it are worked out, and the sure ones kept there)
-    const early = upto < Infinity, before = k => (k ? El[k - 1] : -1e9), had = k => { const d = done.get(El[k]); return d && d.r && d.before === before(k) ? d.r : null; }, todo = El.map((E, k) => E <= upto && !(early ? done.has(E) : had(k)));
+    const early = upto < Infinity, before = k => (k ? El[k - 1] : -1e9), had = k => { const d = done.get(El[k]) || [...done].filter(([E]) => Math.abs(E - El[k]) < SHIFT).map(x => x[1]).find(x => x.r); return d && d.r && (d.before === before(k) || d.r.x.at[0] > before(k) + SHIFT) ? d.r : null; }, todo = El.map((E, k) => E <= upto && !(early ? done.has(E) : had(k)));
     if (early && !todo.some(Boolean)) return null;
     if (todo.some(Boolean)) {
       const scrambled = (E, k) => { const b = beginning(coarse, u, E, before(k), p), c = b && cubesOf(k, b.A); return c && c.z0[1] - c.z0[0] < -8 ? [frames(coarse, b.a, b.c), c.Z[0]] : null; }, marks = done.marks = done.marks || new Map();
@@ -970,10 +981,13 @@ const FilmRead = (() => {
     const run = async (work) => { const one = work().finally(() => going.delete(one)); going.add(one); while (going.size >= crew && !over) await until(Promise.race(going)); };
     for (const k of El.map((_, i) => i).filter(i => todo[i]).sort((x, y) => lead[x] - lead[y] || x - y)) {
       if (broke || over) break;
-      const E = El[k], b = beginning(coarse, u, E, before(k), p); if (early) done.set(E, { before: before(k), r: null }); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
+      const E = El[k]; let b = beginning(coarse, u, E, before(k), p); if (early) done.set(E, { before: before(k), r: null }); if (!b) { say({ stage: 'none', solve: k }); found_[k] = { x: { name: k, solved: E, joined: false }, pic: null }; continue; }
+      // (seen standing only for a moment: with every picture of it. still: how many it takes)
+      { const end = b.open ? b.a + 900 : b.c; if (lower(coarse.t, end, true) - lower(coarse.t, b.a) < still) { const q0 = await until(more(b.a - 1, end + 1)); if (over) break; const d = collect(emission(frames(q0, b.a, end), b.open ? { ...p, ...TURNS } : p)); b = { ...b, A: d.A, n: d.n }; } }
       const first = cubesOf(k, b.A), z = first.z0; say({ stage: 'still', solve: k, from: b.a, to: b.c, sides: Array.from(b.n), next: z[1] - z[0] });
       const q = await until(more(b.c - 150, E + 400)); if (over) break;
-      const keep = (r) => { if (r.later) { if (!early) later.push(() => again(r).then(y => begun(y, k, E, q)).then(keep, fail)); return; } found_[k] = r; if (early && r.x.joined && r.x.margin >= LEAD) done.get(E).r = r; }, fail = (x) => { broke = broke || x; };
+      const keep = (r) => { if (r.later) { if (!early) later.push(() => again(r).then(y => begun(y, k, E, q)).then(keep, fail)); return; } found_[k] = r; if (early && r.x.joined && r.x.margin >= (still ? 2 * LEAD : LEAD)) done.get(E).r = r;      // (from a thin look only what is well ahead: the others are read in full)
+      }, fail = (x) => { broke = broke || x; };
       // (the same pictures read anew with a crop that keeps up with a quick cube; if that tells no more, the wide search)
       const again = async (r) => { const near = closer && await until(closer(b.c - 150, E + 400)); if (over) return r; const s = near && await solveOne(k, E, b, first, near, p); return s && s.x && s.x.joined ? s : r.later(); };
       await run(() => solveOne(k, E, b, first, q, p).then(r => begun(r, k, E, q)).then(keep, fail));
@@ -1091,7 +1105,7 @@ const FilmRead = (() => {
   }
 
   return {
-    solves, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, outline, logos, cutEmission, scoreStates, bestPossible,
+    solves, unclear, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, outline, logos, cutEmission, scoreStates, bestPossible,
     collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, tooEarly, without, behind, likely, searchInput, reveal, retrace, canon, made, slips, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
   };
 })();
