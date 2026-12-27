@@ -23,4 +23,11 @@ const names = r => r && r.out.map(s => s.name);
     assert.deepStrictEqual(FilmWrite.write(turns, { model, hold: 0, by: Infinity }).toks, FilmWrite.write(turns, { model: plain, hold: 0 }).toks);
   }
 }
+// an alg that ends with the turn the next one begins with: two turns where the cube stood in between, one where it did not
+{ const { FilmRead: R } = require('../js/film-read.js'), { FilmSolve: S } = require('../js/film-solve.js'), num = m => 'URFDLB'.indexOf(m[0]) * 3 + (m[1] === '2' ? 1 : m[1] === "'" ? 2 : 0), all = "F D R' D2 U R U' R' U' L' U L U B U' B' R U R' U R U2 R' R' U R' U' R' U' R' U R U R2".split(' ').map(num), inverse = m => m - m % 3 + 2 - m % 3;
+  const start = all.reduceRight((x, m) => R.turned(x, inverse(m)), Uint8Array.from(R.SOLVED)), second = 23, read = (wait) => { let at = 0; const t = all.map((_, i) => at += i === second ? wait : 100); return R.describe({ name: 0, E: at, c: 0, Z: [start], r: { best: all.map((m, i) => [i, m]), state: start, doubt: [], total: 100, alt_total: 0 }, t }); };
+  const names = x => S.steps(x.start, x.turns).out.map(o => o.name + ' ' + (o.to - o.from)).slice(-2);
+  assert.deepStrictEqual(names(read(250)), ['OLL 7', 'PLL 11']); assert.strictEqual(read(250).turns.length, all.length); assert.strictEqual(read(250).at.length, all.length); assert.strictEqual(read(100).turns.length, all.length - 1);
+  // two sides across from each other: in the order they were turned if the cube stood in between
+  const [r, l] = [num('R'), num("L'")]; assert.deepStrictEqual(R.made([l, r], [0, 400]).turns, [l, r]); assert.deepStrictEqual(R.made([l, r], [0, 40]).turns, [r, l]); }
 console.log('film-solve passes');

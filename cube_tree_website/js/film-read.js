@@ -624,7 +624,8 @@ const FilmRead = (() => {
   }
   /**
    * The same with what was really done: a side turned, seen standing, and turned again stays two turns (a second guess at the turn before an alg, a move taken back). Only two
-   * quarters soon after each other are a half turn, and what stood for less than a moment was a blur. What cancels before the first turn is no turn. -> { turns, at }
+   * quarters soon after each other are a half turn, and what stood for less than a moment was a blur. What cancels before the first turn is no turn. -> { turns, at, first }
+   * (first: when the first quarter of a half turn was made and which way, where the cube stood for a moment before the second)
    */
   const HALF = 400, BLUR = 200;      // ms
   function made(mv, t) {
@@ -638,13 +639,14 @@ const FilmRead = (() => {
           const l = [];
           for (const x of q.slice(i, j)) {
             if (x[0] !== f) continue; const p = l[l.length - 1], gap = p && x[2] - p[2];
-            if (p && (!r.length || gap <= (p[1] === x[1] && x[1] !== 2 ? HALF : BLUR))) { p[1] = (p[1] + x[1]) % 4; p[2] = x[2]; if (!p[1]) l.pop(); } else l.push(x.slice());
+            if (p && (!r.length || gap <= (p[1] === x[1] && x[1] !== 2 ? HALF : BLUR))) { p[3] = p[1] === x[1] && x[1] !== 2 && gap >= BLUR ? [p[2], x[1]] : undefined; p[1] = (p[1] + x[1]) % 4; p[2] = x[2]; if (!p[1]) l.pop(); } else l.push(x.slice());
           }
           run.push(l);
         }
-        r.push(...(run.some(l => l.length > 1) ? run.flat().sort((a, b) => a[2] - b[2]) : run.flat())); i = j;
+        // (two sides across from each other: their order is one of notation, unless the cube stood in between)
+        const both = run.flat(); r.push(...(run.some(l => l.length > 1) || (both.length > 1 && both[0][2] - both[1][2] >= BLUR) ? both.sort((a, b) => a[2] - b[2]) : both)); i = j;
       }
-      if (r.length === q.length) { const l = lasting(r); return { turns: l.map(([f, n]) => f * 3 + n - 1), at: l.map(x => x[2]) }; }
+      if (r.length === q.length) { const l = lasting(r); return { turns: l.map(([f, n]) => f * 3 + n - 1), at: l.map(x => x[2]), first: l.map(x => x[3]) }; }
       q = r;
     }
   }
@@ -691,12 +693,24 @@ const FilmRead = (() => {
     return r;
   }
 
+  // Two sides across from each other make the same cube in either order: the pictures between the turns before and after tell which was first.
+  function swapped(r, e) {
+    for (let i = 0; i + 1 < r.best.length; i++) {
+      const [a, b] = [r.best[i][1], r.best[i + 1][1]]; if ((a / 3 | 0) === (b / 3 | 0) || (a / 3 | 0) % 3 !== (b / 3 | 0) % 3) continue;
+      let s = Uint8Array.from(r.state); for (const [, m] of r.best.slice(0, i)) s = turned(s, m);
+      const from = i ? r.best[i - 1][0] : 0, to = i + 2 < r.best.length ? r.best[i + 2][0] : e.T, end = turned(turned(s, a), b); if (to - from < 3) continue;
+      const X = scoreStates(part(e, from, to), [s, turned(s, a), end, turned(s, b)]), T = to - from, way = (j) => { const Y = new Float32Array(T * 3); for (let k = 0; k < T; k++) { Y[3 * k] = X[4 * k]; Y[3 * k + 1] = X[4 * k + j]; Y[3 * k + 2] = X[4 * k + 2]; } return forced(Y, 3, 0); };
+      const now = way(1), other = way(3); if (other.total - now.total > SWAP) { r.best[i] = [from + other.at[0], b]; r.best[i + 1] = [from + other.at[1], a]; }
+    }
+  }
+  const SWAP = 8, part = (e, a, z) => ({ ...e, T: z - a, w: e.w.subarray(a * 6, z * 6), g: e.g.subarray(a * 6, z * 6), rp: e.rp.subarray(a * 24, z * 24), L: e.L.subarray(a * 324, z * 324), ...(e.logo ? { logo: e.logo.subarray(a * 6, z * 6) } : {}) });
   /**
    * What the turns leave out, as they were found by how solves go: a turn made and taken back, or made in two goes. Every picture between two turns is held against the cube
    * as it should stand and as it would stand one turn further. Taken in where the pictures say so for a moment and by more than such turns cost in the search. Changes r.best
    */
   function slips(r, e, t, cost) {
-    const cut = (a, z) => ({ ...e, T: z - a, w: e.w.subarray(a * 6, z * 6), g: e.g.subarray(a * 6, z * 6), rp: e.rp.subarray(a * 24, z * 24), L: e.L.subarray(a * 324, z * 324), ...(e.logo ? { logo: e.logo.subarray(a * 6, z * 6) } : {}) });
+    swapped(r, e);
+    const cut = (a, z) => part(e, a, z);
     for (let round = 0; round < 8; round++) {
       const mv = r.best.map(x => x[1]), at = r.best.map(x => x[0]), n = mv.length, main = [Uint8Array.from(r.state)]; for (const m of mv) main.push(turned(main[main.length - 1], m));
       let top = null;
@@ -892,10 +906,20 @@ const FilmRead = (() => {
     let z = Uint8Array.from(x.start, c => FACES.indexOf(c)); for (const [f, q] of x.turns.slice(0, n)) z = turned(z, f * 3 + q - 1);
     return { ...x, start: Array.from(z, v => FACES[v]).join(''), turns: x.turns.slice(n), at: x.at.slice(n), doubt: (x.doubt || []).filter(([t]) => t >= x.at[n]), first: 0 };
   }
+  // a half turn whose first quarter ended a step, the cube standing there until the second began the next: two turns
+  function parted(x, first) {
+    const S = typeof FilmSolve !== 'undefined' ? FilmSolve : require('./film-solve.js').FilmSolve;
+    for (let i = x.turns.length - 1; i > 0; i--) {
+      if (first[i] === undefined || x.turns[i][1] !== 2) continue;
+      const [at, n] = first[i], quarter = [x.turns[i][0], n], l = [...x.turns.slice(0, i), quarter, quarter, ...x.turns.slice(i + 1)], s = S.steps(x.start, l);
+      if (s && s.out.some(o => o.to === i + 1)) { x.turns = l; x.at.splice(i, 0, even(at)); }
+    }
+  }
   function describe({ name, E, c, Z, r, t }) {
     const x = { name, solved: E, still: c, joined: !!r.best }; if (!r.best) return x;
-    const { turns, at } = made(r.best.map(y => y[1]), r.best.map(y => t[Math.min(y[0], t.length - 1)])), back = r.backs && r.backs[0] ? r.backs[0].state : r.state;
+    let { turns, at, first } = made(r.best.map(y => y[1]), r.best.map(y => t[Math.min(y[0], t.length - 1)])), back = r.backs && r.backs[0] ? r.backs[0].state : r.state;
     x.start = Array.from(r.state, v => FACES[v]).join(''); x.turns = turns.map(m => [m / 3 | 0, m % 3 + 1]); x.at = at.map(even).sort((a, b) => a - b);      // (two sides across from each other turn together: their order is one of notation)
+    parted(x, first);
     x.first = Math.max(0, Z.findIndex(z => z.every((v, i) => v === r.state[i])));
     x.margin = digits(r.alt_total === undefined ? 60 : r.total - r.alt_total, 1);
     x.back = r.state.reduce((n, v, i) => n + (v !== back[i]), 0);
