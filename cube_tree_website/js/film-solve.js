@@ -140,6 +140,7 @@ const FilmSolve = (() => {
    * x: { start, turns, at (ms of each), holds, fit (cost of each hold before each turn) }. -> { text, seconds, steps: [{ name, toks, look, turn }], turns }.
    * begun: when the solve began (ms), if a clock says so; else with its first turn.
    */
+  const LAST = /oll|pll|zbll|1lll|coll|cmll|ell|^ll$/i;
   // the method of one solve, if it is another than CFOP: Roux, ZZ or Petrus
   function methodOf(x) { if (x.open) return null; const at = cubes(x.start, x.turns); return at[at.length - 1] === HOME ? other(at, x.turns) : null; }
   // as: the methods it may be, besides CFOP
@@ -150,7 +151,8 @@ const FilmSolve = (() => {
     if (x.plus2) { const l = p.out[p.out.length - 1]; if (l.to - l.from > 1) l.to--; else p.out.pop(); p.out.push({ name: '+2', from: x.turns.length - 1, to: x.turns.length }); }
     const ids = new Map(W.HOLDS.map((h, i) => [h.join(''), i])), R = W.HOLDS[spin], to = x.holds.map(h => ids.get(R.map(k => h[k]).join('')));
     const fit = x.fit.map(l => { const r = []; l.forEach((v, h) => { r[to[h]] = v; }); return r; });
-    const w = W.write(x.turns, { model, at: x.at, seen: (i, h) => weight * fit[i][h] }), out = []; let last = begun;
+    // (algs come with the last layer; before it the same turns are found, not known)
+    const last_ = p.out.find(s => LAST.test(s.name)), w = W.write(x.turns, { model, at: x.at, by: last_ ? last_.from : Infinity, seen: (i, h) => weight * fit[i][h] }), out = []; let last = begun;
     for (const s of p.out) {
       // (a slice across the border of two steps stays with the first)
       const a = out.length ? out[out.length - 1].k : 0; let k = a; while (k < w.toks.length && (w.from[k] === null ? w.from.slice(k).find(z => z !== null) : w.from[k]) < s.to) k++;

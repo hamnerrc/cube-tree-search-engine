@@ -47,12 +47,31 @@ const FilmWrite = (() => {
     // costs in hundredths: -log of the share, few counts leaning on how common the move is anyway
     return C.map(r => { const n = r.reduce((a, b) => a + b, 0); return r.map((x, b) => Math.round(-100 * Math.log((x + 8 * one[b] / sum) / (n + 8)))); });
   }
+  /**
+   * Algs known by heart, each written in one way: [[moves, cost], ...] -> what write() looks them up in, by the turns they make on the places of the cube.
+   * (Two turns of opposite sides are one thing in either order.)
+   */
+  const facing = (a, b) => (a + 3) % 6 === b, ordered = (l) => { const o = l.slice(); for (let i = 0; i + 1 < o.length; i++) if (facing(o[i][0], o[i + 1][0]) && o[i][0] > o[i + 1][0]) { const x = o[i]; o[i] = o[i + 1]; o[i + 1] = x; i++; } return o; };
+  function phrases(algs) {
+    const root = {};
+    for (const [text, cost] of algs) {
+      const toks = tokens(text); if (toks.length < 4 || !toks.every(known)) continue; const l = ordered(turns(toks)); let at = root;
+      for (const [f, q] of l) at = at[f * 4 + q] = at[f * 4 + q] || {};
+      if (!at.alg || cost < at.alg.cost) at.alg = { toks, cost, n: l.length };
+    }
+    return root;
+  }
+  /** the model with the algs of data/film-algs.txt: a line each, what it costs and its moves */
+  const learn = (model, text) => { model.known = phrases(text.split('\n').filter(Boolean).map(l => [l.slice(l.indexOf(' ') + 1), Number.parseInt(l, 10)])); return model; };
   const AGAIN = 300;      // the same side once more: written solutions have no such turns, so they say nothing of them
   /**
    * list: [side, quarters] in the order they were turned; at: when (ms), if known; hold: how the cube is held at first (null: any), a list of costs for the 24;
-   * seen(i, h): cost of holding the cube like h at turn i, from the pictures. -> { toks, from: the number of the first turn of each (null for a turn of the cube), hold }
+   * by: the first turn an alg known by heart may begin with; seen(i, h): cost of holding the cube like h at turn i, from the pictures. -> { toks, from: the number of the first turn of each (null for a turn of the cube), hold }
    */
-  function write(list, { model, hold = null, seen = () => 0, at = null, together = 90 }) {
+  function write(list, { model, hold = null, seen = () => 0, at = null, together = 90, known: algs = model.known || null, by = 0 }) {
+    // (how the cube is held at each turn of an alg)
+    const holding = (toks, h, i) => { let c = 0; for (const t of toks) { for (const _ of parse(t).turns) c += 100 * seen(i++, h); h = after(h, t); } return c; };
+    const sides = algs && ordered(list), PLACE = algs && HOLDS.map((H) => { const o = []; H.forEach((c, k) => { o[c] = k; }); return o; });
     const n = list.length, idx = new Map(ALL.map((t, i) => [t, i])), S = 24 * (NO + 1), best = Array.from({ length: n + 1 }, () => new Map());
     const put = (i, h, last, cost, back) => { const k = h * 100 + last, w = best[i].get(k); if (!w || cost < w.cost) best[i].set(k, { cost, back, h, last }); };
     for (let h = 0; h < 24; h++) if (hold === null || (Array.isArray(hold) ? hold[h] < Infinity : h === hold)) put(0, h, NO, Array.isArray(hold) ? hold[h] : 0, null);
@@ -63,6 +82,7 @@ const FilmWrite = (() => {
       // (a slice is two turns at once)
       const pair = i + 1 < n && (!at || at[i + 1] - at[i] <= together);
       for (const [w, rot, h, last, cost] of pre) {
+        if (algs && i >= by) { let t = algs, j = i; while (t && j <= n) { if (t.alg) { const a = t.alg, first = a.toks[0], b = idx.get(a.toks[a.toks.length - 1]); put(j, a.toks.reduce(after, h), b, cost + a.cost + holding(a.toks, h, i), { w, rot, all: a.toks, i }); } if (j === n) break; const [c, q] = sides[j++]; t = t[PLACE[h][c] * 4 + q]; } }
         const say = 100 * seen(i, h), again = i && list[i - 1][0] === list[i][0] && !rot, add = (t, k) => { const b = idx.get(t); put(i + k, after(h, t), b, cost + (again && ALL[last][0] === t[0] ? AGAIN : model[last][b]) + say, { w, rot, t, i }); };
         for (const t of single[h][list[i][0]][list[i][1] - 1]) add(t, 1);
         if (pair) for (const t of double[h].get(`${list[i].join('')},${list[i + 1].join('')}`) || []) add(t, 2);
@@ -70,11 +90,11 @@ const FilmWrite = (() => {
     }
     let w = [...best[n].values()].sort((a, b) => a.cost - b.cost)[0]; if (!w) return { toks: [], from: [], hold: 0, cost: Infinity };
     const end = w.cost;
-    const toks = [], from = []; while (w.back) { toks.unshift(w.back.t); from.unshift(w.back.i); if (w.back.rot) { toks.unshift(w.back.rot); from.unshift(null); } w = w.back.w; }
+    const toks = [], from = []; while (w.back) { if (w.back.all) { let k = w.back.i; const l = w.back.all.map((t) => { const p = parse(t).turns.length, f = p ? k : null; k += p; return f; }); toks.unshift(...w.back.all); from.unshift(...l); } else { toks.unshift(w.back.t); from.unshift(w.back.i); } if (w.back.rot) { toks.unshift(w.back.rot); from.unshift(null); } w = w.back.w; }
     return { toks, from, hold: w.h, cost: end };
   }
   /** the turns of the cube that bring it from hold 0 to this one */
   const rotation = h => ['', 'x', 'x2', "x'", 'z', "z'"].flatMap(a => ['', 'y', 'y2', "y'"].map(b => `${a} ${b}`.trim())).find(r => r.split(' ').filter(Boolean).reduce(after, 0) === h);
-  return { HOLDS, rotation, tokens, known, after, turns, fit, write };
+  return { HOLDS, rotation, tokens, known, after, turns, fit, phrases, learn, write };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmWrite };

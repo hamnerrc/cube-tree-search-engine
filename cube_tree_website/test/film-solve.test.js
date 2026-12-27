@@ -14,4 +14,13 @@ const names = r => r && r.out.map(s => s.name);
   const A_ = "R2 B2 R F R' B2 R F' R"; assert.strictEqual(last(A_).at(-1), 'PLL'); assert.strictEqual(last(A_, 'U2').at(-1), 'PLL');
   // edges first, then all the rest in one alg: two steps, also with a turn taken back between them
   const E_ = "F R U R' U' F'"; for (const m of ['', "D' D", 'U']) assert.deepStrictEqual(last(`${E_} ${m} ${Z}`.replace(/ +/g, ' ')).slice(-2), ['EO', 'ZBLL'], m); }
+// algs known by heart are written the way they are written, from any hold and with the turn of the top before them; the turns stay what they were; before the last layer nothing is changed
+{
+  const read = f => require('fs').readFileSync(require('path').join(__dirname, '../data', f), 'utf8'), plain = JSON.parse(read('film-write.json')), model = FilmWrite.learn(JSON.parse(read('film-write.json')), read('film-algs.txt')), key = l => l.map(String).join(' ');
+  for (const [alg] of [["U x R' U R' D2 R U' R' D2 R2"], ["U2 R U R' U' R' F R2 U' R' U' R U R' F'"], ["l' U l2 U' l2 U' l2 U l'"]]) {
+    const turns = FilmWrite.turns(alg.split(' ')), got = FilmWrite.write(turns, { model, hold: 0 }); assert.strictEqual(got.toks.join(' ').replace(/ x'?$/, ''), alg); assert.strictEqual(key(FilmWrite.turns(got.toks, got.hold)), key(turns));
+    let k = 0; got.toks.forEach((t, i) => { const n = FilmWrite.turns([t]).length; assert.strictEqual(got.from[i], n ? k : null); k += n; });
+    assert.deepStrictEqual(FilmWrite.write(turns, { model, hold: 0, by: Infinity }).toks, FilmWrite.write(turns, { model: plain, hold: 0 }).toks);
+  }
+}
 console.log('film-solve passes');

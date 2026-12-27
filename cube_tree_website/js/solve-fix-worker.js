@@ -1,5 +1,5 @@
 /** Looks for the wrong move of a solve off the main thread: { id, moves } in, { id, solved, fixes } out (js/solve-fix.js). */
 'use strict';
 
-importScripts('facelet-cube.js?v=29972150', 'alg-tools.js?v=29972150', 'solve-fix.js?v=29972150');
+importScripts('facelet-cube.js?v=29972224', 'alg-tools.js?v=29972224', 'solve-fix.js?v=29972224');
 onmessage = ({ data: { id, moves } }) => postMessage({ id, ...SolveFix.find(moves) });
