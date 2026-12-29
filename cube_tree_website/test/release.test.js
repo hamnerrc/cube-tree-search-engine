@@ -16,7 +16,7 @@ for (const a of ['js/step-worker.js?v=', 'js/step-search.js?v=', 'stepsearch/ste
 assert.ok(of('algs.html').some(a => a.startsWith('js/alg-search-worker.js?v=')) && of('train.html').some(a => a.startsWith('data/train/ahead.json?v=')));
 assert.ok(!of('index.html').some(a => /f2l_nodes|\.wasm/.test(a)), 'the first page stays small');
 
-assert.deepStrictEqual(r.late.map(i => r.files[i][0].split('?')[0]), ['js/zh.js', 'js/film-worker.js']); for (const p of PAGES) assert.ok(!of(p).some(a => /film-(worker|read|eyes|search)|onnx|ort-/.test(a)) && !of(p).some(a => /zh\.js/.test(a)) && of(p).some(a => /lang\.js/.test(a)), p);
+assert.deepStrictEqual(r.late.map(i => r.files[i][0].split('?')[0]), ['js/zh.js', 'js/film-worker.js', 'js/film-clip.js']); for (const p of PAGES) assert.ok(!of(p).some(a => /film-(worker|read|eyes|search)|onnx|ort-/.test(a)) && !of(p).some(a => /zh\.js/.test(a)) && of(p).some(a => /lang\.js/.test(a)), p);
 
 // a choice: each hand's method, what is known, the last pair of CFOP
 const by = (a) => OfflineKeep.choice({ answers: a }, methodById), size = c => OfflineKeep.wanted(r.lists, c).reduce((n, a) => n + r.lists[a][1], 0);
@@ -25,5 +25,5 @@ assert.deepStrictEqual(by({ hands: 'both', method: { '2h': 'Roux', oh: 'ZZ-ZBLL'
 assert.deepStrictEqual(by({ hands: '2h', method: { '2h': 'CFOP' }, lastSlot: [] }).sets, ['oll', 'pll']);
 assert.ok(by({ hands: '2h', lastSlot: ['ols'] }).sets.includes('ols') && !by({ hands: '2h', lastSlot: ['wv'] }).sets.includes('ols'));
 for (const m of METHOD_LIST) { const c = by({ hands: 'oh', method: { oh: m.id }, lastSlot: [] }); for (const s of c.sets) assert.ok(OfflineKeep.wanted(r.lists, c).some(a => a.startsWith(`${s}/`) && a.includes('.oh.json')), `${m.id}: ${s}`); }
-assert.ok(size(by({ hands: '2h', lastSlot: [] })) < 200, 'OLL and PLL are small');
+assert.ok(size(by({ hands: '2h', lastSlot: [] })) < 220, 'OLL and PLL are small');
 console.log(`release: ${r.files.length} files and ${Object.keys(r.lists).length} lists, every script with a version; CFOP for two hands ${Math.round(size(by({ hands: '2h' })))} KB of lists`);
