@@ -627,9 +627,9 @@ const FilmRead = (() => {
    * quarters soon after each other are a half turn, and what stood for less than a moment was a blur. What cancels before the first turn is no turn. -> { turns, at, first }
    * (first: when the first quarter of a half turn was made and which way, where the cube stood for a moment before the second)
    */
-  const HALF = 400, BLUR = 200;      // ms
-  function made(mv, t) {
-    let q = mv.map((m, i) => [m / 3 | 0, m % 3 + 1, t[i]]);
+  const HALF = 400, BLUR = 200, FLICK = 50;      // ms (FLICK: for a turn put in by slips() or astray())
+  function made(mv, t, seen = []) {
+    let q = mv.map((m, i) => [m / 3 | 0, m % 3 + 1, t[i], undefined, !!seen[i]]);
     for (;;) {
       const r = [];
       for (let i = 0; i < q.length;) {
@@ -639,7 +639,7 @@ const FilmRead = (() => {
           const l = [];
           for (const x of q.slice(i, j)) {
             if (x[0] !== f) continue; const p = l[l.length - 1], gap = p && x[2] - p[2];
-            if (p && (!r.length || gap <= (p[1] === x[1] && x[1] !== 2 ? HALF : BLUR))) { p[3] = p[1] === x[1] && x[1] !== 2 && gap >= BLUR ? [p[2], x[1]] : undefined; p[1] = (p[1] + x[1]) % 4; p[2] = x[2]; if (!p[1]) l.pop(); } else l.push(x.slice());
+            if (p && (!r.length || gap <= (p[1] === x[1] && x[1] !== 2 ? HALF : x[4] ? FLICK : BLUR))) { p[3] = p[1] === x[1] && x[1] !== 2 && gap >= BLUR ? [p[2], x[1]] : undefined; p[1] = (p[1] + x[1]) % 4; p[2] = x[2]; if (!p[1]) l.pop(); } else l.push(x.slice());
           }
           run.push(l);
         }
@@ -719,7 +719,7 @@ const FilmRead = (() => {
         const states = [main[i], main[i + 1]]; for (let m = 0; m < 18; m++) states.push(turned(main[i], m));
         const X = scoreStates(cut(a, z), states), N = states.length;
         for (let m = 0; m < 18; m++) {
-          const same = (mv[i] / 3 | 0) === (m / 3 | 0) && mv[i] !== m, end = (same ? z : b) - a, need = same ? cost + 2 : 2 * cost; let run = 0, from = 0;
+          const same = (mv[i] / 3 | 0) === (m / 3 | 0) && mv[i] !== m, end = (same ? z : b) - a, need = same ? cost + 2 : 2 * cost + (m % 3 === 1 ? cost : 0); let run = 0, from = 0;
           for (let k = 0; k < end; k++) {
             if (run <= 0) { run = 0; from = k; } run += X[k * N + 2 + m] - X[k * N + (k + a >= b ? 1 : 0)];
             const on = same && k + a + 1 >= b; if (run - need > (top ? top.more : 0) && t[Math.min(k + a + 1, t.length - 1)] - t[from + a] >= BLUR) top = { more: run - need, i, m, from: from + a, to: k + a + 1, on };
@@ -727,8 +727,57 @@ const FilmRead = (() => {
         }
       }
       if (!top) return r;
-      const { i, m, from, to, on } = top;
-      if (on) r.best.splice(i, 1, [from, m], [to, m - m % 3 + (mv[i] % 3 - m % 3 + 4) % 4 - 1]); else r.best.splice(i, 0, [from, m], [to, inverse(m)]);
+      const { i, m, from, to, on, more } = top, seen = !on || more >= AWAY ? [true] : [];      // (a turn taken back stood for BLUR; how one turn was split takes more)
+      if (on) r.best.splice(i, 1, [from, m, ...seen], [to, m - m % 3 + (mv[i] % 3 - m % 3 + 4) % 4 - 1, ...seen]); else r.best.splice(i, 0, [from, m, ...seen], [to, inverse(m), ...seen]);
+    }
+    return r;
+  }
+  /**
+   * What hands really did where the pictures speak against the way found: a wrong turn put right, a turn begun and taken back, two goes at a half turn. Around every two
+   * turns all cubes at most two turns away are looked at, and the best way through them is taken if it explains the pictures by AWAY better, its own cubes stand for SHOWN
+   * at least and it is more than a half turn with a pause in it. Changes r.best; a turn taken in this way has a third entry (for made())
+   */
+  const AWAY = 21, SHOWN = 130, HERE = Uint8Array.from({ length: 54 }, (_, j) => j), nets = new Map();
+  // the cubes at most two turns from the way s, s a, s a b, as places to take their stickers from, and which turn leads where
+  function net(a, b) {
+    const name = a * 20 + b; if (nets.has(name)) return nets.get(name);
+    const key = s => String.fromCharCode(...s), id = new Map(), all = [], add = (s) => { const q = key(s); if (!id.has(q)) { id.set(q, all.length); all.push(s); } return id.get(q); };
+    const own = [add(HERE)]; for (const m of b < 0 ? [a] : [a, b]) own.push(add(turned(all[own[own.length - 1]], m)));
+    for (let far = 0, i = 0; far < 2; far++) for (const n = all.length; i < n; i++) for (let m = 0; m < 18; m++) add(turned(all[i], m));
+    const to = new Int16Array(all.length * 18).fill(-1); all.forEach((s, i) => { for (let m = 0; m < 18; m++) { const q = id.get(key(turned(s, m))); if (q !== undefined) to[i * 18 + m] = q; } });
+    const x = { all, own, to }; nets.set(name, x); return x;
+  }
+  // -> { total, way: [[picture, turn, cube]] } from the first of the cubes to `end`
+  function through(X, { all, to }, end, cost) {
+    const n = all.length, T = X.length / n, back = []; let C = new Float64Array(n).fill(-1e18); C[0] = X[0];
+    for (let k = 1; k < T; k++) {
+      for (let two = 0; two < 2; two++) {
+        const D = C.slice(), from = new Int32Array(n).fill(-1);
+        for (let s = 0; s < n; s++) { const v = C[s] - cost; if (v < -1e17) continue; for (let m = 0; m < 18; m++) { const q = to[s * 18 + m]; if (q >= 0 && v > D[q]) { D[q] = v; from[q] = s * 18 + m; } } }
+        C = D; back.push(from);
+      }
+      for (let s = 0; s < n; s++) C[s] += X[k * n + s];
+    }
+    const way = []; for (let z = back.length - 1, s = end; z >= 0; z--) if (back[z][s] >= 0) { const w = back[z][s]; way.push([1 + (z >> 1), w % 18, s]); s = w / 18 | 0; }
+    return { total: C[end], way: way.reverse() };
+  }
+  const paused = l => l.reduce((r, m) => { if (m % 3 !== 1 && r[r.length - 1] === m) r[r.length - 1] = m - m % 3 + 1; else r.push(m); return r; }, []).join();
+  function astray(r, e, t, cost) {
+    const time = k => t[Math.min(k, t.length - 1)];
+    let s = Uint8Array.from(r.state), i = 1; if (r.best.length < 3) return r; s = turned(s, r.best[0][1]); const most = bestPossible(e);
+    while (i < r.best.length) {
+      const l = r.best.slice(i, i + 2), from = r.best[i - 1][0], z = i + l.length < r.best.length ? r.best[i + l.length][0] : e.T, old = l.map(x => x[1]);
+      if (z - from > 3 && time(z) - time(from) >= SHOWN) {
+        const cut = part(e, from, z), own = [s]; for (const m of old) own.push(turned(own[own.length - 1], m));
+        const now = forced(scoreStates(cut, own), own.length, cost).total; let room = -now; for (let k = from; k < z; k++) room += most[k];
+        if (room < AWAY) { s = own[1]; i++; continue; }      // (no cube at all explains these pictures that much better)
+        const g = net(old[0], old.length > 1 ? old[1] : -1), { total, way } = through(scoreStates(cut, g.all.map(p => Uint8Array.from(p, j => s[j]))), g, g.own[old.length], cost);
+        if (total - now >= AWAY && paused(way.map(x => x[1])) !== paused(old)) {
+          let shown = 0; way.forEach(([k, , q], j) => { if (!g.own.includes(q) && j + 1 < way.length) shown += time(from + way[j + 1][0]) - time(from + k); });
+          if (shown >= SHOWN) r.best.splice(i, l.length, ...way.map(([k, m]) => [from + k, m, true]));
+        }
+      }
+      s = turned(s, r.best[i][1]); i++;
     }
     return r;
   }
@@ -917,7 +966,7 @@ const FilmRead = (() => {
   }
   function describe({ name, E, c, Z, r, t }) {
     const x = { name, solved: E, still: c, joined: !!r.best }; if (!r.best) return x;
-    let { turns, at, first } = made(r.best.map(y => y[1]), r.best.map(y => t[Math.min(y[0], t.length - 1)])), back = r.backs && r.backs[0] ? r.backs[0].state : r.state;
+    let { turns, at, first } = made(r.best.map(y => y[1]), r.best.map(y => t[Math.min(y[0], t.length - 1)]), r.best.map(y => y[2])), back = r.backs && r.backs[0] ? r.backs[0].state : r.state;
     x.start = Array.from(r.state, v => FACES[v]).join(''); x.turns = turns.map(m => [m / 3 | 0, m % 3 + 1]); x.at = at.map(even).sort((a, b) => a - b);      // (two sides across from each other turn together: their order is one of notation)
     parted(x, first);
     x.first = Math.max(0, Z.findIndex(z => z.every((v, i) => v === r.state[i])));
@@ -1118,7 +1167,7 @@ const FilmRead = (() => {
         const invented = r.best && madeUp(r, e, q.t); if (invented) r.best = null;      // (by the times as they are in the film)
         if (r.best) halfway(r);
         if (r.best && !real(r, q.t)) r.best = null;
-        if (r.best && kept) slips(r, e, q.t, p.mcost);
+        if (r.best && kept) astray(slips(r, e, q.t, p.mcost), e, q.t, p.mcost);
         const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
         if (!x.joined && held && !invented) { const o = outline(q, E); if (o) { x.outline = o; x[sure ? 'start' : 'guess'] = Array.from(held, v => FACES[v]).join(''); } }
         const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
@@ -1130,7 +1179,7 @@ const FilmRead = (() => {
 
   return {
     solves, unclear, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, outline, logos, cutEmission, scoreStates, bestPossible,
-    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, tooEarly, without, behind, likely, searchInput, reveal, retrace, canon, made, slips, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
+    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, tooEarly, without, behind, likely, searchInput, reveal, retrace, canon, made, slips, astray, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmRead };

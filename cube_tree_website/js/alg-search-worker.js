@@ -6,7 +6,7 @@
  */
 'use strict';
 
-importScripts('facelet-cube.js?v=29972662', 'alg-data.js?v=29972662', 'alg-tools.js?v=29972662', 'alg-sheet.js?v=29972662');
+importScripts('facelet-cube.js?v=29976093', 'alg-data.js?v=29976093', 'alg-tools.js?v=29976093', 'alg-sheet.js?v=29976093');
 
 const LIMIT = 40;
 let query = null, sent = '';

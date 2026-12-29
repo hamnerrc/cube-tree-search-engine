@@ -38,6 +38,16 @@ const file = (f) => { const b = fs.readFileSync(at(f)); return { size: b.length,
   // two sides across from each other: the pictures tell which was turned first
   { const T = 30, e = { T, w: new Float64Array(6 * T).fill(1), g: new Float64Array(6 * T).fill(-50), rp: new Float64Array(24 * T), L: new Float64Array(324 * T) }, a = turned(start, 12), b = turned(a, 3); for (let k = 0; k < T; k++) { const f = k < 10 ? start : k < 20 ? a : b; for (let x = 0; x < 54; x++) for (let c = 0; c < 6; c++) e.L[k * 324 + x * 6 + c] = c === f[x] ? -0.1 : -3; }
     const r = { state: start, best: [[20, 3], [20, 12]] }; FilmRead.slips(r, e, Float64Array.from({ length: T }, (_, i) => 33 * i), 6); assert.deepStrictEqual(r.best, [[10, 12], [20, 3]]); }
+  // what hands did where the pictures speak against the way found: a wrong turn put right, two turns taken back; a half turn with a pause stays one, and what fits is left alone
+  { const t = Float64Array.from({ length: 60 }, (_, i) => 33 * i), num = x => 'URFDLB'.indexOf(x[0]) * 3 + (x[1] === '2' ? 1 : x[1] ? 2 : 0), told = (did, found) => {
+      const T = 60, e = { T, w: new Float64Array(6 * T).fill(1), g: new Float64Array(6 * T).fill(-50), rp: new Float64Array(24 * T), L: new Float64Array(324 * T) }; let c = start, i = 0;
+      for (let k = 0; k < T; k++) { while (i < did.length && did[i][1] <= k) c = turned(c, num(did[i++][0])); for (let x = 0; x < 54; x++) for (let q = 0; q < 6; q++) e.L[k * 324 + x * 6 + q] = q === c[x] ? -.1 : -3; }
+      const r = FilmRead.astray({ state: start, best: found.map(([m, k]) => [k, num(m)]) }, e, t, 6), m = FilmRead.made(r.best.map(x => x[1]), r.best.map(x => t[x[0]]), r.best.map(x => x[2])); return m.turns.map(x => FilmRead.MOVES[x]).join(' ');
+    };
+    assert.strictEqual(told([['R', 5], ["U'", 15], ['U2', 20], ['F', 30]], [['R', 5], ['U', 20], ['F', 30]]), "R U' U2 F");
+    assert.strictEqual(told([['R', 5], ['L', 15], ["U'", 20], ['U', 26], ["L'", 31], ['F', 40], ['D', 50]], [['R', 5], ['F', 40], ['D', 50]]), "R L U' U L' F D");
+    assert.strictEqual(told([['R', 5], ['U', 15], ['U', 21], ['F', 30]], [['R', 5], ['U2', 21], ['F', 30]]), 'R U2 F');
+    assert.strictEqual(told([['R', 5], ['U', 15], ['F', 30]], [['R', 5], ['U', 15], ['F', 30]]), 'R U F'); }
   // a film that stops before the end: the turns as far as they go, no time, not in the critique
   { const x = { ...list.find(y => y.joined) }, k = x.turns.length - 9, cut = { ...x, turns: x.turns.slice(0, k), at: x.at.slice(0, k), fit: x.fit.slice(0, k), open: true }, { solves: [p] } = FilmSolves.of([cut], { model, group: 'Part', date: 1000 });
     assert.ok(p && p.film.part && !('result' in p) && p.scramble && /cross \(/.test(p.text) && !/undefined|solve/.test(p.text), p && p.text); assert.strictEqual(p.text.split('\n').filter(l => !/inspection/.test(l)).length, p.film.at.length); assert.strictEqual(FilmSolves.of([{ ...cut, open: false }], { model, group: 'Part' }).solves.length, 0); }
