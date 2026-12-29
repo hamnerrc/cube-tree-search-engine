@@ -54,7 +54,7 @@ const FilmSolves = (() => {
     const blanks = list.filter(x => !x.joined && x.outline).map(x => ({ start: x.start || '', at: [x.outline.from, x.outline.to], blank: x }));
     const solves = [], done = [...L.filter(x => !x.open), ...blanks], ends = x => x.at[x.at.length - (x.plus2 ? 2 : 1)], m = T.match(done.map(x => ({ state: x.start, begin: x.at[0], end: ends(x) })), timed.map(y => ({ ...y, state: named(y.scramble) }))), some = m.same.some(Boolean);
     for (const x of L) {
-      const j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], late = !own && !x.plus2 && !x.open && isLate(x.at); if (late) x.plus2 = true;
+      const j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], late = !own && !x.open && (!!x.off || (!x.plus2 && isLate(x.at))); if (late) x.plus2 = true;
       const r = S.write(x, model, { spin: best.spin, as }), cube = [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), wrong = own && !m.same[j] ? slipOf(own, cube, x.margin >= SURE, some) : {}, scramble = r && (own && m.same[j] ? own.scramble : wrong.scramble || scrambleTo(cube));
       if (!scramble || !x.open && !solved(turn(cube, `${r.lead} ${r.steps.map(s => s.toks.join(' ')).join(' ')}`.trim()))) { unread.push(x.solved); continue; }
       const known = !x.short && own && (m.same[j] || wrong.scramble);      // (the timer's cube, or one wrong turn of the scramble from it: read right)

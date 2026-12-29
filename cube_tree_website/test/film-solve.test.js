@@ -12,6 +12,8 @@ const names = r => r && r.out.map(s => s.name);
 { const F2L = ["R' F D2 L B' D", "U R U' R' U F' U' F", "U' R' U R U R' U' R", "U2 L U' L' U' L U L'", "U' L' U L F' L F L'"], Z = "R U2 R2 D' R U2 R' D R2 U' R' U2 R U2 R'", last = (...l) => FilmSolve.steps(...(x => [x.start, x.turns])(of(...F2L, ...l).x)).out.slice(4).map(s => s.name);
   console.log(last(Z), last(Z, 'U')); assert.strictEqual(last(Z).at(-1), 'ZBLL'); assert.strictEqual(last(Z, 'U').at(-1), 'ZBLL');
   const A_ = "R2 B2 R F R' B2 R F' R"; assert.strictEqual(last(A_).at(-1), 'PLL'); assert.strictEqual(last(A_, 'U2').at(-1), 'PLL');
+  // the last turn of the OLL and the first of the PLL took each other away: still two steps
+  assert.deepStrictEqual(last("U2 F' r U R' U' r' F", "U L' U2 R U' L R' U L' U2 R U' L").slice(-2), ['OLL', 'PLL']);
   // edges first, then all the rest in one alg: two steps, also with a turn taken back between them
   const E_ = "F R U R' U' F'"; for (const m of ['', "D' D", 'U']) assert.deepStrictEqual(last(`${E_} ${m} ${Z}`.replace(/ +/g, ' ')).slice(-2), ['EO', 'ZBLL'], m); }
 // algs known by heart are written the way they are written, from any hold and with the turn of the top before them; the turns stay what they were; before the last layer nothing is changed

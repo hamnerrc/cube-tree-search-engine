@@ -922,6 +922,16 @@ const FilmRead = (() => {
     return d > least;
   }
 
+  // The cube that lies there at the end is one turn of the layer turned last from solved (+2). -> that turn (what was really done is the last turn and it), or -1
+  const LEFT = 20, SEEN = 5, LIES = 400;      // (SEEN: solved after the last turn, as after a half turn with a pause in it; LIES: ms)
+  function oneOff(r, e, t) {
+    const n = r.best.length; if (n < 3) return -1; const side = r.best[n - 1][1] - r.best[n - 1][1] % 3, end = Uint8Array.from(SOLVED); let g = n - 1; while (g > 1 && (r.best[g - 1][1] / 3 | 0) === side / 3) g--;
+    // (from the first turn of that layer on, or, where it is never seen done, the last pictures)
+    const from = Math.max(r.best[g - 1][0], Math.min(r.best[g][0], lower(t, t[t.length - 1] - LIES))), X = scoreStates(part(e, from, e.T), [end, ...[0, 1, 2].map(q => turned(end, side + q))]);
+    let best = -1, most = LEFT; for (let q = 0; q < 3; q++) { let d = 0, after = 0; for (let k = 0; k < e.T - from; k++) { const x = X[4 * k + 1 + q] - X[4 * k]; d += x; if (k + from >= r.best[n - 1][0]) after += x; } if (d > most && after > -SEEN) { most = d; best = side + q; } }
+    return best;
+  }
+
   // (a scrambled cube has no cross on it and takes more turns than FEW, and every one of them is in the film)
   const FEW = 12, real = (r, t) => r.best.length > FEW && !crossed(r.state) && r.best.every(([k]) => t[k] !== undefined);
   // a solve ends where the cube is solved: what comes after, up to the next time, is no part of it
@@ -974,6 +984,12 @@ const FilmRead = (() => {
     x.back = r.state.reduce((n, v, i) => n + (v !== back[i]), 0);
     x.doubt = r.doubt.map((v, k) => [even(t[k]), v]);
     return x;
+  }
+  // the last turn as it was made, and the one that was missing after it
+  function offBy(x, m, t) {
+    const n = x.turns.length, [side, q] = x.turns[n - 1]; if ((m / 3 | 0) !== side) return;
+    const did = (q + m % 3 + 1) % 4; if (did) { x.turns.splice(n - 1, 1, [side, did], [side, 3 - m % 3]); x.at.push(t); }
+    x.plus2 = x.off = true;
   }
   /** Adds to each solve that is joined how well each of the 24 holds fits before each turn, with one place of the camera for the whole film. pics[i]: the pictures of list[i]. */
   function addHolds(list, pics) {
@@ -1168,7 +1184,8 @@ const FilmRead = (() => {
         if (r.best) halfway(r);
         if (r.best && !real(r, q.t)) r.best = null;
         if (r.best && kept) astray(slips(r, e, q.t, p.mcost), e, q.t, p.mcost);
-        const x = describe({ name: k, E, c: b.c, Z, r, t: q.t });
+        const x = describe({ name: k, E, c: b.c, Z, r, t: q.t }), off = r.best && kept && x.margin >= LEAD ? oneOff(r, e, q.t) : -1;
+        if (off >= 0) offBy(x, off, even(q.t[q.t.length - 1]));
         if (!x.joined && held && !invented) { const o = outline(q, E); if (o) { x.outline = o; x[sure ? 'start' : 'guess'] = Array.from(held, v => FACES[v]).join(''); } }
         const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
         say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });
@@ -1179,7 +1196,7 @@ const FilmRead = (() => {
 
   return {
     solves, unclear, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, outline, logos, cutEmission, scoreStates, bestPossible,
-    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, tooEarly, without, behind, likely, searchInput, reveal, retrace, canon, made, slips, astray, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
+    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, tooEarly, without, behind, likely, searchInput, reveal, retrace, canon, made, slips, astray, oneOff, offBy, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmRead };

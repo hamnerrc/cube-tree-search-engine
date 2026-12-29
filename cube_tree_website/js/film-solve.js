@@ -24,10 +24,16 @@ const FilmSolve = (() => {
     return next && (next[0] + 3) % 6 === turns[i][0] && with_(next[0], 0) ? i + 2 : 0;
   }
   // the first place from which a step is done: seen, or, where that leaves out at least LONG turns, inside a turn
-  const LONG = 5;
+  const LONG = 5, LOOK = 5;      // turns of an alg, at least
   function ended(at, turns, d, from, seen, good) { for (let i = from; i + LONG < seen; i++) { const k = merged(at, turns, d, i, good); if (k) return k; } return seen; }
   // all of the top the right way up already, with the four pairs (their last turn and the first of the alg may be one)
   const skipped = (at, turns, d, i) => { const top = f => { const x = look(f, d); return x.up && x.pairs === 4; }; return top(at[i]) || (i > 0 && END.some(q => top(F.applyAlgorithm(at[i], SIDES[turns[i - 1][0]] + q)))); };
+  // OLL and PLL whose last and first turn took each other away, so that neither was made: from there one turn of a side, never made, ends the OLL (2 of 3,932 ZBLL algs have such a place)
+  const REST = 7;
+  function cancelled(at, d, from, n) {
+    for (let i = from + LOOK; i <= n - REST; i++) for (let s = 0; s < 6; s++) if (s % 3 !== d % 3) for (const q of END) { const x = look(F.applyAlgorithm(at[i], SIDES[s] + q), d); if (x.up && x.pairs === 4) return i; }
+    return 0;
+  }
   const ordinal = (a, b) => { const w = n => ['1st', '2nd', '3rd', '4th'][n - 1]; return a === b ? `${w(a)} pair` : `${[...Array(b - a + 1).keys()].map(i => w(a + i)).join('/')} pairs`; };
   const cubes = (start, turns) => { const at = [[...start].map(c => HOME[9 * SIDES.indexOf(c)]).join('')]; for (const [s, n] of turns) at.push(F.applyAlgorithm(at[at.length - 1], SIDES[s] + END[n - 1])); return at; };
   // the last layer after the four pairs on side d stand (from turn `from` on)
@@ -36,6 +42,7 @@ const FilmSolve = (() => {
     // (only the top left to turn: no step of its own)
     const whole = oll === n || (oll > from && turns.slice(oll).every(x => x[0] === PARTS[d].up));
     if (oll > from && !whole) { out.push({ name: 'OLL', from, to: oll }); from = oll; }
+    const k = whole && oll > from ? cancelled(at, d, from, n) : 0; if (k) { out.push({ name: 'OLL', from, to: k }, { name: 'PLL', from: k, to: n }); return out; }
     if (from < n) out.push({ name: whole && oll > from ? (known ? 'ZBLL' : 'last layer') : 'PLL', from, to: n });
     return out;
   }
@@ -92,7 +99,6 @@ const FilmSolve = (() => {
     return null;
   }
   /** start: the 54 stickers, each named by the side its color belongs to; turns: [[side, quarters]]: [{ name, from, to }] (turns from..to-1), by a cross; null when the turns do not solve the cube or no cross is made on the way */
-  const LOOK = 5;      // turns of an alg, at least
   function steps(start, turns) {
     const at = [[...start].map(c => HOME[9 * SIDES.indexOf(c)]).join('')]; for (const [s, n] of turns) at.push(F.applyAlgorithm(at[at.length - 1], SIDES[s] + END[n - 1]));
     if (at[at.length - 1] !== HOME) return null;
@@ -112,7 +118,8 @@ const FilmSolve = (() => {
       const end = out[out.length - 1];
       if (out.length > 1 && turns.slice(end.from, end.to).every(x => x[0] === PARTS[d].up)) { out.pop(); const l = out[out.length - 1]; l.to = n; if (l.name === 'OLL') l.name = skipped(at, turns, d, l.from) ? 'PLL' : AXES[d].some(a => oriented(at[l.from], a)) ? 'ZBLL' : 'last layer'; }
       // two algs: the first turns the edges the right way up, the second does the rest
-      const all = out[out.length - 1];
+      const all = out[out.length - 1], gone = /^(ZBLL|last layer)$/.test(all.name) ? cancelled(at, d, all.from, n) : 0;
+      if (gone) { all.name = 'OLL'; all.to = gone; out.push({ name: 'PLL', from: gone, to: n }); }
       if (all.name === 'last layer') {
         const flat = i => l[i].pairs === 4 && AXES[d].some(a => oriented(at[i], a)), k = l.findIndex((x, i) => i >= all.from + LOOK && i <= n - LOOK && flat(i));
         if (k > 0) { all.name = 'EO'; all.to = k; out.push({ name: 'ZBLL', from: k, to: n }); }
