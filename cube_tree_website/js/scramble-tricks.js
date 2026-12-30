@@ -9,7 +9,7 @@ const ScrambleTricks = (() => {
   let loading = null;
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); }; document.head.append(s); });
   // the hand model, for a page that has not got it (one promise for all who ask)
-  const model = () => (typeof TimeModel !== 'undefined' ? Promise.resolve() : loading || (typeof Rhythm !== 'undefined' ? Rhythm.model() : loading = script('js/time-model.js?v=29976534').catch((e) => { loading = null; throw e; })));
+  const model = () => (typeof TimeModel !== 'undefined' ? Promise.resolve() : loading || (typeof Rhythm !== 'undefined' ? Rhythm.model() : loading = script('js/time-model.js?v=29976582').catch((e) => { loading = null; throw e; })));
   // (a scramble is turned with both hands, also by who solves with one; a left-hander's marks are those of the mirrored one)
   function marks(text) {
     const left = !!SiteOptions.answers().leftHanded, l = TimeModel.marks(left ? AlgTools.mirrorAlg(text) : text, true);

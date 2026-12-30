@@ -38,14 +38,15 @@ const FilmCoach = (() => {
    * What was turned and then corrected in a step: the same side turned again (U U', U U2), and what stood between two such turns that take each other back (U R R' U').
    * toks with the ms of each turn -> [{ from, to: first and last of these turns, top: only the turn before an alg }]. (a slice counts as two turns)
    */
+  const APART = 200;      // ms
   function corrected(toks, at) {
     const stack = [], out = [], write = typeof FilmWrite !== 'undefined' ? FilmWrite : require('./film-write.js').FilmWrite, plain = toks.map(t => write.tokens(t)[0] || ''), real = plain.every(write.known) ? write.turns(plain) : null; let j = 0, held = 0;
     for (const t of toks) {
       if (!turning(t)) { held++; continue; }
       // the side of the cube, not the letter: after a new grip or a wide turn the same side has another one
-      // (then only what is taken back whole, with the cube turned between: R l and R l' are how some algs are turned)
+      // (then only what is taken back whole, with the cube turned or some time between: R l' in one go is how some algs turn the cube)
       const n = /^[MES]/.test(t) ? 2 : 1, own = real && real.slice(j, j + n).sort((a, b) => (a[0] < b[0] ? -1 : 1)), side = own ? own.map(x => x[0]).join() : t[0], q = own ? own[0][1] : /2/.test(t) ? 2 : /'/.test(t) ? 3 : 1; let last = stack[stack.length - 1];
-      if (last && last.side === side && j < at.length && (last.by === t[0] || held !== last.held && (last.q + q) % 4 === 0)) {
+      if (last && last.side === side && j < at.length && (last.by === t[0] || (held !== last.held || at[j] - at[last.to ?? last.first] >= APART) && (last.q + q) % 4 === 0)) {
         const from = last.first; last.q = (last.q + q) % 4; last.to = j; while (out.length && out[out.length - 1].from >= from) out.pop(); out.push({ from, to: j, top: from === 0 && last.top });
         if (!last.q) { stack.pop(); last = stack[stack.length - 1]; }
       } else stack.push({ side, q, first: j, by: t[0], held, top: t[0] === 'U' });
