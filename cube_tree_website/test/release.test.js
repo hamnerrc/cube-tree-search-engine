@@ -25,5 +25,5 @@ assert.deepStrictEqual(by({ hands: 'both', method: { '2h': 'Roux', oh: 'ZZ-ZBLL'
 assert.deepStrictEqual(by({ hands: '2h', method: { '2h': 'CFOP' }, lastSlot: [] }).sets, ['oll', 'pll']);
 assert.ok(by({ hands: '2h', lastSlot: ['ols'] }).sets.includes('ols') && !by({ hands: '2h', lastSlot: ['wv'] }).sets.includes('ols'));
 for (const m of METHOD_LIST) { const c = by({ hands: 'oh', method: { oh: m.id }, lastSlot: [] }); for (const s of c.sets) assert.ok(OfflineKeep.wanted(r.lists, c).some(a => a.startsWith(`${s}/`) && a.includes('.oh.json')), `${m.id}: ${s}`); }
-assert.ok(size(by({ hands: '2h', lastSlot: [] })) < 220, 'OLL and PLL are small');
+assert.ok(size(by({ hands: '2h', lastSlot: [] })) < 270, 'OLL and PLL are small');      // (packed; most of it the names of the cases of all sets, which the search needs)
 console.log(`release: ${r.files.length} files and ${Object.keys(r.lists).length} lists, every script with a version; CFOP for two hands ${Math.round(size(by({ hands: '2h' })))} KB of lists`);
