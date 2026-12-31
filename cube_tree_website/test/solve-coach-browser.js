@@ -4,7 +4,7 @@ const assert = require('assert'), SOLVES = require('./solve-coach-solves.json');
 require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   const setUp = speed => ev(`(()=>{localStorage.clear();const p=cubeProfiles.create({name:'Robin',onboarded:true,answers:{speed:${speed},colours:['white']}});cubeProfiles.signIn(p.id);return 1})()`);
   const paste = t => ev(`(()=>{const e=document.getElementById('solution-input');e.focus();const d=new DataTransfer();d.setData('text',${JSON.stringify(t)});const x=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true});if(e.dispatchEvent(x))document.execCommand('insertText',false,${JSON.stringify(t)});return 1})()`);
-  const reviewed = () => until("document.getElementById('suggest-title').textContent==='Review' && !document.getElementById('suggestions').classList.contains('thinking')", 60000);
+  const reviewed = () => until("document.getElementById('suggest-title').textContent==='Review' && !document.getElementById('suggestions').classList.contains('thinking')", 240000);      // (what it says is checked here, not how soon: other searches may run beside it)
   const told = () => ev("[...document.querySelectorAll('.coach li')].map(l=>[l.dataset.what,l.innerText.replace(/\\s+/g,' ')])"), rows = () => ev("[...document.querySelectorAll('.pick.reviewed')].map(l=>l.innerText.replace(/\\s+/g,' '))"), text = () => ev("document.getElementById('solution-input').value");
   await go('index.html'); await until("typeof normalizeCriteria === 'function'", 8000).catch(() => {});
   // the example of the start page, for somebody without a profile

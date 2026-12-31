@@ -552,6 +552,7 @@ const FilmRead = (() => {
   }
   // what follows the input and output files on the search's command line: beam, delta, and for whole last layers the file of algs and their costs
   const ARGS = { open: ['8000', '60'], reveal: ['6000', '40'], quick: ['3000', '60', '/algs.bin', '2', '8', '10', '6'], solve: ['8000', '60', '/algs.bin', '2', '8', '10', '6'], habits: ['12000', '70', '/algs.bin', '2', '8', '10', '6'],
+    last: ['32000', '22', '/algs.bin', '2', '8', '10', '6'],      // (many cubes at once, but only while they are close: where the turning is hidden for a moment)
     end: ['8000', '60', '/algs.bin', '2', '8', '10', '6', '50', '1'] };      // (end: from the solved cube backwards, its last algs as pieces)
 
   /**
@@ -1215,6 +1216,8 @@ const FilmRead = (() => {
           }
         }
         if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
+        // (a certain beginning, and nothing found: a last try. Never sure: what it leaves out was not looked at)
+        if (!r.best && held && sure) { const y = await look(Z1.slice(0, 1), [0], ARGS.last); if (y.best && !doubtful(y)) { r = y; r.alt_total = Math.max(r.alt_total === undefined ? -Infinity : r.alt_total, r.total - LEAD + 1); } }
         if (!r.best && table && !b.open) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
         if (r.best) retime(r, e);
         const invented = r.best && madeUp(r, e, q.t); if (invented) r.best = null;      // (by the times as they are in the film)
