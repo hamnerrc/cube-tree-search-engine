@@ -2,6 +2,7 @@
  * Which way a half turn goes: U2 or U2', R2 or R2', by the finger or the wrist that does it in the time model. (In the algs of 3,000 solves written down by others R2 and L2
  * go that way in 95 of 100, U2 in 72; D2, F2 and B2 stay as they are, there the model is no better than that.) Only how moves are shown and copied;
  * everything that looks an alg up knows them as U2 and R2. Needs time-model.js (Rhythm.model() brings it).
+ * In an alg, two hands, the middle turn of R' U' R' U' R' is written R3: pros write it so in 108 of 142 U perms, and next to never elsewhere.
  */
 'use strict';
 
@@ -44,9 +45,17 @@ const DoubleTurns = (() => {
     if (left && /^oh/.test(hand)) r = r.map((t, i) => (/^[Ll]/.test(t) ? t : toks[i]));
     if (had.size > 20000) had.clear(); had.set(key, r); return r;
   }
-  const text = (alg, hand, whole) => of(alg.split(' ').filter(Boolean), hand, whole).join(' ');
+  const RUN = "R' U' R' U' R'".split(' ');
+  /** an alg as it is shown: its half turns the way they go, and the long turn of that run (not for steps and films: a typed R3 is timed as a move of its own) */
+  function shown(toks, hand = '2h') {
+    if (/^oh/.test(hand)) return of(toks, hand);
+    const left = /m$/.test(hand), run = left ? RUN.map(mirrored) : RUN; let l = toks;
+    for (let i = 0; i + run.length <= toks.length; i++) if (run.every((t, k) => l[i + k] === t)) { if (l === toks) l = toks.slice(); l[i + 2] = left ? "L3'" : 'R3'; }
+    return of(l, hand);   // (the long turn first: it can change which way the half turns go)
+  }
+  const text = (alg, hand) => shown(alg.split(' ').filter(Boolean), hand).join(' ');
   /** the turns of the top around an alg, as they are turned with it: [before, after] */
   function around(pre, alg, post, hand) { const l = of([pre, ...alg.split(' '), post].filter(Boolean), hand, true); return [pre ? l[0] : '', post ? l[l.length - 1] : '']; }
-  return { of, text, around, ready };
+  return { of, shown, text, around, ready };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { DoubleTurns };

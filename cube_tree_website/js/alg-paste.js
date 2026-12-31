@@ -30,7 +30,8 @@ const AlgPaste = (() => {
       <div class="export-foot"><span><button type="button" class="btn" id="paste-back"></button> <button type="button" class="btn" id="paste-all"></button></span><button type="button" class="btn primary" id="paste-go"></button></div></div>`;
     const $ = id => dlg.querySelector(`#${id}`);
     dlg.querySelector('.close-x').addEventListener('click', () => dlg.close());
-    dlg.addEventListener('close', () => { turn++; if (shared) H.left(); });
+    // (the event comes a moment after the closing: by then the window can be open again, with a sheet of its own)
+    dlg.addEventListener('close', () => { if (dlg.open) return; turn++; if (shared) H.left(); });
     $('paste-text').setAttribute('aria-label', caption('algs.paste.box'));
     $('paste-text').placeholder = caption('algs.paste.example');
     $('paste-text').addEventListener('input', () => foot());

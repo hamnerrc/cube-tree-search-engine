@@ -88,7 +88,7 @@
   const gripHtml = ms => (ms || []).map(m => `<span class="grip" title="${esc(caption(m.left ? 'algs.grip.left' : 'algs.grip.right', { face: { '↑': 'U', '↓': 'D' }[m.glyph] || 'F' }))}">${m.glyph}</span>${m.left ? ' ' : ''}`).join('');
   const joined = (toks, from, typed, grips, press) => toks.map((t, k) => { const x = gripHtml(grips && grips[from + k]) + (from + k < typed ? `<b>${esc(t)}</b>` : esc(t)); return press ? `<span class="mv" data-m="${from + k}">${x}</span>` : x; }).join(' ');
   // (half turns the way the hands do them, once the time model is there)
-  const wayOf = a => DoubleTurns.of(a.alg.split(' '), Hand.key()), around = a => (a.pre || a.post ? DoubleTurns.around(a.pre, a.alg, a.post, Hand.key()) : ['', '']);
+  const wayOf = a => DoubleTurns.shown(a.alg.split(' '), Hand.key()), around = a => (a.pre || a.post ? DoubleTurns.around(a.pre, a.alg, a.post, Hand.key()) : ['', '']);
   const written = a => { const [pre, post] = around(a); return [pre, ...wayOf(a), post].filter(Boolean).join(' '); };
   function algHtml(a, typed = 0, tricks = false) {
     const toks = wayOf(a), [pre, post] = around(a), grips = tricks ? gripsOf(a.alg) : null;
@@ -761,7 +761,7 @@
   let sheet = null;    // the pasted sheet the worker is reading: { id, got }
   function startWorker() {
     if (!worker) {
-      worker = new Worker('js/alg-search-worker.js?v=29976759');
+      worker = new Worker('js/alg-search-worker.js?v=29978182');
       worker.onmessage = (e) => {
         if (e.data.sheet) { if (sheet && e.data.sheet === sheet.id) sheet.got(e.data); return; }
         if (e.data.id !== asked || !typedNow) return;
@@ -1376,7 +1376,7 @@
     changed: () => { const open = isOpen() && shown; renderSet(); if (open) openCase(open.set, open.k, open.i); },
     left: () => { if (/^#algs=/.test(location.hash)) setHash(view.set); },
   });
-  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29976759', 'js/solve-share.js?v=29976759', 'js/alg-paste.js?v=29976759'].map(script));
+  const pasteParts = () => Promise.all(['js/alg-sheet.js?v=29978182', 'js/solve-share.js?v=29978182', 'js/alg-paste.js?v=29978182'].map(script));
   async function pasteAlgs(text = '') { try { await pasteParts(); } catch (e) { return; } AlgPaste.open(pasteHost(view.set), text); }
   // a link's algs; false: it holds none for a set there is
   async function openAlgLink() {
@@ -1434,7 +1434,7 @@
       const sets = [...box.querySelectorAll('input:checked')].map(i => i.value), most = Number($('export-count').value);
       go.disabled = true;
       try {
-        await script('js/sheet.js?v=29976759');
+        await script('js/sheet.js?v=29978182');
         const tabs = [];
         for (const [n, set] of sets.entries()) { note.textContent = caption('algs.export.working', { n: n + 1, total: sets.length }); tabs.push(await exportTab(set, most)); }
         const a = document.createElement('a');
@@ -1538,7 +1538,7 @@
       updateSearch();
       if (isOpen() && shown) openCase(shown.set, shown.k, shown.i, shown.alg);
     };
-    Hand.onChange(again); if (!DoubleTurns.ready()) idle(() => Rhythm.model().then(again, () => {}));
+    Hand.onChange(again); if (!DoubleTurns.ready()) idle(() => Rhythm.model().then(() => { const said = $('search-note').textContent; again(); if (!typedNow) $('search-note').textContent = said; }, () => {}));   // (a word on a broken link stays)
     Moves.onChange(again);
     Hand.onChange(syncTricks);
     Pace.onChange(again);

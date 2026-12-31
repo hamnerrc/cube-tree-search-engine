@@ -33,6 +33,6 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await press('paste-go'); await until("/Undo/.test(document.getElementById('paste-back').innerText)", 30000); m = await mains(); assert.strictEqual(Object.keys(m).length, 4); assert.ok(m['pll/t'][0].startsWith('R2 U R2')); await ev("(document.querySelector('.paste-dialog .close-x').click(),1)"); await sleep(400); assert.ok(!/algs=/.test(await ev('location.hash')));
   // without a profile they are shown, and nothing can be pressed; a broken link says so
   await ev("(cubeProfiles.signOut(),1)"); await go('index.html'); await go(`algs.html${hash}`); await until("document.querySelector('.paste-dialog[open]')", 20000); await ready(); assert.ok(/profile/.test(await note()), await note()); assert.ok(await ev("document.getElementById('paste-go').hidden"));
-  await go('index.html'); await go('algs.html#algs=1xxxx'); await until("/no algs/.test(document.body.innerText)", 20000); await until("document.querySelectorAll('.case-tile').length > 3", 20000);
+  await go('index.html'); await go('algs.html#algs=1xxxx'); await until("/no algs/.test(document.body.innerText)", 20000); await until("typeof TimeModel !== 'undefined'", 20000); await sleep(1200); assert.ok(await ev("/no algs/.test(document.body.innerText)"), 'said until something else is opened'); await until("document.querySelectorAll('.case-tile').length > 3", 20000);
   console.log('pasted and shared algs pass');
 });
