@@ -104,7 +104,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
   await sign({ speed: 60, hands: 'both', method: { '2h': 'LBL', oh: 'LBL' }, colours: ['white'], llKnown: [], lastSlot: [] });
   await open('solver.html'); assert.strictEqual(await ev('document.documentElement.dataset.look'), 'simple');
-  const n = await ev(COUNT); console.log(`simple Reconstruct: ${n.length} controls: ${n.join(', ')}`); assert.ok(n.length <= 15); await shot('simple-solver');
+  const n = await ev(COUNT); console.log(`simple Reconstruct: ${n.length} controls: ${n.join(', ')}`); assert.ok(n.length <= 16, 'Simulate beside Play since 2026-12-26'); await shot('simple-solver');
   for (const page of ['algs.html', 'train.html']) { await open(page); const l = await ev(COUNT); console.log(`simple ${page}: ${l.length}`); assert.ok(!await seen('.hand-switch') && !await seen('#more-menu') && !await seen('[data-setting=scrambles]')); await shot(`simple-${page.split('.')[0]}`); }
   assert.ok(!await seen('.tab[href^="comp"]') && !await seen('.tab[href^="solves"]'));
   // Full: all of it, at once

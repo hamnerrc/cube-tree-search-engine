@@ -34,13 +34,15 @@ const StepNames = (() => {
    * caret: where it stands (its line gets no new name while it is written, and a comment it stands in is left alone); -> [{ from, to, put }], the last first
    */
   function renew(text, lines, labels, { caret = -1, whole = false, known = {} } = {}) {
-    const out = [];
+    const out = []; let broken = false;   // (a pair with a slip in it is no pair for the moment: those after it keep their numbers)
     lines.forEach((l, i) => {
       if (!l.tokens.length) return;
       const here = caret >= l.start && caret <= l.end, label = labels[i], says = l.comment;
       if (says === null || says === '') { if (label && !here && says === null) out.push({ from: l.end, to: l.end, put: `${/\s$/.test(l.code) ? '' : ' '}// ${label}` }); return; }
       if ((here && caret > l.commentStart) || !isName(says, known)) return;
       const tail = (says.match(/\s*\((?!pseudo)[^)]*\)\s*$/) || [''])[0].trim(), name = tail ? says.slice(0, says.lastIndexOf(tail)).trim() : says;
+      if (!label && !whole && /pair/i.test(name)) broken = true;
+      if (broken && label && /pair/i.test(name) && /pair/i.test(label)) return;
       if (label) { if (name.toLowerCase() !== label.toLowerCase()) out.push({ from: l.commentStart, to: l.end, put: `// ${label}${tail ? ` ${tail}` : ''}` }); }
       else if (whole && !tail) out.push({ from: l.start + l.code.trimEnd().length, to: l.end, put: '' });
     });

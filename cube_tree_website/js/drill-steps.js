@@ -91,7 +91,7 @@ const StepsDrill = (() => {
   const nextOwn = () => OwnSteps.due(log, Hand.get())[0] || null;
   const nearOn = () => !mineOn && step === 'xcross' && log.pref('near') === true;
   async function makeNear() {
-    if (!near) { const r = await fetch('data/train/near.json?v=29978182', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
+    if (!near) { const r = await fetch('data/train/near.json?v=29978363', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); near = (await r.json()).near; }
     const found = log.data.steps.filter(r => r.near && r.own !== null).length, third = Math.ceil(near.length / 3), l = near.slice(Math.min(2, Math.floor(found / 5)) * third).slice(0, third), of = colors();
     const [scramble, more] = l[Math.floor(Math.random() * l.length)];
     return { scramble: M(Train.scrambleFor(scramble, of[Math.floor(Math.random() * of.length)] || 'white')), more };
@@ -184,10 +184,11 @@ const StepsDrill = (() => {
       const moves = [p.hold, p.moves].filter(Boolean).join(' '), { guide, node } = laterStep(it.step), solved = guide.reached(node, applyAlgorithm(faceOf(it), moves));
       return solved ? { ...await client.grade({ step: it.step, hand: it.hand, scramble: M(startOf(it)), moves: M(moves) }), solved, hold: '', moves } : { note: caption('train.unsolved', { step: stepName(it.step) }) };
     }
-    const holds = p.hold ? [p.hold] : ['', ...STEPS.find(s => s.id === it.step).holds.filter(Boolean)];
-    for (const hold of holds) {
-      const r = await client.grade({ step: it.step, hand: it.hand, scramble: M(it.scramble), hold: M(hold), moves: M(p.moves) });
-      if (r.solved) return { ...r, hold, moves: p.moves };
+    // (a rotation at the beginning is how the cube is held, or the first move of a solution that turns the cube: x' l' D')
+    const ways = p.hold ? [[p.hold, p.moves], ['', `${p.hold} ${p.moves}`]] : ['', ...STEPS.find(s => s.id === it.step).holds.filter(Boolean)].map(h => [h, p.moves]);
+    for (const [hold, moves] of ways) {
+      const r = await client.grade({ step: it.step, hand: it.hand, scramble: M(it.scramble), hold: M(hold), moves: M(moves) }).catch((e) => { if (ways.length > 2) throw e; return {}; });
+      if (r.solved) return { ...r, hold, moves };
     }
     return { note: caption('train.unsolved', { step: stepName(it.step) }) };
   }
@@ -342,7 +343,7 @@ const StepsDrill = (() => {
       log.open();
       // (another tab: answers given or taken out there)
       addEventListener('storage', (e) => { if (e.key === profileKey('cubetree.train') && log.fresh() && TrainFrame.drill && TrainFrame.drill.steps) after(); });
-      const r = await fetch('data/train/steps.json?v=29978182', { cache: 'no-cache' });
+      const r = await fetch('data/train/steps.json?v=29978363', { cache: 'no-cache' });
       if (!r.ok) throw new Error(r.status);
       DATA = await r.json();
       STEPS = DATA.steps;

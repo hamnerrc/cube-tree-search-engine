@@ -10,4 +10,5 @@ assert.strictEqual(N.nextLevel(N.levels(P.ZZ['2h']), 12), 0);
 const pros = { n: 400, first: [8, 3], with: [0.5, 0.6], pair: [7, 1.4], last: [21, 6] }, own = n => ({ n, first: [8.2, 3, n], with: [0.5, 0.6, n], pair: [8, 1.4, n], last: [22.5, 6, n] });
 const m = N.most(own(100), pros); assert.strictEqual(m.key, 'pair'); assert.ok(Math.abs(m.more - 3.5) < 1e-9); assert.strictEqual(N.most({ n: 4, last: [23, 6, 4] }, pros), null);
 const g = N.groups([{ hand: '2h', method: 'CFOP-ZBLL' }, { hand: 'oh', method: 'CFOP' }, { hand: '2h', method: 'CFOP' }, { hand: '2h', method: 'Roux' }], x => x.method); assert.deepStrictEqual(g.map(x => [x.key, x.solves.length]), [['CFOP 2h', 2], ['CFOP oh', 1], ['Roux 2h', 1]]);
+{ const p = { n: 1000, first: [8, 3], with: [0.8, 0.7], pair: [6.5, 1.4], last: [20, 6] }, x = (first, w) => N.most({ n: 100, first: [first, 3, 100], with: [w, 0.7, 100], pair: [6.5, 1.4, 100], last: [20, 6, 100] }, p); assert.strictEqual(x(11.3, 1.3), null, 'an XCross more often is no loss'); assert.strictEqual(x(11.3, 0.8).key, 'first'); }
 console.log('the averages pass');

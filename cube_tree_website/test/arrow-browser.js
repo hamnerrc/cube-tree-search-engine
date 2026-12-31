@@ -29,8 +29,8 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   for (let k = 3; k <= tokens.length; k++) { await space(); assert.strictEqual(await at(), k); }
   assert.strictEqual(await arrow(), '', 'none after the last turn');
   console.log('the arrow leads through a picked step');
-  // played: as long as the time shown, whatever the length of the moves
-  const time = await ev(`(async()=>{const p=lastPlayer;await p.seek(0,false);const list=p.rhythm(),want=Rhythm.total(list)-list[0].wait/1000,t=performance.now();await p.play(true);return {n:list.length,want,took:(performance.now()-t)/1000,arrow:window.arrowNow}})()`);
+  // played: as long as the time shown, whatever the length of the moves, after the cube was turned to how it is held
+  const time = await ev(`(async()=>{const p=lastPlayer;await p.seek(0,false);const list=p.rhythm(),want=Rhythm.total(list)+list.reduce((a,x)=>a+(x.held?x.wait+x.ms+(x.rest||0):0),0)/1000,t=performance.now();await p.play(true);return {n:list.length,want,took:(performance.now()-t)/1000,arrow:window.arrowNow}})()`);
   assert.strictEqual(time.n, tokens.length); assert.ok(Math.abs(time.took - time.want) < 0.35, JSON.stringify(time)); console.log(`played in ${time.took.toFixed(2)} s, ${time.want.toFixed(2)} s by the model`);
   await option(false); await ev("(lastPlayer.seek(0,false),1)"); assert.strictEqual(await arrow(), '', 'off: no arrow');
 

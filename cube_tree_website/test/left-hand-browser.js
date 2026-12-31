@@ -13,7 +13,7 @@ require('./browser-page')(async ({ ev, go, send, until, sleep }) => {
     await go('solver.html'); await until(`document.querySelectorAll('.pick').length && (${hand === 'oh'} || asked.some(m => m.type === 'prove'))`, 20000); await sleep(400);
     const l = (await ev('asked')).filter(m => /^(solve|prove)$/.test(m.type) && m.args.step === 'cross'), first = l.filter(m => m.type === 'solve')[0], holds = first.args.holds;
      for (const m of l.filter(x => x.type === 'prove' || x === first)) { assert.strictEqual(m.args.scramble, M(SCR), `${who} ${m.type}`); assert.deepStrictEqual(m.args.holds, holds, `${who} ${m.type}`); assert.strictEqual(m.args.hand, hand); }
-    const said = await ev("[...document.querySelectorAll('.pick .alg')].map(p => p.textContent.split('//')[0].replace('◆', '').trim())"); assert.deepStrictEqual(said, LIST.map(x => M(`${x.hold} ${x.moves}`)), who);
+    const said = await ev("[...document.querySelectorAll('.pick .alg')].map(p => p.textContent.split('//')[0].replace('◆', '').trim().replace(/2'/g, '2'))"); assert.deepStrictEqual(said, LIST.map(x => M(`${x.hold} ${x.moves}`)), who);
   }
   console.log('each hand: the same cube for the search and the proof, every solution once');
 });

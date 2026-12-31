@@ -10,4 +10,5 @@ assert.strictEqual(go("R U\nF // last layer", ['oll 45', 'pll jb']), 'R U // oll
 assert.strictEqual(go("R U // OLL\nF // PLL", [null, 'zbll u 4']), 'R U // OLL\nF // zbll u 4'); assert.strictEqual(go("R U // OLL\nF // PLL", [null, 'zbll u 4'], { whole: true }), 'R U\nF // zbll u 4', 'two lines made one step');
 assert.strictEqual(go("R U // OLL", ['oll 45']), 'R U // oll 45'); assert.strictEqual(go("R U // oll 45", ['OLL 45']), 'R U // oll 45', 'only another name is written');
 assert.strictEqual(go("R U // cross", ['xcross'], { caret: 9 }), 'R U // cross', 'not while it is typed in'); assert.strictEqual(go("R U // cross", ['xcross'], { caret: 2 }), 'R U // xcross'); assert.strictEqual(go("R U", ['cross'], { caret: 3 }), 'R U');
+assert.strictEqual(go("R // cross\nU // 1st pair\nF // 2nd pair\nB // PLL", ['cross', null, '1st pair', 'oll 45']), "R // cross\nU // 1st pair\nF // 2nd pair\nB // oll 45", 'a slip in the first pair makes no first pair of the second');
 console.log('names of steps pass');

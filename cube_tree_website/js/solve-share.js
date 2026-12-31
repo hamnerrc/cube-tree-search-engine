@@ -69,17 +69,23 @@ const SolveShare = (() => {
     return x.text || x.scramble ? x : null;
   }
   /**
-   * A reconstruction pasted as text: a line of 15 or more plain face turns, then the solution. Only when it is surely that: the line is called a scramble, or
-   * solves(scramble, moves) says that the lines below solve it. What stands above is the title, a time in it the result. Else null.
+   * A reconstruction pasted as text: a line of 15 or more plain face turns, then the solution. Only when it is surely that: the line is called a scramble,
+   * solves(scramble, moves) says that the lines below solve it, or it is the first line of moves and the solution below stands apart from it or is told in steps (one
+   * with a slip in it, or not finished yet, solves nothing). What stands above is the title, a time there the result. Else null.
    */
+  // a time that stands alone or after "Time:": 9.8, 12.92, 1:02.45
+  const TIME = /^(?:time|result|single)?\s*[:=]?\s*(?:(\d{1,2}):)?(\d{1,3}\.\d{1,3})\s*(?:s|sec|seconds)?\.?$/i, secondsIn = l => { const m = l.match(TIME); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : 0; };
+  const inTitle = l => { const m = l.match(/(?:^|[^\d:.])(?:(\d{1,2}):)?(\d{1,3}\.\d{2})\b/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : 0; };
   function fromText(pasted, solves) {
     const lines = String(pasted).slice(0, 30000).replace(/\r/g, '').replace(/[\u2018\u2019\u2032\u00b4`]/g, "'").split('\n').map(l => l.trim()), called = /^scramble\s*:?\s*/i;
     const at = lines.findIndex((l) => { const t = l.replace(called, '').split(/\s+/); return t.length >= 15 && t.every(m => /^[URFDLB](2'?|')?$/.test(m)); });
     if (at < 0) return null;
-    const scramble = lines[at].replace(called, '').replace(/\s+/g, ' '), below = lines.slice(at + 1).join('\n').replace(/^solution\s*:?\s*/i, '').trim(), named = called.test(lines[at]) || (at > 0 && /^scramble\s*:?$/i.test(lines[at - 1]));
-    if (!below || !(named || solves(scramble, below.replace(/\/\/.*/g, ' ')))) return null;
-    const title = lines.slice(0, at).filter(l => l && !/^scramble\s*:?$/i.test(l))[0] || '', time = (title.match(/\b\d{1,3}\.\d{2}\b/) || [])[0];
-    return solve([scramble, below, '2h', methodOf(below), 0, title, Number(time)]);
+    const scramble = lines[at].replace(called, '').replace(/\s+/g, ' '), rest = lines.slice(at + 1), told = rest.map(secondsIn).find(Boolean) || 0, below = rest.filter(l => !secondsIn(l)).map(l => l.replace(/^(solution|reconstruction)\s*(:\s*|$)/i, '')).join('\n').trim(), named = called.test(lines[at]) || (at > 0 && /^scramble\s*:?$/i.test(lines[at - 1]));
+    // (a list of scrambles is no solve: below stands another line of only face turns that is as long)
+    const isMoves = l => /^[(\[]?([xyzURFDLBMESurfdlb]w?(2'?|')?[)\]]?(\s+|$))+/.test(l), apart = () => { const l = below.split('\n').filter(Boolean); return scramble.split(' ').length >= 17 && !lines.slice(0, at).some(isMoves) && !l.some(x => { const t = x.split(/\s+/); return t.length >= 15 && t.every(m => /^[URFDLB](2'?|')?$/.test(m)); }) && (rest[0] === '' || l.length > 1 || /\/\//.test(below)); };
+    if (!below || !(named || solves(scramble, below.replace(/\/\/.*/g, ' ')) || apart())) return null;
+    const above = lines.slice(0, at).filter(l => l && !/^scramble\s*:?$/i.test(l)), title = above.find(l => !secondsIn(l)) || '', time = above.map(secondsIn).find(Boolean) || inTitle(title) || told;
+    return solve([scramble, below, '2h', methodOf(below), 0, title, time]);
   }
   const is = hash => String(hash || '').startsWith(MARK);
   return { pack, unpack, is, fromLink, fromText, squeeze, open, LONG, MOST };

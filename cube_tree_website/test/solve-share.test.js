@@ -30,6 +30,12 @@ const plain = { t: 0, scramble: 'R U F', text: "F' U' R'", hand: 'oh' };
     assert.deepStrictEqual(of(`${one.scramble}\n\n${one.text}`), { t: 0, scramble: one.scramble, text: one.text, hand: '2h', method: 'Roux' });
     const y = of(`Somebody - 6.41 official\nScramble: ${one.scramble.replace(/'/g, '\u2019')}\r\n${one.text}`); assert.deepStrictEqual([y.scramble, y.text, y.title, y.result], [one.scramble, one.text, 'Somebody - 6.41 official', 6.41]);
     assert.strictEqual(of(`Scramble\n${one.scramble}\nSolution\n${one.text.split('\n')[0]}`).text, one.text.split('\n')[0]);
-    for (const t of [one.text, one.scramble, `${one.scramble}\nR U R'`, `${one.scramble}\n${one.scramble}`, 'R U F', '', null]) assert.strictEqual(of(t), null, String(t)); }
+    for (const t of [one.text, one.scramble, `${one.scramble}\nR U R'`, `${one.scramble}\n${one.scramble}`, 'R U F', '', null]) assert.strictEqual(of(t), null, String(t));
+    // with a slip in it, or not finished: told apart by an empty line or its steps; a long alg in a solution without its scramble is no scramble; a time on a line of its own
+    const S1 = "R U2 B2 D' B2 F2 D' F2 R2 F2 U2 L2 R' F2 U' B' R2 D U' B", ALG = "R U R' U' R' F R2 U' R' U' R U R' F' U2 R U";
+    for (const t of [`${S1}\n\nx2 R U F`, `${S1}\nR U F // cross`, `${S1}\nR U F\nU R U' R'`]) assert.strictEqual((of(t) || {}).scramble, S1, t);
+    for (const t of [`x2 R U F\nU R U' R'\n${ALG}\nU2`, `F R // cross\n${ALG}\nU2`, `${S1}\n${S1}\n${S1}`, `${S1}\n\n${S1}`]) assert.strictEqual(of(t), null, t);
+    for (const [line, s] of [['9.8', 9.8], ['12.92', 12.92], ['1:02.45', 62.45], ['Time: 12.92', 12.92], ['Somebody 1:02.45', 62.45]]) assert.strictEqual(of(`${line}\n${S1}\n\nx2 R U F`).result, s, line);
+    const z = of(`${S1}\nTime: 12.92\nSolution:\nx2 R U F // cross`); assert.deepStrictEqual([z.text, z.result], ['x2 R U F // cross', 12.92]); }
   console.log('solve-share passes');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

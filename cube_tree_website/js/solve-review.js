@@ -4,7 +4,7 @@
 'use strict';
 
 const SolveReview = (() => {
-  const CLEARLY = 0.05, alike = (a, b) => a.state === b.state && a.at.join() === b.at.join();
+  const CLEARLY = 0.05, alike = (a, b) => a.state === b.state && a.at.join() === b.at.join() && (!b.pseudo || !!a.pseudo);   // (a pseudo pair is no answer to a pair: the next step pays for it)
   /**
    * guide: the MethodGuide of the solve; start: the cube after the scramble; moves: the scramble; steps: [{ toks, label }]; cancel: what cancels between two steps is not counted;
    * seconds(moves, isAlg): of the fastest solver; wait(): until the guide may know more; alive(): is the answer still wanted.
@@ -14,15 +14,17 @@ const SolveReview = (() => {
    */
   async function run({ guide, start, moves, steps, cancel = false, seconds, wait, alive = () => true, onStep = () => {} }) {
     const out = [], same = toks => toks.join(' ').replace(/2'/g, '2');
-    let f = start, sofar = moves;
-    for (const [i, { toks, label }] of steps.entries()) {
+    // (the cube before each step; the first step last: its search takes longer than all the others together)
+    const at = []; { let f = start, sofar = moves; for (const { toks } of steps) { at.push([f, sofar]); f = applyAlgorithm(f, toks.join(' ')); sofar = `${sofar} ${toks.join(' ')}`; } }
+    for (const i of steps.map((_, k) => (k + 1) % steps.length)) {
+      const { toks, label } = steps[i], [f, sofar] = at[i];
       const stage = guide.stageOf(f), after = applyAlgorithm(f, toks.join(' ')), next = guide.stageOf(after), node = guide.between(stage, next)[0], entry = { label, toks, own: null, best: null, lost: 0 };
       if (node && stage.state !== 'auf') {
         const done = cancel ? steps.slice(0, i) : [];
         let s = guide.suggestions(f, sofar, stage, done);
         while (s.busy) { await wait(); if (!alive()) return null; s = guide.suggestions(f, sofar, stage, done); }
         const bare = seconds(toks.filter((_, k) => k >= turnsFirst(toks, i)).join(' '), !!node.set), t = bare === null ? null : guide.joined({ toks, setId: node.set, score: 0, seconds: bare }).seconds, rows = s.rows.filter(x => x.setId !== 'auf'), stageAfter = x => guide.stageOf(applyAlgorithm(f, x.toks.join(' ')));
-        const best = rows.find(x => alike(next, stageAfter(x))) || (guide.averages(stage, next) && rows.find(x => guide.averages(stage, stageAfter(x))));
+        const best = rows.find(x => alike(next, stageAfter(x))) || (guide.averages(stage, next) && rows.find(x => { const there = stageAfter(x); return (!there.pseudo || next.pseudo) && guide.averages(stage, there); }));
         entry.own = t === null ? null : t + (node.set ? (guide.lists[node.set].cases[0] || { rec: 0 }).rec : 0);
         if (best && entry.own !== null && same(best.toks) !== same(toks)) {
           const there = stageAfter(best);
@@ -30,8 +32,7 @@ const SolveReview = (() => {
           if (entry.lost >= CLEARLY) entry.best = best; else entry.lost = 0;
         }
       }
-      out.push(entry); onStep(i, entry);
-      f = after; sofar = `${sofar} ${toks.join(' ')}`;
+      out[i] = entry; onStep(i, entry);
     }
     return out;
   }

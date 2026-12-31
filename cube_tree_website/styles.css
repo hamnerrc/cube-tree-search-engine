@@ -827,6 +827,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .clip-said { margin: 0; } .film-clip .clip-empty { display: grid; gap: 6px; justify-items: start; }
 .with-video:not(:has(> .clip-stage)) #cube-video { display: none; }
 .critique-way { margin-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
+.pick .why { display: block; color: var(--dim); font-size: var(--small); }
 .critique-way b { font-weight: 400; word-spacing: 0.09em; }
 .critique-fine { font-size: var(--big); }
 .critique-steps summary { padding: 4px 0; cursor: pointer; }

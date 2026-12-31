@@ -26,7 +26,8 @@ const SolvesNumbers = (() => {
     let best = null;
     for (const key of ['first', 'pair', 'last', 'block1', 'block2', 'corners', 'edges']) {
       if (!mine[key] || !theirs[key]) continue;
-      const pairs = key === 'pair' ? 4 - (mine.with ? mine.with[0] : 0) : 1, more = (mine[key][0] - theirs[key][0]) * pairs, chance = 2 * Math.hypot(mine[key][1] / Math.sqrt(mine[key][2]), theirs[key][1] / Math.sqrt(theirs.n)) * pairs;
+      // (a pair that comes with the cross is a pair less to do after it: the turns it took there are no loss)
+      const pairs = key === 'pair' ? 4 - (mine.with ? mine.with[0] : 0) : 1, came = key === 'first' && mine.with && theirs.with && theirs.pair ? (mine.with[0] - theirs.with[0]) * theirs.pair[0] : 0, more = (mine[key][0] - theirs[key][0]) * pairs - came, chance = 2 * Math.hypot(mine[key][1] / Math.sqrt(mine[key][2]), theirs[key][1] / Math.sqrt(theirs.n)) * pairs;
       if (more > Math.max(1, chance) && (!best || more > best.more)) best = { key, more };
     }
     return best;
@@ -39,7 +40,7 @@ const SolvesNumbers = (() => {
   /** into box: the averages of these solves; seconds(hand): the solver's average */
   async function draw(box, solves, methodOf, seconds) {
     const mine = ++turn, all = groups(solves, methodOf), g = all.find(x => x.key === draw.group) || all[0];
-    if (!pros) { try { pros = await (await fetch('data/train/pros.json?v=29978182')).json(); } catch (e) { pros = {}; } if (mine !== turn) return; }
+    if (!pros) { try { pros = await (await fetch('data/train/pros.json?v=29978363')).json(); } catch (e) { pros = {}; } if (mine !== turn) return; }
     if (!g) return;
     const some = g.solves.filter(x => x.text).slice(0, MOST), times = g.solves.map(x => x.result).filter(x => x > 0), out = [];
     for (let i = 0; i < some.length; i++) { const s = of(some[i], g.method); if (s) out.push(s); if (i % 20 === 19) { await new Promise(r => setTimeout(r)); if (mine !== turn) return; } }

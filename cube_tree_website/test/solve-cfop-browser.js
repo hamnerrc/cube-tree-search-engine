@@ -58,7 +58,7 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   const fine = await review(); console.log('review:', fine); assert.ok(!fine.some(x => /1st pair/.test(x)), JSON.stringify(fine));
   assert.ok(all.includes(PAIRS[1])); await type(all.replace(PAIRS[1], `U U' U U' U U' ${PAIRS[1]}`)); await sleep(600);
   const found = await review(); console.log('review:', found); await shot('cfop-review');
-  assert.match(found[0], /^\d\.\d s to gain/); assert.ok(found.slice(1).some(x => x.includes(PAIRS[1]) && /2nd pair/.test(x) && /\d → \d/.test(x)), JSON.stringify(found));
+  assert.match(found[0], /^Faster ways for the steps/); assert.ok(found.slice(1).some(x => x.includes(PAIRS[1]) && /2nd pair/.test(x) && /\d s faster/.test(x)), JSON.stringify(found));
   await ev("(document.querySelector('#picks .pick').click(),1)"); await sleep(1200); assert.match(await ev("document.getElementById('cube-step').textContent"), /preview/i);
   assert.ok(await ev("(()=>{const p=document.querySelector('.picks').getBoundingClientRect();return [...document.querySelectorAll('.pick .time')].every(t=>t.getBoundingClientRect().right<=p.right+1&&t.scrollWidth<=t.clientWidth+1)})()"), 'the times fit');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(500); await ev("(document.getElementById('suggestions').scrollIntoView(),1)"); await shot('cfop-review-phone');

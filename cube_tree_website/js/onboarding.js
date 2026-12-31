@@ -295,7 +295,7 @@
     body.innerHTML = '';
     body.append(
       el('p', { class: 'intro', text: caption('welcome.text') }),
-      el('ul', { class: 'welcome-list' }, row('index.html?start', 'Reconstruct', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Trainer', 'train')),
+      el('ul', { class: 'welcome-list' }, row('solves.html', 'Solves', 'solves'), row('index.html?start', 'Reconstruct', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Trainer', 'train')),
       el('p', { class: 'sub', text: caption('welcome.times') }),
       el('div', { class: 'speed-row welcome-go' }, el('button', { type: 'button', class: 'btn primary', id: 'welcome-start', onclick: () => startDraft(null) }, caption('welcome.start')), el('a', { class: 'btn', href: 'algs.html', text: caption('welcome.look') })),
       el('p', { class: 'sub languages' }, ...Lang.CHOICES.filter(c => c[0] !== Lang.now()).map(([id, name]) => el('button', { type: 'button', class: 'btn quiet', lang: id, onclick: () => Lang.choose(id) }, name))),

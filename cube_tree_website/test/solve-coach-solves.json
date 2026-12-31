@@ -1,0 +1,17 @@
+{
+ "rest": {
+  "speed": 14,
+  "time": 1,
+  "paste": "12.92\nU' B' D' B2 D L2 B2 U' L2 B2 U2 L2 B F L' U B2 L B' R\n\nz // inspection\nU L' D' r U' r' // cross\nU L' U L // 1st pair\nR U' R' U' R U R' // 2nd pair\ny U' R U2' R' U R U' R' // 3rd pair\nU' R' U' R U R' U2' R // 4th pair\nR U R' U R U2' R' // OLL\nR U' R' U' R U R D R' U' R D' R' U2 R' U' // PLL"
+ },
+ "wrong": {
+  "speed": 14,
+  "time": 1,
+  "paste": "15.92\nR' F L2 D L F2 B' L U2 R F2 R' U2 L F2 L D2 L' B\n\nz' y // inspection\nU' L' R2 D R2' U' r U' r' D' D' // xcross\ny U R' U R // 2nd pair\nU' D D R U R' U R U' R' D D // 3rd pair\nU' R U' R2' F R F' // 4th pair\nU' U' R U R' U R U' R' R' F F' R U' R' f R f' y R U M' U' r' M' U R U' r' R U R' U R' F R F' R U' R' U R U' R' U2 R U' R' U l' U' L U' L' U2 l // OLL\nU U U2 U' R' U2 R' D' R U R' D R U' R' D' R U2' R' D R2 U // PLL"
+ },
+ "oneline": {
+  "speed": 14,
+  "one": 1,
+  "paste": "D' B2 L2 U B2 L2 D B D2 U2 L D' U' B R U' F' R' D\n\ny2 x R U R L z' l u' L' U L y' U' L U L' R U' R' U R' U' R U' R' U R L' U2 L U2' L' U L U' R U R' U R U' R' U2' r' U2' R U R' U' R U R' U r R2 u R' U R' U' R u' R2 y' R' U R"
+ }
+}

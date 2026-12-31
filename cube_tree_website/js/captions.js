@@ -14,9 +14,10 @@ const CAPTIONS = {
   // index.html
   'onboard.welcome.title': 'Name',
   'onboard.welcome.text': 'Stored in this browser only.',
-  'welcome.title': 'The fastest way to solve each step',
-  'welcome.text': 'For every step of a solve, cubetree searches for the solution that is quickest to turn, not the shortest one.',
-  'welcome.solve': 'Paste a scramble or take a random one. At each step you see the fastest ways to go on, in seconds for your own speed.',
+  'welcome.title': 'See where your solves lose time',
+  'welcome.text': 'Film your solves, or paste one. cubetree does what a coach does: it goes through every step, says what cost you the most time, and shows the faster way.',
+  'welcome.solves': 'Add a video of your solves. The turns are read from it, and you get the few things that would save you the most time.',
+  'welcome.solve': 'Paste or type a solve to have it reviewed. Or take a scramble and see the fastest ways to go on at each step.',
   'welcome.algs': 'The fastest algs for every case of every common set, two-handed and one-handed. Add your own and see where they rank.',
   'welcome.train': 'Plan a first step in 15 seconds, then see how much the fastest solution would have saved. Or drill your algs.',
   'welcome.times': 'The times come from a model of how hands turn a cube, fitted on thousands of reconstructed solves by the fastest cubers.',
@@ -114,7 +115,7 @@ const CAPTIONS = {
 
   // solve page
   'solve.placeholderPlain': 'Type moves, one step per line',
-  'solve.placeholder': 'Type moves, or tab for the first suggestion',
+  'solve.placeholder': 'Paste a solve, type moves, or tab for the first suggestion',
   'solve.noResults': 'Nothing found with these options. Try multislot, or undo.',
   'solve.loadFailed': 'The solver failed to load. Reload the page.',
   'solve.searchFailed': 'Search failed. Undo, change an option, or reload.',
@@ -160,9 +161,18 @@ const CAPTIONS = {
   'suggest.proven': 'Every way to do this step was searched: none is better by itself. One listed above it leads better into the next step.',
   'review.title': 'Every step of this solve next to the fastest way found for it',
   'review.busy': 'Step {i} of {n}',
-  'review.sum': '{t} s to gain, the most first. Times: yours → the faster way.',
+  'review.better': 'Faster ways for the steps of this solve, the most first.',
+  'review.rest': "You would save {t} s in this solve if you didn't pause or turn slower than usual.",
+  'review.rest.more': 'At your speed these moves take about {a} s; it took {b} s.',
+  'review.wrong': "You would save {t} s in this solve if the alg for {step} didn't go wrong.",
+  'review.wrong.more': '{n} turns; the alg takes {of}.',
+  'review.the': 'the {step}',
+  'review.cancels': 'its first {n} turns cancel the end of the step before',
+  'review.cancels.one': 'its first turn cancels the end of the step before',
+  'review.rotations': 'You rotated the cube {n} times before the last layer.',
+  'review.again': 'You made turns that take back the one before.',
+  'review.again.more': '{moves}. Slow down until you see the next pieces.',
   'review.none': 'Nothing clearly faster found for any step.',
-  'review.times': '{mine} → {best} s',
   'review.row': 'You: {mine}. Press to see the faster way on the cube.',
   'suggest.offNode': 'No suggestion starts like that.',
   'suggest.following': 'Searching from your moves',
@@ -1358,7 +1368,7 @@ const CAPTIONS = {
 const INFO_SECTION_KEYS = ['solution', 'cube', 'ranking', 'lastlayer', 'profile'];
 // per page: [keys, what they do]
 const SHORTCUTS = {
-  solves: [['↑ ↓', 'arrows'], ['enter', 'enter'], ['space', 'pick'], ['backspace', 'delete'], ['Z', 'back'], ['A', 'numbers']],
+  solves: [['↑ ↓', 'arrows'], ['enter', 'enter'], ['space', 'pick'], ['backspace', 'delete'], ['A', 'numbers']],
   solve: [['tab', 'tab'], ['↑ ↓', 'arrows'], ['esc', 'esc'], ['space', 'mark'], ['enter', 'first'], ['← →', 'frame'], ['K', 'play'], ['backspace', 'back']],
   algs: [['← →', 'side'], ['↑ ↓', 'arrows'], ['shift+← shift+→', 'group'], ['home end', 'ends'], ['1–9', 'pick'], ['A–Z', 'name'], ['enter', 'enter'], ['space', 'space'], ['C', 'compare'], [', .', 'step'], ['esc', 'esc'], ['/', 'slash'], ['tab', 'tab']],
   train: [['space', 'space'], ['1–9', 'pick'], ['M', 'm'], ['backspace', 'out'], ['Z', 'back'], ['↑ ↓', 'move'], ['enter', 'enter'], ['/', 'cases'], ['esc', 'esc'], ['?', 'help']],

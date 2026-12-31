@@ -35,7 +35,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   // the method a solve goes by, also when it was not chosen for it
   const methodFor = (method, h) => method || (answers().method || {})[h] || 'CFOP';
   let stepData = null, stepClient = null;
-  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29978182').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const loadStepData = () => stepData || (stepData = fetch('data/train/steps.json?v=29978363').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { stepData.data = d; return d; }).catch((e) => { stepData = null; throw e; }));
   // the guide of a solve; { waiting } until its data is here
   function guideOf(session) {
@@ -216,6 +216,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     const turned = llRead_ ? turnedOf(llRead_.steps) : [], steps = turned.map((toks, i) => ({ moves: bare(toks, i === 0), label: llRead_.steps[i].label || '' }));
     try { return SolveTime.of(steps.map(s => ({ ...s, moves: s.moves && M(s.moves) })), AlgData.sets(), hand()); } catch (e) { return null; }
   }
+  // how much slower than the fastest solver this solve was turned: the solver's own pace, or what the time entered for it says (of: { set, method } as Pace.factor has it)
+  function slower(session, of) {
+    const base = Pace.factor(hand()), t = lineTimes && session && session._result && isSolved() ? lineTimes.seconds : 0;
+    return Pace.factor(hand(), of) / base * SolveCoach.factor(Pace.known(hand()) ? base : 0, t, (session && session._result) || 0);
+  }
   // the time of a text that is not in the editor: { seconds, solved }, or null
   function timeOf(session, text) { const read = readLastLayerOf(session, readPlain(text), text), t = read && read.steps.length ? solutionTime(session, read) : null; return t && { seconds: t.seconds, solved: !!read.stage && isStage(read.stage, 'done') }; }
   // the way beside the one that is written (solve-ways.js)
@@ -250,7 +255,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     SolveWays.render(editorSession === session ? editor.value : session._text || '', session._other || '', cleanScramble(session.scramble || ''));
     if (video) video.sync();
     FixLine.sync(reading && editorSession === session && !session._asAlg && !writing ? { scramble: cleanScramble(session.scramble), text: editor.value, lines: reading.parsed } : null);
-    if (time) { time.textContent = t ? caption(isSolved() ? 'solve.time' : 'solve.time.sofar', { t: Pace.text(t.seconds, hand()) }) : ''; time.classList.toggle('done', isSolved()); time.title = t ? caption('solve.time.title') : ''; }
+    if (time) { const past = t && isSolved() && session._result && (!Pace.known(hand()) || session._result < t.seconds * Pace.factor(hand())); time.textContent = t && !past ? caption(isSolved() ? 'solve.time' : 'solve.time.sofar', { t: Pace.text(t.seconds, hand()) }) : ''; time.classList.toggle('done', isSolved()); time.title = t ? caption('solve.time.title') : ''; }
   }
 
   function allSolutionsText() {
@@ -313,13 +318,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   const TOOLS = { x: t => MoveTools.rotate(t, 'x'), y: t => MoveTools.rotate(t, 'y'), z: t => MoveTools.rotate(t, 'z'), M: t => MoveTools.mirror(t, 'M'), S: t => MoveTools.mirror(t, 'S'), invert: MoveTools.invert, bare: MoveTools.bare };
   function bindTools() {
     const box = $('tools'), here = () => getOrCreateSession(activeIndex);
-    box.addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b && editor.value.trim()) { stopWriting(); replaceText(TOOLS[b.dataset.tool](editor.value)); } });
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b && editor.value.trim()) { stopWriting(); turned = true; replaceText(TOOLS[b.dataset.tool](editor.value)); } });
     document.addEventListener('click', (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
     box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { box.open = false; box.querySelector('summary').focus(); } });
     $('tools-close').addEventListener('click', () => { box.open = false; box.querySelector('summary').focus(); });
     $('as-alg').addEventListener('change', (e) => { here()._asAlg = e.target.checked; endPreview(); updatePlayer(); renderPlayback(); });
     $('solve-title').addEventListener('input', (e) => { here()._title = e.target.value.trim(); persistSessionState(); });
-    $('solve-result').addEventListener('input', (e) => { here()._result = secondsOf(e.target.value); renderPath(here()); persistSessionState(); });
+    $('solve-result').addEventListener('input', (e) => { here()._result = secondsOf(e.target.value); renderPath(here()); layoutGutter(); if (review) renderSearcher(); persistSessionState(); });
     for (const id of ['solve-title', 'solve-result']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
     // a link to a solve on another site, or a scramble with its solution as text, pasted: that solve
     const solves = (scramble, moves) => { try { return StepGoals.solved(applyAlgorithm(SOLVED_FACELETS, `${scramble} ${AlgTools.clean(moves).filter(Boolean).join(' ')}`)); } catch (err) { return false; } };
@@ -328,10 +333,11 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       if (!x) return;
       e.preventDefault();
       openSolve({ ...x, hand: hand(), scramble: x.scramble || here().scramble });
+      here()._pasted = true; cutInSteps(here());
     });
     bindScrambleText();
     bindWays();
-    SolveLines.bind({ practice: x => OwnSteps.add(trainLog(), { ...x, lost: 0 }, { soon: true }), another: line => anotherWay(line), alone: () => !(sessions.get(activeIndex) || {})._other, box: $('editor'), input: editor, copy: copyToClipboard, method: () => methodOf(sessions.get(activeIndex) || {}), hand: () => Hand.key(), full: () => document.documentElement.dataset.look !== 'simple', factor: set => Pace.factor(hand(), set ? { set, method: methodOf(sessions.get(activeIndex) || {}) } : undefined),
+    SolveLines.bind({ practice: x => OwnSteps.add(trainLog(), { ...x, lost: 0 }, { soon: true }), another: line => anotherWay(line), alone: () => !(sessions.get(activeIndex) || {})._other, box: $('editor'), input: editor, copy: copyToClipboard, method: () => methodOf(sessions.get(activeIndex) || {}), hand: () => Hand.key(), full: () => document.documentElement.dataset.look !== 'simple', factor: set => slower(sessions.get(activeIndex), set ? { set, method: methodOf(sessions.get(activeIndex) || {}) } : undefined),
       solve: () => ({ scramble: cleanScramble((sessions.get(activeIndex) || {}).scramble || ''), moves: player && !previewing ? player.tokens : reading.parsed.flatMap(l => l.tokens.filter(t => t.valid).map(t => normTok(t.tok))) }) });
   }
   // the scramble itself can be typed over
@@ -647,10 +653,10 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   function scheduleSync(e) {
     clearTimeout(syncTimer);
     const undo = !!e && /^history/.test(e.inputType || '');
-    syncTimer = setTimeout(() => { syncEditor(); if (!undo && !renewing) renewNames(); }, 40);
+    syncTimer = setTimeout(() => { syncEditor(); if (!undo && !renewing && !turned) renewNames(); turned = false; }, 40);
   }
   // names of steps in the comments follow a correction
-  let renewing = false;
+  let renewing = false, turned = false;   // turned: the whole solve by a tool, its names stay and one undo takes it back
   function renewNames() {
     const session = sessions.get(activeIndex), reader = session && readerOf(session); if (!reader || !llRead || !reading || session._text !== editor.value || document.activeElement !== editor || editor.selectionStart !== editor.selectionEnd) return;
     const caret = editor.selectionStart, known = { sets: AlgData.sets().map(s => s.name), names: reader.paths.flat().map(n => n.name) };
@@ -1259,29 +1265,48 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     if (lost < OwnSteps.LEAST || SHARED_VIEW) return;
     try { OwnSteps.add(trainLog(), { ...await SolveLines.question(cleanScramble(session.scramble), moves, { from: before.length, to: moves.length, label: entry.label }, { hand: Hand.key(), method: methodOf(session) }), lost }); } catch (e) { /* no scramble to it */ }
   }
+  // a solve pasted as one line of moves: a line for each step, as soon as the method's goals are there
+  async function cutInSteps(session) {
+    const text = editor.value.trim(), toks = AlgTools.clean(text).filter(Boolean); if (/\n|\/\//.test(text) || toks.length < 25) return;
+    for (let k = 0; k < 100; k++) {
+      if (sessions.get(activeIndex) !== session || editor.value.trim() !== text) return;
+      const g = guideOf(session);
+      if (g && !g.waiting) {
+        const lines = [[]]; let f = scrambledState(session.scramble), far = g.stageOf(f);
+        toks.forEach((t, i) => { f = applyAlgorithm(f, t); lines[lines.length - 1].push(t); const now = g.stageOf(f); if (now.state !== 'auf' && now.state !== 'done' && !now.pseudo && g.between(far, now).length) { far = now; if (i < toks.length - 1) lines.push([]); } });
+        if (lines.length > 1) replaceText(lines.map(l => l.join(' ')).join('\n'));
+        return;
+      }
+      await new Promise(done => setTimeout(done, 100));
+    }
+  }
   const reviewKey = session => { const g = guideOf(session); return g && !g.waiting && llRead ? `${activeIndex}|${session.scramble}|${g.key}|${llRead.steps.map(st => st.toks.join(' ')).join('/')}` : ''; };
   function startReview(session) {
-    const g = guideOf(session), M = Hand.mirrored() ? AlgTools.mirrorAlg : a => a, steps = llRead.steps, mine = review = { key: reviewKey(session), n: 0, of: steps.length, found: [], done: false, shown: rowsShown() };
+    const g = guideOf(session), M = Hand.mirrored() ? AlgTools.mirrorAlg : a => a, steps = llRead.steps, mine = review = { key: reviewKey(session), n: 0, of: steps.length, all: [], steps: steps.map(s => ({ toks: s.toks, label: s.label, kind: FilmCoach.kindOf(s.label || '') })), found: [], done: false, shown: rowsShown() };
     SolveReview.run({ guide: g, start: scrambledState(session.scramble), moves: session.scramble, steps, cancel: joins(), seconds: (m, isAlg) => (m ? TimeModel.seconds(M(m), hand(), isAlg) : 0),
       wait: () => new Promise(done => setTimeout(done, 60)), alive: () => review === mine && reviewKey(sessions.get(activeIndex)) === mine.key,
-      onStep: (i, entry) => { mine.n = i + 1; if (entry.best) { const before = steps.slice(0, i).flatMap(st => st.toks); mine.found.push({ entry, before }); keepStep(session, entry, before); } mine.found.sort((a, b) => b.entry.lost - a.entry.lost); if (review === mine) renderSearcher(); },
-    }).then((r) => { if (r) mine.done = true; else if (review === mine) review = null; renderSearcher(); }, () => { if (review === mine) review = null; renderSearcher(); });
+      onStep: (i, entry) => { mine.n++; mine.all[i] = entry; if (entry.best) { const before = steps.slice(0, i).flatMap(st => st.toks); mine.found.push({ entry, before }); keepStep(session, entry, before); } mine.found.sort((a, b) => b.entry.lost - a.entry.lost); if (review === mine) renderSearcher(); },
+    }).then((r) => { if (r) { mine.done = true; session._pasted = false; } else if (review === mine) review = null; renderSearcher(); }, () => { if (review === mine) review = null; renderSearcher(); });
   }
   function renderReview(session, say, picksEl, title, actions) {
     const button = (text, act) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn quiet'; b.textContent = text; b.addEventListener('click', act); actions.append(b); return b; };
     if (!review || review.key !== reviewKey(session)) {
       review = null;
+      if (session._pasted && reviewKey(session)) { startReview(session); renderSearcher(); return; }
       if (llRead.steps.length) button('Review', () => { startReview(session); renderSearcher(); }).title = caption('review.title');
       return;
     }
-    const { found, done, n, of, shown } = review, method = methodOf(session), pace = e => Pace.factor(hand(), { set: e.best.setId, method });
+    const { found, done, n, of, shown } = review, method = methodOf(session), pace = e => slower(session, { set: e.best.setId, method });
     title.textContent = 'Review'; setThinking(!done);
-    say.textContent = !done ? caption('review.busy', { i: Math.min(of, n + 1), n: of }) : found.length ? caption('review.sum', { t: found.reduce((t, { entry }) => t + entry.lost * pace(entry), 0).toFixed(1) }) : caption('review.none');
+    say.textContent = !done ? caption('review.busy', { i: Math.min(of, n + 1), n: of }) : found.length ? caption('review.better') : caption('review.none');
+    renderCoach(session, review, pace, picksEl);   // (what needs no search is there at once)
     for (const { entry, before } of found.slice(0, shown)) {
       const b = document.createElement('button'), k = pace(entry), toks = [...before, ...entry.best.toks];
       b.type = 'button'; b.className = 'pick reviewed'; b.title = caption('review.row', { mine: entry.toks.join(' ') });
+      const why = fewer({ ...SolveCoach.less(entry, !before.length), cancels: SolveCoach.cancels(before, entry.best.toks) });
       b.innerHTML = pickHtml(entry.best.toks.join(' '), entry.label, '', entry.best.moves || entry.best.toks.join(' '));
-      b.querySelector('.time').textContent = caption('review.times', { mine: (entry.own * k).toFixed(2), best: (entry.best.seconds * k).toFixed(2) });
+      if (why) { const w = document.createElement('small'); w.className = 'why'; w.textContent = why; b.querySelector('.alg').append(w); }
+      b.querySelector('.time').textContent = caption('critique.better.by', { t: (entry.lost * k).toFixed(1).replace(/^0\.0$/, '0.1') });
       b.dataset.preview = `review|${toks.join(' ')}`;
       b.addEventListener('mouseenter', () => preview(toks, b));
       b.addEventListener('mouseleave', endPreview);
@@ -1289,6 +1314,21 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
       picksEl.append(b);
     }
     if (found.length > shown) button('More', () => { review.shown += MORE_PICKS; renderSearcher(); });
+  }
+  const fewer = w => [w.cancels > 0 ? caption(w.cancels === 1 ? 'review.cancels.one' : 'review.cancels', { n: w.cancels }) : '', w.turns > 0 ? caption(w.turns === 1 ? 'critique.turns.one' : 'critique.turns', { n: w.turns }) : '', w.rotations > 0 ? caption(w.rotations === 1 ? 'critique.turned.one' : 'critique.turned', { n: w.rotations }) : ''].filter(Boolean).join(', ');
+  // above the list: what cost the most, in words, each with its tip
+  function renderCoach(session, { all, steps }, pace, box) {
+    const result = session._result || 0, known = Pace.known(hand()), estimate = known && lineTimes ? lineTimes.seconds * Pace.factor(hand()) : 0, t = result || (known ? Pace.factor(hand()) * Pace.FASTEST[hand() === 'oh' ? 'oh' : '2h'] : 0) || 12;
+    const list = SolveCoach.points({ steps, entries: all, seconds: e => e.lost * pace(e), t, estimate, result }); if (!list.length) return;
+    const ol = document.createElement('ol'); ol.className = 'critique coach';
+    for (const [i, p] of list.entries()) {
+      const li = ol.appendChild(document.createElement('li')), x = p.kind === 'cross' && (steps[p.step].label.match(/x+cross/i) || [])[0], step = x ? caption('review.the', { step: x.toLowerCase() }) : p.kind ? caption(`critique.the.${p.kind}`) : '', s = p.loss.toFixed(1), top = li.appendChild(document.createElement('b')), more = li.appendChild(document.createElement('p')), tip = SolveCoach.tipOf(p), a = document.createElement('a'); if (!i) li.className = 'first'; li.dataset.what = p.how;
+      const alg = /^(oll|pll|last|cmll)$/.test(p.kind || '');
+      top.textContent = p.how === 'way' ? caption('critique.save.one', { t: s, what: caption(alg ? 'critique.if.algs' : 'critique.if.way.one', { step }) }) : caption(`review.${p.how}`, { t: s, step, n: p.n });
+      more.className = 'facts'; more.textContent = `${p.how === 'way' ? fewer(p) && `${fewer(p).replace(/^./, c => c.toUpperCase())}.` : p.how === 'rotations' ? caption('critique.do.rotations') : caption(`review.${p.how}.more`, { a: (p.estimate || 0).toFixed(1), b: (p.result || 0).toFixed(2), n: p.n, of: p.of, moves: (p.moves || []).join(', ') })} `;
+      a.href = `train.html#tip/${tip}`; a.textContent = caption('critique.tip', { topic: caption(`tips.${tip}`) }); more.append(a);
+    }
+    box.append(ol);
   }
   function renderSearchedPicks({ rows, busy, failed }, say, picksEl, title, actions) {
     setThinking(busy);
@@ -1501,7 +1541,7 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
     let painting = null;
     $('paint-btn').addEventListener('click', (e) => {
       const by = e.currentTarget;
-      if (!painting) painting = ['js/paint-cube.js?v=29978182', 'js/paint-photo.js?v=29978182', 'js/paint-photo-ui.js?v=29978182', 'js/paint-cube-ui.js?v=29978182'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
+      if (!painting) painting = ['js/paint-cube.js?v=29978363', 'js/paint-photo.js?v=29978363', 'js/paint-photo-ui.js?v=29978363', 'js/paint-cube-ui.js?v=29978363'].reduce((p, f) => p.then(() => addScript(f)), Promise.resolve()).catch((err) => { painting = null; throw err; });
       painting.then(() => PaintCubeUI.open({ by, shown: () => applyAlgorithm(scrambledState(sessions.get(activeIndex).scramble), player.tokens.slice(0, player.pos).join(' ')), use: useCube }));
     });
     bindHistory();
@@ -1556,13 +1596,13 @@ const UI_SCRIPT_QUERY = (typeof document !== 'undefined' && document.currentScri
   }
   // a solve asked for in the address (solves.html)
   async function openAsked() {
-    const asked = new URLSearchParams(location.search).get('solve');
+    const asked = new URLSearchParams(location.search).get('solve'), toReview = new URLSearchParams(location.search).has('review');
     if (!asked) return;
     history.replaceState(null, '', location.pathname + location.hash);
     let x = history_().list().find(s => s.scramble === asked);
     if (!x) { await Records.here.need('solves'); x = history_().list().find(s => s.scramble === asked); }
     if (!x) { await Records.here.whole(); x = history_().list().find(s => s.scramble === asked); }
-    if (x) openSolve(x);
+    if (x) { openSolve(x); if (toReview) { getOrCreateSession(activeIndex)._pasted = true; renderSearcher(); } }
   }
   function bindHistory() {
     // (another shared link in this tab: only the part after the # changes, which loads nothing by itself)

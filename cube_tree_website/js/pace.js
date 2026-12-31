@@ -33,6 +33,8 @@ const Pace = (() => {
     if (!of) return f;
     return f * Math.max(of.set ? ofSet(of.set, h) : 1, of.method ? ofMethod(of.method, h) : 1) / (chosen() === 'own' ? ofMethod((a.method || {})[h], h) : 1);
   }
+  // is it known how fast this solver is, or are these the fastest solver's times
+  const known = (hand) => { const v = chosen(); return v !== 'own' ? v !== 'fastest' : factorOf('own', (profile() || {}).answers, (hand || '2h').slice(0, 2)) > 1; };
   // whose times these are, in words: 'at your speed', 'at a 12 s average'
   function who(hand) {
     const v = chosen(), h = (hand || '2h').slice(0, 2);
@@ -49,10 +51,10 @@ const Pace = (() => {
   // what a skill takes off a solve, for this hand and method: { xcross, two, six } (cross colors) in seconds of the fastest solver, at most; {}: not known
   let saved = null;
   async function skills(hand, method) {
-    saved = saved || fetch('data/train/next.json?v=29978182').then(r => (r.ok ? r.json() : {})).catch(() => { saved = null; return {}; });
+    saved = saved || fetch('data/train/next.json?v=29978363').then(r => (r.ok ? r.json() : {})).catch(() => { saved = null; return {}; });
     const m = methodById(method), of = (await saved)[hand] || {};
     return (m && of[m.name === 'ZZ' ? 'ZZ-OCLL' : m.name]) || {};
   }
-  return { skills, among, factor, factorOf, FASTEST, CHOICES, chosen, who, words, refresh: () => listeners.forEach(f => f()), onChange: f => listeners.push(f), text: (s, hand, of) => `${(s * factor(hand, of)).toFixed(2)} s` };
+  return { skills, among, factor, factorOf, FASTEST, CHOICES, chosen, known, who, words, refresh: () => listeners.forEach(f => f()), onChange: f => listeners.push(f), text: (s, hand, of) => `${(s * factor(hand, of)).toFixed(2)} s` };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { Pace };
