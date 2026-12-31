@@ -4,7 +4,7 @@
  * out: { stage: 'load' | 'look' | 'solve' | 'done' | 'written' | 'failed', ... }
  */
 'use strict';
-importScripts('../film/ort-1.31.1/ort.webgpu.min.js?v=29979098', 'film-video.js?v=29979098', 'film-hands.js?v=29979098', 'film-eyes.js?v=29979098', 'film-timer.js?v=29979098', 'film-read.js?v=29979098', 'facelet-cube.js?v=29979098', 'random-state-scramble.js?v=29979098', 'scramble-slip.js?v=29979098', 'film-write.js?v=29979098', 'film-solve.js?v=29979098', 'film-solves.js?v=29979098', 'time-model.js?v=29979098', 'double-turns.js?v=29979098');
+importScripts('../film/ort-1.31.1/ort.webgpu.min.js?v=29979253', 'film-video.js?v=29979253', 'film-hands.js?v=29979253', 'film-eyes.js?v=29979253', 'film-timer.js?v=29979253', 'film-read.js?v=29979253', 'facelet-cube.js?v=29979253', 'random-state-scramble.js?v=29979253', 'scramble-slip.js?v=29979253', 'film-write.js?v=29979253', 'film-solve.js?v=29979253', 'film-solves.js?v=29979253', 'time-model.js?v=29979253', 'double-turns.js?v=29979253');
 
 const SIZE = 29e6;      // of the three models; what the server says is what it sends packed
 const COARSE = 15, HALF = 2 /* the first look reads every so many of them, the others where a solve is not sure */, STILL = 12 /* pictures of the cube before a solve, at least */, FINE = 30, LOOKS = 3, HELD = 12 /* pictures at a time */, HANDS = 5 /* in every so many of these it looks for palms, where a solve is */, TOGETHER = 8 /* pictures read in one run */, START = Date.now(), EVERY = 10000, BEHIND = 8000 /* ms of film: how often it is looked whether a solve is over, and for how long it has to be */;      // pictures a second of the first look
@@ -28,7 +28,7 @@ function reading(film) {
 // readings one after the other, as film-read.js takes them
 function gathered(list) {
   const n = list.length, F = k => new Float32Array(n * k), o = { t: new Float64Array(n), present: F(6), st: F(378), turn: F(1), ori: F(9), thumb: F(576) };
-  list.sort((a, b) => a.t - b.t).forEach((x, i) => { o.t[i] = x.t; if (!x.r) { o.turn[i] = NaN; return; } o.present.set(x.r.present, 6 * i); o.st.set(x.r.st, 378 * i); o.turn[i] = x.r.turn; o.ori.set(x.r.ori, 9 * i); o.thumb.set(x.r.thumb, 576 * i); });
+  list.sort((a, b) => a.t - b.t).forEach((x, i) => { o.t[i] = x.t; if (!x.r || x.off) { o.turn[i] = NaN; return; } o.present.set(x.r.present, 6 * i); o.st.set(x.r.st, 378 * i); o.turn[i] = x.r.turn; o.ori.set(x.r.ori, 9 * i); o.thumb.set(x.r.thumb, 576 * i); });
   return o;
 }
 let timed = [];      // of a timer: may come while the film is read
@@ -39,11 +39,13 @@ async function read(file) {
   const own = f => new URL(`../film/ort-1.31.1/${f}?v=1`, location.href).href; ort.env.wasm.wasmPaths = { mjs: own('ort-wasm-simd-threaded.asyncify.js'), wasm: own('ort-wasm-simd-threaded.asyncify.wasm') }; ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, (navigator.hardwareConcurrency || 4) - 1) : 1; ort.env.logLevel = 'error';
   const got = [0, 0, 0], all = [1, 1, 1]; let last = -1;
   const on = await FilmEyes.open(ort, '../film/cubevision-7/', (k, n, of) => { got[k] = n; all[k] = of || n; const p = Math.min(99, Math.round(100 * (got[0] + got[1] + got[2]) / SIZE)); if (p !== last) say('load', { p: last = p }); }, '../palm-1/palm-detector.onnx');
-  for (let k = 0; k < CREW; k++) idle.push(new Worker('film-turns.js?v=29979098'));
+  for (let k = 0; k < CREW; k++) idle.push(new Worker('film-turns.js?v=29979253'));
   const film = new FilmEyes.Film(v.width, v.height, v.turned), times = v.samples.map(s => s.t).sort((a, b) => a - b), rate = (times.length - 1) / Math.max(1e-6, (times[times.length - 1] - times[0]) / 1e6), step = Math.max(1, Math.round(rate / COARSE)), chosen = new Set(times.filter((_, i) => i % step === 0)), boxes = [], coarse = [], end = times[times.length - 1] / 1000; fps = Math.round(rate * 100) / 100;
   // where the cube stands at a moment, between two looks
-  const between = (l, ms) => { let i = l.findIndex(b => b[0] >= ms); if (i < 0) i = l.length - 1; const [t1, b1] = l[i], [t0, b0] = l[Math.max(0, i - 1)]; if (!b0 || !b1) return b0 || b1; const k = t1 > t0 ? Math.min(1, Math.max(0, (ms - t0) / (t1 - t0))) : 1; return b0.map((p, j) => p + (b1[j] - p) * k); };
+  const between = (l, ms) => { let i = l.findIndex(b => b[0] >= ms); if (i < 0) i = l.length - 1; const at = b => (b[2] ? null : b[1]), t1 = l[i][0], b1 = at(l[i]), t0 = l[Math.max(0, i - 1)][0], b0 = at(l[Math.max(0, i - 1)]); if (!b0 || !b1) return b0 || b1; const k = t1 > t0 ? Math.min(1, Math.max(0, (ms - t0) / (t1 - t0))) : 1; return b0.map((p, j) => p + (b1[j] - p) * k); };
   const boxAt = ms => between(boxes, ms);
+  // Other cubes in the picture are known as such only after a while: the pictures that show one are left out from then on, those before too.
+  let others = ''; const leave = () => { const now = film.others.map(o => o.map(Math.round).join()).join(' '); if (now === others) return; others = now; for (const b of boxes) b[2] = film.other(b[1]); for (const x of coarse) x.off = film.other(x.box); };
   let begun = Date.now(); const spent = { load: begun - START, look: 0, more: 0, search: 0 }, known = new Map();
   // every picture between two moments
   // (thirty of them a second say as much as sixty; what stays unclear then is read closer, every one)
@@ -51,7 +53,7 @@ async function read(file) {
   const more = async (from, to) => { const t0 = Date.now(), out = [], fresh = [], r = reading(film); await FilmVideo.pictures(file, v, Math.max(0, from * 1000), to * 1000, async (f, t) => { if (fine && !fine.has(t)) return false; const ms = t / 1000; if (known.has(ms)) { const x = known.get(ms); out.push(x); if (x.hands) { x.hands = false; looks.push(film.palms(f, boxAt(ms)).then((p) => { if (p && p.length) palms.push({ t: ms, p }); }, () => {})); } return; } const box = boxAt(ms), x = { t: ms, r: null }; out.push(x); fresh.push(x); if (box) await r.add(x, f, box); }); await r.all(); fresh.forEach(x => known.set(x.t, x)); spent.more += Date.now() - t0; return gathered(out); };
   // the same pictures read anew, the cube looked for in every second one: a crop that keeps up with a cube picked up quickly
   const closer = async (from, to) => {
-    const t0 = Date.now(), own = new FilmEyes.Film(v.width, v.height, v.turned), r = reading(own), out = [], held = []; let was = null; own.now = boxAt(from);
+    const t0 = Date.now(), own = new FilmEyes.Film(v.width, v.height, v.turned), r = reading(own), out = [], held = []; let was = null; own.now = boxAt(from); own.others = film.others.slice();
     const group = async () => {
       if (!held.length) return;
       try {
@@ -83,8 +85,8 @@ async function read(file) {
   async function group() {
     if (!held.length) return;
     try {
-      const l = held.filter((_, i) => i % LOOKS === LOOKS - 1 || i === held.length - 1); (await film.follow(l)).forEach((box, i) => { boxes.push([l[i].timestamp / 1000, box]); });
-      for (const f of held) { const ms = f.timestamp / 1000, b = boxAt(ms), x = { t: ms, r: null }; if (nth++ % HALF) continue; coarse.push(x); known.set(ms, x); if (!b) continue; await reader.add(x, f, b); x.hands = coarse.length * HALF % HANDS < HALF; }
+      const l = held.filter((_, i) => i % LOOKS === LOOKS - 1 || i === held.length - 1); (await film.follow(l)).forEach((box, i) => { boxes.push([l[i].timestamp / 1000, box]); }); leave();
+      for (const f of held) { const ms = f.timestamp / 1000, b = boxAt(ms), x = { t: ms, r: null }; if (nth++ % HALF) continue; coarse.push(x); known.set(ms, x); x.box = b; if (!b) continue; await reader.add(x, f, b); x.hands = coarse.length * HALF % HANDS < HALF; }
       const ms = held[held.length - 1].timestamp / 1000; say('look', { at: ms, of: end, left: (Date.now() - begun) * (end - ms) / Math.max(1, ms) / 1000, read: sure() }); onward(ms);
     } finally { held.forEach(f => f.close()); held.length = 0; }
   }
@@ -123,6 +125,6 @@ async function read(file) {
 }
 // the solves written out: seconds of work for a long film
 let found = [], wrote = () => {}, model = null, fps = 0;
-async function write(how) { const part = how.some, l = found; model = model || await Promise.all([fetch('../data/film-write.json?v=29979098').then(r => r.json()), fetch('../data/film-algs.txt?v=62').then(r => (r.ok ? r.text() : ''))]).then(([m, algs]) => FilmWrite.learn(m, algs)); if (part && l !== found) return; const t0 = Date.now(); say('written', { ...FilmSolves.of(l, { ...how, model, fps }), some: part }); wrote(Date.now() - t0); }
+async function write(how) { const part = how.some, l = found; model = model || await Promise.all([fetch('../data/film-write.json?v=29979253').then(r => r.json()), fetch('../data/film-algs.txt?v=62').then(r => (r.ok ? r.text() : ''))]).then(([m, algs]) => FilmWrite.learn(m, algs)); if (part && l !== found) return; const t0 = Date.now(); say('written', { ...FilmSolves.of(l, { ...how, model, fps }), some: part }); wrote(Date.now() - t0); }
 const broken = x => say('failed', { why: 'error', text: String((x && x.stack) || x).slice(0, 600) });
 onmessage = (e) => { if (e.data.write) { write(e.data.write).catch(e.data.write.some ? x => console.warn(x) : broken); return; } if (e.data.enough) { enough(); return; } if (e.data.timed) fromTimer(e.data.timed); if (e.data.file) read(e.data.file).catch(broken); };

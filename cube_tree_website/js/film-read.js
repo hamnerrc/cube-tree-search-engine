@@ -976,6 +976,25 @@ const FilmRead = (() => {
    * -> how many turns the cube stood there after, 0: none
    */
   const TOLD = 40;
+  /** Turns after the cube was solved are play, not the solve: but only where the pictures show it solved then too, as a reading that is wrong somewhere may pass a solved cube as well. path: [picture, turn] from the cube `state` on; o: the readings. -> the path up to where it was solved, as it was where nothing worth half a second follows */
+  const PLAY = 500, INVIEW = 12, isSolved = z => z.every((v, i) => v === (i / 9 | 0));
+  function played(state, path, o) {
+    const n = path.length, seen = new Uint8Array(o.t.length), u = solvedness(o, 6, seen); let z = Uint8Array.from(state);
+    for (let i = 0; i < n - 1; i++) {
+      z = turned(z, path[i][1]); if (!isSolved(z) || o.t[path[n - 1][0]] - o.t[path[i][0]] < PLAY) continue;
+      // (of the first five clear pictures four)
+      let clear = 0, yes = 0; for (let k = path[i][0] + 1; k <= path[i + 1][0] && clear < 5; k++) if (seen[k] >= INVIEW) { clear++; if (u[k] >= .95) yes++; }
+      if (yes >= 4) return path.slice(0, i + 1);
+    }
+    return path;
+  }
+  // Fewer turns than this are hardly a whole solve (1 in 120 of 4,189 solves of the fastest): likelier a pause in the middle was taken for the inspection.
+  const SHORTEST = 34;
+  /** Whether the pictures between the last turn read and the end E of the solve show a cube that is not solved yet: then turns are missing there. */
+  function cutShort(last, E, q) {
+    const u = solvedness(q); let no = 0, yes = 0; for (let k = 0; k < q.t.length; k++) if (q.t[k] > last + 150 && q.t[k] < E - 50) { if (u[k] < .8) no++; else if (u[k] >= .8) yes++; }
+    return no >= 5 && no >= 2 * yes;
+  }
   function leftOver({ start, turns }, o, p) {
     const S = [Uint8Array.from(start, c => FACES.indexOf(c))]; for (const [f, q] of turns.slice(0, CROSSES)) S.push(turned(S[S.length - 1], f * 3 + q - 1));
     // (the first part of it may still show the scrambling)
@@ -1223,13 +1242,16 @@ const FilmRead = (() => {
         const invented = r.best && madeUp(r, e, q.t); if (invented) r.best = null;      // (by the times as they are in the film)
         if (r.best) halfway(r);
         if (r.best && !real(r, q.t)) r.best = null;
+        if (r.best && cutShort(q.t[r.best[r.best.length - 1][0]], E, q)) r.alt_total = Math.max(r.alt_total === undefined ? -Infinity : r.alt_total, r.total - LEAD + 1);      // (never sure)
         if (r.best && kept) astray(slips(r, e, q.t, p.mcost), e, q.t, p.mcost);
-        const x = describe({ name: k, E, c: b.c, Z, r, t: q.t }), off = r.best && kept && x.margin >= LEAD ? oneOff(r, e, q.t) : -1;
+        if (r.best) r.best = played(r.state, r.best, q);
+        const x = describe({ name: k, E, c: b.c, Z, r, t: q.t }); if (x.joined && x.turns.length < SHORTEST) x.margin = Math.min(x.margin, LEAD - 1);      // (never sure)
+        const off = r.best && kept && x.margin >= LEAD ? oneOff(r, e, q.t) : -1;
         if (off >= 0) offBy(x, off, even(q.t[q.t.length - 1]));
         if (!x.joined && held && !invented) { const o = outline(q, E); if (o) { x.outline = o; x[sure ? 'start' : 'guess'] = Array.from(held, v => FACES[v]).join(''); } }
         return told(x, r);
       }
-      function ended(r) { halfway(r); return told({ ...describe({ name: k, E, c: b.c, Z, r, t: q.t }), short: (r.fit[1] - r.fit[0]) / Math.max(1, sum(e.w)) }, r); }
+      function ended(r) { r.best = played(r.state, r.best, q); if (isSolved(r.state) || r.best.length < 6) return told({ name: k, solved: E, still: b.c, joined: false }, { ...r, best: null }); halfway(r); return told({ ...describe({ name: k, E, c: b.c, Z, r, t: q.t }), short: (r.fit[1] - r.fit[0]) / Math.max(1, sum(e.w)) }, r); }
       function told(x, r) {
         const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
         say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });
@@ -1240,7 +1262,7 @@ const FilmRead = (() => {
 
   return {
     solves, unclear, FACES, MOVES, DEF, ARGS, P, SOLVED, EP, CP, HOLD, HANDF, frames, slice, join, solvedness, colors, ends, emission, outline, logos, cutEmission, scoreStates, bestPossible,
-    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, tooEarly, leftOver, without, behind, likely, searchInput, reveal, retrace, canon, made, slips, astray, oneOff, offBy, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
+    collect, cubes, deduce, still, agrees, inspection, beginning, crossed, rush, madeUp, tooEarly, leftOver, cutShort, played, without, behind, likely, searchInput, reveal, retrace, canon, made, slips, astray, oneOff, offBy, found, forced, retime, unturned, proj, camera, nearest, closest, holds, nominal, handmap, habits, held, describe, addHolds, turned, words,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { FilmRead };

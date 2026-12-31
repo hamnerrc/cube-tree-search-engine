@@ -46,7 +46,7 @@ const FilmClip = (() => {
    */
   function solve(button, { film, panel = null, under = null, player = null, rhythm = () => null }) {
     const again = whole && whole.button === button; shut(); if (again) return;
-    const at = (film.at || []).flat(), zero = film.from + (at[0] || 0), a = Math.max(0, zero - BEFORE), b = film.from + (at.length ? at[at.length - 1] : film.long || 0) + AFTER, box = el('section', panel ? 'video-stage clip-stage' : 'film-clip'), me = whole = { button, box, panel, player, url: '', video: null };
+    const at = (film.at || []).flat(), zero = film.from + (at[0] || 0), a = Math.max(0, zero - BEFORE), b = film.from + (at.length ? at[at.length - 1] : film.long || 0) + AFTER, box = el('section', panel ? 'video-stage clip-stage' : 'film-clip'), me = whole = { button, box, panel, player, url: '', video: null, run: 0 };
     box.setAttribute('aria-label', caption('clip.solve')); button.setAttribute('aria-pressed', 'true');
     const x = el('button', 'btn tiny clip-close', '×'); x.type = 'button'; x.setAttribute('aria-label', caption('clip.close')); x.addEventListener('click', shut);
     const said = el('p', 'clip-said', caption('clip.ask.solve')), ask = el('button', 'btn tiny', caption('clip.open')), pick = el('input'), empty = el('div', 'clip-empty'); ask.type = 'button'; pick.type = 'file'; pick.accept = 'video/*,.mov,.mp4,.m4v'; pick.hidden = true; empty.append(said, ask, pick);
@@ -56,7 +56,7 @@ const FilmClip = (() => {
     const now = () => me.video.currentTime * 1000;
     function toggle() {
       const v = me.video; if (!v) { pick.click(); return; } if (!v.paused) { v.pause(); return; }
-      if (now() >= b - 30 || now() < a - 50) seek(a); v.playbackRate = speed; v.play().catch(() => {});
+      if (now() >= b - 30 || now() < a - 50) seek(a); me.run++; v.playbackRate = speed; v.play().catch(() => {});
     }
     me.toggle = toggle;
     function play(file) {
@@ -64,7 +64,7 @@ const FilmClip = (() => {
       const bad = () => { if (whole !== me) return; said.textContent = caption('clip.bad'); ask.hidden = true; box.replaceChildren(empty, ...(panel ? [x] : [])); };
       const watch = () => { if (whole !== me) return; if (!box.isConnected) { shut(); return; } if (now() >= b && !v.paused) v.pause(); requestAnimationFrame(watch); };
       v.addEventListener('error', bad); v.addEventListener('click', toggle);
-      v.addEventListener('playing', async () => { const list = player && at.length ? rhythm() : null; if (!list || whole !== me) return; await player.follow(list, () => now() - zero); if (whole === me && !v.paused) v.pause(); });
+      v.addEventListener('playing', async () => { const list = player && at.length ? rhythm() : null; if (!list || whole !== me) return; const run = ++me.run; await player.follow(list, () => now() - zero); if (whole === me && run === me.run && !v.paused) v.pause(); });      // (played again since then: not stopped)
       v.addEventListener('pause', () => { if (whole === me && player && player.playing && player.real) player.pause(); });
       v.addEventListener('loadedmetadata', () => {
         if (whole !== me) return; if (a / 1000 >= v.duration) { bad(); return; }
