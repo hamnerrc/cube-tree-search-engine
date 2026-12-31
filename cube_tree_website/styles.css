@@ -321,7 +321,7 @@ a.btn { color: var(--ink); }
 .line-no:hover { box-shadow: inset 0 0 0 2px var(--pick); }
 .line-secs { position: absolute; right: 10px; height: var(--lh); line-height: var(--lh); font-variant-numeric: tabular-nums; pointer-events: auto; cursor: default; }
 [data-look="full"] .editor { --secs: 3.4em; }
-@media (max-width: 760px) { [data-look="full"] .editor { --secs: 12px; } .line-secs { display: none; } }
+@media (max-width: 760px) { [data-look="full"] .editor { --secs: 2.9em; } .line-secs { right: 6px; } }
 @container right (max-width: 279px) { [data-look="full"] .editor { --secs: 12px; } .line-secs { display: none; } }
 .line-pop, .case-card { position: absolute; z-index: 20; display: grid; gap: 6px; max-width: min(440px, calc(100vw - 32px)); padding: 10px 12px; line-height: 1.35; border: 1px solid var(--line); background: var(--btn); color: var(--ink); }
 .line-pop { left: calc(var(--gutter) + 6px); right: 10px; justify-items: start; }

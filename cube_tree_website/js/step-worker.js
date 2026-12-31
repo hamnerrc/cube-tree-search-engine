@@ -2,9 +2,9 @@
 'use strict';
 // (with &proof: one that only proves)
 const PROOFS = /proof/.test(self.location.search);
-importScripts('time-model.js?v=29978607', 'step-search.js?v=29978607', '../stepsearch/stepsearch.js?v=29978607');
+importScripts('time-model.js?v=29978949', 'step-search.js?v=29978949', '../stepsearch/stepsearch.js?v=29978949');
 
-const ready = fetch('../data/train/steps.json?v=29978607').then((r) => { if (!r.ok) throw new Error(`steps.json: ${r.status}`); return r.json(); })
+const ready = fetch('../data/train/steps.json?v=29978949').then((r) => { if (!r.ok) throw new Error(`steps.json: ${r.status}`); return r.json(); })
   .then(data => StepSearch.create(data, createStepsearch, {
     locateFile: f => `../stepsearch/${f}?v=${data.engine}`, space: PROOFS,
     least: file => fetch(`../data/train/${file}?v=${data.engine}`).then((r) => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer(); }),

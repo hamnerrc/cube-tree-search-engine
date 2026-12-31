@@ -10,6 +10,8 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep }) => {
   await go('index.html'); await until("!!document.getElementById('welcome-start')"); await shot('welcome'); assert.strictEqual(await ev("document.querySelectorAll('.welcome-list li').length"), 4);
   await ev("document.getElementById('welcome-start').click()"); await until("!!document.querySelector('[aria-label=average]')");
   assert.ok(!/style|working on|inspection/i.test(await ev("document.getElementById('screen').innerText")));
+  // a new profile is two-handed until one-handed is chosen
+  assert.ok(await ev("document.querySelector('[aria-label=hands]').value === '2h' && !document.querySelector('[aria-label=\"one-handed average\"]')")); await shot('setup-2h'); await set('hands', 'both'); await sleep(100);
   await set('name', 'test'); await set('average', '9'); await set('one-handed average', '17.5'); await shot('setup');
   await set('method oh', 'Roux'); await next();
   assert.deepStrictEqual(await options(), ['xcross']); console.log('sub-10: XCross');

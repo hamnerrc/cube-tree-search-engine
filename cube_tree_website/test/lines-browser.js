@@ -34,9 +34,9 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   assert.match(card, /^OLL 18\n/); assert.match(card, /(best of|Alg) \d+/i); assert.strictEqual(await ev("document.querySelector('.case-card a').getAttribute('href')"), 'algs.html#oll/oll-18');
   await mouse('mouseMoved', 5, 300); await until("!document.querySelector('.case-card')", 3000);
   await mouse('mouseMoved', ...await mid("document.querySelectorAll('.editor-shadow .tok-comment')[2]")); await sleep(500); assert.ok(await ev("!document.querySelector('.case-card')"), 'a pair has no card');
-  // the simple page and a phone: without the seconds; nothing sideways
+  // a phone: the seconds too, beside the turns and not over them; nothing sideways. The simple page: without them
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(400);
-  assert.ok(await ev("[...document.querySelectorAll('.line-secs')].every(e=>getComputedStyle(e).display==='none') && document.documentElement.scrollWidth <= innerWidth"));
+  assert.ok(await ev("(l=>l.length===7 && l.every(e=>e.offsetWidth>0 && e.getBoundingClientRect().right<=innerWidth) && [...document.querySelectorAll('.editor-shadow .tok-comment, .editor-shadow .tok-step')].every(e=>e.getBoundingClientRect().right <= Math.min(...l.map(x=>x.getBoundingClientRect().left))))([...document.querySelectorAll('.line-secs')]) && document.documentElement.scrollWidth <= innerWidth"));
   await press(...await mid("(b=>(b.scrollIntoView({block:'center'}),b))(document.querySelectorAll('.line-no')[5])")); await until("document.querySelector('.line-pop .btn') !== null", 30000); await sleep(200); await shot('lines-390'); assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'));
   await ev("(SolveLines.close(),SiteOptions.setPref({look:'simple'}),1)"); await sleep(300); assert.strictEqual(await ev("document.querySelectorAll('.line-secs,.line-no').length"), 0);
   console.log('the lines pass');

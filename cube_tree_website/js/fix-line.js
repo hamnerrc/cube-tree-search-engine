@@ -75,7 +75,7 @@ const FixLine = (() => {
     const mine = ++asked, say = el('span', '', caption('fix.busy'));
     say.setAttribute('role', 'status');
     box.replaceChildren(say);
-    if (!worker) worker = new Worker('js/solve-fix-worker.js?v=29978607');
+    if (!worker) worker = new Worker('js/solve-fix-worker.js?v=29978949');
     worker.onmessage = ({ data }) => { if (data.id === asked && now) show(data.fixes); };
     worker.onerror = () => { worker = null; if (mine === asked) say.textContent = caption('fix.failed'); };
     worker.postMessage({ id: mine, moves: now.list.map(x => x.tok) });

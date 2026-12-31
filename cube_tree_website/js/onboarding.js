@@ -50,7 +50,7 @@
       answers: {
         speed: a.speed || '',
         speedOh: a.speedOh || '',
-        hands: a.hands || 'both',
+        hands: a.hands || (profile && profile.onboarded ? 'both' : '2h'),      // (a new profile: two-handed only)
         ohHand: a.ohHand || 'left',
         method: { '2h': 'CFOP', oh: 'CFOP', ...(a.method || {}) },
         inspection: inspectionOption(a.inspection).id,
