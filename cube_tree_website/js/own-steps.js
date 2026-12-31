@@ -7,9 +7,9 @@
 const OwnSteps = (() => {
   const DAY = 864e5, GAPS = [2, 6, 16, 40], LEAST = 0.3, WELL = 0.1, MOST = 100;
   const key = x => `${/^oh/.test(x.hand) ? 'oh' : '2h'}|${x.scramble}|${x.hold || ''}`, get = log => log.pref('own') || [];
-  /** x: a question (SolveLines.question) with lost; soon: due at once. Is it new? */
-  function add(log, x, { now = Date.now(), soon = false } = {}) {
-    const l = get(log), at = l.findIndex(y => key(y) === key(x)), e = { ...x, hand: /^oh/.test(x.hand) ? 'oh' : '2h', lost: Math.round(x.lost * 100) / 100, stage: 0, due: soon ? now : now + GAPS[0] * DAY };
+  /** x: a question (SolveLines.question) with lost; soon: due at once; first: due at once when it is new. Is it new? */
+  function add(log, x, { now = Date.now(), soon = false, first = false } = {}) {
+    const l = get(log), at = l.findIndex(y => key(y) === key(x)), e = { ...x, hand: /^oh/.test(x.hand) ? 'oh' : '2h', lost: Math.round(x.lost * 100) / 100, stage: 0, due: soon || first ? now : now + GAPS[0] * DAY };
     if (at >= 0) { if (soon && l[at].due > now) log.pref('own', l.map((y, i) => (i === at ? { ...y, due: now } : y))); return false; }
     log.pref('own', [...l, e].sort((a, b) => b.lost - a.lost).slice(0, MOST));
     return true;

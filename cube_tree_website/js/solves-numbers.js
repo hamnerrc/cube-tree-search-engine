@@ -32,6 +32,10 @@ const SolvesNumbers = (() => {
     }
     return best;
   }
+  // without the solves where an alg went wrong: one of 130 turns says nothing about the others, and hides what they have in common
+  function usual(l) { const s = l.map(x => x.moves).sort((a, b) => a - b), m = s[s.length >> 1]; return l.filter(x => !(x.moves > 1.6 * m)); }
+  /** clearly more rotations a solve than the pros need */
+  const turned = (mine, theirs) => { const a = mine.rotations, b = theirs.rotations; return a && b && a[0] - b[0] > Math.max(1, 2 * Math.hypot(a[1] / Math.sqrt(a[2]), b[1] / Math.sqrt(theirs.n))) ? { n: a[0], of: b[0] } : null; };
   const levels = l => l.map((r, i) => ({ ...r, i, name: r.under === null ? caption('numbers.all') : i === 1 ? caption('numbers.under', { n: r.under }) : r.under >= 99 ? caption('numbers.over', { n: l[i - 1].under }) : caption('numbers.between', { a: l[i - 1].under, b: r.under }) }));
   // the pros one step faster than the solver; without a time all of them
   const nextLevel = (l, seconds) => { if (!seconds) return 0; let at = 0; for (let i = 1; i < l.length; i++) if (l[i].under < 99 && l[i].under <= seconds) at = i; return at || (l.length > 1 ? 1 : 0); };
@@ -40,11 +44,11 @@ const SolvesNumbers = (() => {
   /** into box: the averages of these solves; seconds(hand): the solver's average */
   async function draw(box, solves, methodOf, seconds) {
     const mine = ++turn, all = groups(solves, methodOf), g = all.find(x => x.key === draw.group) || all[0];
-    if (!pros) { try { pros = await (await fetch('data/train/pros.json?v=29978363')).json(); } catch (e) { pros = {}; } if (mine !== turn) return; }
+    if (!pros) { try { pros = await (await fetch('data/train/pros.json?v=29978429')).json(); } catch (e) { pros = {}; } if (mine !== turn) return; }
     if (!g) return;
-    const some = g.solves.filter(x => x.text).slice(0, MOST), times = g.solves.map(x => x.result).filter(x => x > 0), out = [];
+    const some = g.solves.filter(x => x.text).slice(0, MOST), times = (g.solves.some(x => x.text) ? g.solves.filter(x => x.text) : g.solves).map(x => x.result).filter(x => x > 0), out = [];
     for (let i = 0; i < some.length; i++) { const s = of(some[i], g.method); if (s) out.push(s); if (i % 20 === 19) { await new Promise(r => setTimeout(r)); if (mine !== turn) return; } }
-    const l = levels((pros[g.method] || {})[g.hand] || []), key = `${g.key}`, at = level && level.key === key && l[level.at] ? level.at : nextLevel(l, seconds(g.hand)), theirs = l[at], own = SolveStats.mean(out), enough = out.length >= LEAST;
+    const l = levels((pros[g.method] || {})[g.hand] || []), key = `${g.key}`, at = level && level.key === key && l[level.at] ? level.at : nextLevel(l, seconds(g.hand)), theirs = l[at], own = SolveStats.mean(usual(out)), odd = out.length - usual(out).length, enough = out.length >= LEAST;
     const head = el('h2', '', caption('numbers.title')), pick = el('div', 'numbers-pick');
     if (all.length > 1) { const s = pick.appendChild(el('select', 'select')); s.id = 'numbers-group'; s.setAttribute('aria-label', caption('numbers.group')); for (const x of all) { const o = s.appendChild(el('option', '', `${x.method} ${x.hand.toUpperCase()} (${x.solves.length})`)); o.value = x.key; o.selected = x === g; } s.addEventListener('change', () => { draw.group = s.value; draw(box, solves, methodOf, seconds); }); } else pick.append(el('span', '', `${g.method} ${g.hand.toUpperCase()}`));
     if (l.length > 1) { const w = pick.appendChild(el('label', '', `${caption('numbers.beside')} `)), s = w.appendChild(el('select', 'select')); s.id = 'numbers-level'; for (const x of l) { const o = s.appendChild(el('option', '', x.name)); o.value = x.i; o.selected = x.i === at; } s.addEventListener('change', () => { level = { key, at: +s.value }; draw(box, solves, methodOf, seconds).then(() => box.querySelector('#numbers-level').focus()); }); }
@@ -60,10 +64,12 @@ const SolvesNumbers = (() => {
       r.append(el('th', '', caption(`numbers.${k}`)), el('td', 'num', a ? num(k, a[0]) : ''), el('td', 'num', b ? num(k, b[0]) : ''));
       if (!more) r.classList.add('either');
     }
-    const say = gap ? el('p', 'numbers-most', caption('numbers.most', { what: caption(`numbers.${gap.key}`).toLowerCase(), n: gap.more.toFixed(1) })) : enough && theirs ? el('p', 'numbers-most', caption('numbers.even')) : null;
-    box.replaceChildren(head, pick, from, ...(say ? [say] : []), table, ...(theirs ? [el('p', 'facts', caption('numbers.source', { n: theirs.n.toLocaleString() }))] : [el('p', 'facts', caption('numbers.nopros'))]));
+    const spun = enough && theirs ? turned(own, theirs) : null, say = gap ? el('p', 'numbers-most', caption('numbers.most', { what: caption(`numbers.${gap.key}`).toLowerCase(), n: gap.more.toFixed(1) })) : spun ? null : enough && theirs ? el('p', 'numbers-most', caption('numbers.even')) : null;
+    const spins = spun ? el('p', 'numbers-most', `${caption('numbers.turned', { n: spun.n.toFixed(1), of: spun.of.toFixed(1) })} `) : null; if (spins) { const a = el('a', '', caption('critique.tip', { topic: caption('tips.slots') })); a.href = 'train.html#tip/slots'; spins.append(a); }
+    if (odd && enough) from.append(` ${caption(odd === 1 ? 'numbers.odd.one' : 'numbers.odd', { n: odd })}`);
+    box.replaceChildren(head, pick, from, ...(say ? [say] : []), ...(spins ? [spins] : []), table, ...(theirs ? [el('p', 'facts', caption('numbers.source', { n: theirs.n.toLocaleString() }))] : [el('p', 'facts', caption('numbers.nopros'))]));
     box.dataset.for = `${g.key} ${out.length}`;
   }
-  return { draw, groups, most, levels, nextLevel };
+  return { draw, groups, most, usual, turned, levels, nextLevel };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolvesNumbers };

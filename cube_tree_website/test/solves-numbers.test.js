@@ -11,4 +11,6 @@ const pros = { n: 400, first: [8, 3], with: [0.5, 0.6], pair: [7, 1.4], last: [2
 const m = N.most(own(100), pros); assert.strictEqual(m.key, 'pair'); assert.ok(Math.abs(m.more - 3.5) < 1e-9); assert.strictEqual(N.most({ n: 4, last: [23, 6, 4] }, pros), null);
 const g = N.groups([{ hand: '2h', method: 'CFOP-ZBLL' }, { hand: 'oh', method: 'CFOP' }, { hand: '2h', method: 'CFOP' }, { hand: '2h', method: 'Roux' }], x => x.method); assert.deepStrictEqual(g.map(x => [x.key, x.solves.length]), [['CFOP 2h', 2], ['CFOP oh', 1], ['Roux 2h', 1]]);
 { const p = { n: 1000, first: [8, 3], with: [0.8, 0.7], pair: [6.5, 1.4], last: [20, 6] }, x = (first, w) => N.most({ n: 100, first: [first, 3, 100], with: [w, 0.7, 100], pair: [6.5, 1.4, 100], last: [20, 6, 100] }, p); assert.strictEqual(x(11.3, 1.3), null, 'an XCross more often is no loss'); assert.strictEqual(x(11.3, 0.8).key, 'first'); }
+assert.deepStrictEqual(N.usual([55, 60, 58, 190].map(moves => ({ moves }))).map(x => x.moves), [55, 60, 58], 'an alg that went wrong is left out');
+{ const p = { n: 1000, rotations: [2.9, 1.5] }; assert.ok(N.turned({ rotations: [5.2, 1.5, 12] }, p)); assert.strictEqual(N.turned({ rotations: [3.5, 1.5, 12] }, p), null); }
 console.log('the averages pass');

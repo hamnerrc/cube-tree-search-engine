@@ -12,4 +12,11 @@ const w = C.points({ steps, entries: [null, entry("y U R U' R'", "U L' U' L", 0.
 assert.deepStrictEqual(say({ steps: [step('cross', 'cross', 'x2 y R D'), step('1st pair', 'pair1', "y U y' R y U"), step('2nd pair', 'pair2', "y' R y U2' U2")], entries: [], t: 11 }), ['rotations', 'again'], 'how the cube is picked up is no rotation');
 assert.deepStrictEqual(say({ steps: [step('cross', 'cross', "R D' D F")], entries: [], t: 11 }), ['again']); assert.deepStrictEqual(say({ steps: [step('cross', 'cross', "R D' D F")], entries: [], t: 4.5 }), [], 'not to a pro');
 assert.strictEqual(C.cancels(T("y' R U' R'"), T("R U R' y R' F")), 3); assert.strictEqual(C.cancels(T("R U2'"), T('U2 R')), 1); assert.strictEqual(C.cancels(T("R U R'"), T("U R U'")), 0);
+// what the second critic found: a whole last layer beside an OLL is no failed alg; a slip in an alg or before it is not told as look-ahead; steps of other methods by their own names; rotations that cancel too
+{ const long = step('oll', 'oll', Array(14).fill("R U").join(' ')); assert.deepStrictEqual(say({ steps: [long], entries: [{ ...entry(long.toks.join(' '), "R U R'", 0.9), part: true }] }), []);
+  const slip = (l, k, s) => { const p = C.points({ steps: [step('cross', 'cross', 'R'), step(l, k, s)], entries: [], seconds: () => 0, t: 12 })[0]; return [p.where, C.tipOf(p)]; };
+  assert.deepStrictEqual(slip('pll v', 'pll', "R' U R' R R' F"), ['alg', 'algs']); assert.deepStrictEqual(slip('pll v', 'pll', "U U2 R' U"), ['auf', 'recognition']); assert.deepStrictEqual(slip('2nd pair', 'pair2', "U U' R"), ['find', 'lookahead']);
+  assert.deepStrictEqual(['second block', 'second square', 'UL + UR', '2nd pair', 'oll 38', 'xxcross', 'EO', 'ZBLL u 4', '3rd pair (pseudo)'].map(C.kindOf), ['sb', null, null, 'pair2', 'oll', 'cross', 'eo', 'last', 'pair3']);
+  assert.strictEqual(C.tipOf({ how: 'way', kind: 'eo' }), 'lookahead'); assert.strictEqual(C.cancels(T("R l U x"), T("x' U' l' U R")), 2);
+  assert.deepStrictEqual(say({ steps: steps.slice(0, 2), entries: [], estimate: 11.5, result: 12.9 }), [], 'within what the model is off by'); }
 console.log('solve-coach passes');

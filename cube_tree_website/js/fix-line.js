@@ -62,14 +62,20 @@ const FixLine = (() => {
     const find = el('button', 'btn', caption('fix.find'));
     find.type = 'button';
     find.addEventListener('click', look);
-    box.replaceChildren(el('span', '', caption('fix.line')), find);
+    box.replaceChildren(el('span', '', caption('fix.line')), find, other());
     box.hidden = false;
+  }
+  // a solve pasted without its scramble: the cube that its moves solve
+  function other() {
+    const b = el('button', 'btn', caption('fix.other')); b.type = 'button'; b.title = caption('fix.other.title');
+    b.addEventListener('click', () => { const say = el('span', '', caption('fix.other.busy')); say.setAttribute('role', 'status'); const { list, text } = now, own = list.filter(x => x.line !== undefined).map(x => x.tok); box.replaceChildren(say); host.fromMoves(own, text).catch(() => { say.textContent = caption('fix.failed'); }); });
+    return b;
   }
   function look() {
     const mine = ++asked, say = el('span', '', caption('fix.busy'));
     say.setAttribute('role', 'status');
     box.replaceChildren(say);
-    if (!worker) worker = new Worker('js/solve-fix-worker.js?v=29978363');
+    if (!worker) worker = new Worker('js/solve-fix-worker.js?v=29978429');
     worker.onmessage = ({ data }) => { if (data.id === asked && now) show(data.fixes); };
     worker.onerror = () => { worker = null; if (mine === asked) say.textContent = caption('fix.failed'); };
     worker.postMessage({ id: mine, moves: now.list.map(x => x.tok) });
@@ -93,7 +99,7 @@ const FixLine = (() => {
     return out;
   }
   function show(fixes) {
-    if (!fixes.length) { box.replaceChildren(el('span', '', caption('fix.none'))); return; }
+    if (!fixes.length) { box.replaceChildren(el('span', '', caption('fix.none')), other()); return; }
     box.replaceChildren(el('span', 'fix-head', caption(fixes.length > 1 ? 'fix.some' : 'fix.one')));
     for (const f of fixes) {
       const b = el('button', 'fix');

@@ -36,6 +36,8 @@ const plain = { t: 0, scramble: 'R U F', text: "F' U' R'", hand: 'oh' };
     for (const t of [`${S1}\n\nx2 R U F`, `${S1}\nR U F // cross`, `${S1}\nR U F\nU R U' R'`]) assert.strictEqual((of(t) || {}).scramble, S1, t);
     for (const t of [`x2 R U F\nU R U' R'\n${ALG}\nU2`, `F R // cross\n${ALG}\nU2`, `${S1}\n${S1}\n${S1}`, `${S1}\n\n${S1}`]) assert.strictEqual(of(t), null, t);
     for (const [line, s] of [['9.8', 9.8], ['12.92', 12.92], ['1:02.45', 62.45], ['Time: 12.92', 12.92], ['Somebody 1:02.45', 62.45]]) assert.strictEqual(of(`${line}\n${S1}\n\nx2 R U F`).result, s, line);
+    { const S2 = "F2 U2 R2 D' B2 U F2 L2 D R2 U' B' L' D2 F U' R F2 D' L", two = `A 9.10\n${S1}\n\nx2 R U F // cross\nU R U' // 1st pair\n\nB 8.20\n${S2}\nz2 R F // cross`, l = S.several(two, solves); assert.deepStrictEqual(l.map(x => [x.scramble, x.title, x.result, x.text.split('\n').length]), [[S1, 'A 9.10', 9.1, 2], [S2, 'B 8.20', 8.2, 1]]); assert.strictEqual(S.several(`${S1}\n\nx2 R U F`, solves), null); assert.strictEqual(S.several(`${S1}\n${S2}`, solves), null); }
+    assert.deepStrictEqual(S.fromLink(`https://alpha.twizzle.net/edit/?setup-alg=R+U+F%27&alg=F+U%27+%2F%2F+cross%0AR%27`), { t: 0, scramble: "R U F'", text: "F U' // cross\nR'", hand: '2h' });
     const z = of(`${S1}\nTime: 12.92\nSolution:\nx2 R U F // cross`); assert.deepStrictEqual([z.text, z.result], ['x2 R U F // cross', 12.92]); }
   console.log('solve-share passes');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

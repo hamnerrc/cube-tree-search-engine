@@ -306,7 +306,7 @@ a.btn { color: var(--ink); }
 .editor .tok-pending { color: var(--dim); }
 /* what is turned instead, above the move */
 :is(.editor, .solve-open) [data-now] { position: relative; }
-:is(.editor, .solve-open) [data-now]::after { content: attr(data-now); position: absolute; left: 0; bottom: 88%; font-size: .72em; line-height: 1; }
+:is(.editor, .solve-open) [data-now]::after { content: attr(data-now); position: absolute; left: 0; bottom: 88%; font-size: .72em; line-height: 1; white-space: nowrap; }
 :is(.editor, .solve-open) .tok-gone, .pick s { opacity: .45; text-decoration: line-through; }
 .editor .tok-bad { text-decoration: underline wavy var(--bad); }
 .editor .ghost { color: var(--faint); }
@@ -827,6 +827,7 @@ button.onehand-alg[aria-pressed="true"] { background: var(--on); }
 .clip-said { margin: 0; } .film-clip .clip-empty { display: grid; gap: 6px; justify-items: start; }
 .with-video:not(:has(> .clip-stage)) #cube-video { display: none; }
 .critique-way { margin-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
+:is(.coach-time, .coach-kept) { padding: 7px 10px 8px; border-bottom: 1px solid var(--line); }
 .pick .why { display: block; color: var(--dim); font-size: var(--small); }
 .critique-way b { font-weight: 400; word-spacing: 0.09em; }
 .critique-fine { font-size: var(--big); }

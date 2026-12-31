@@ -9,7 +9,7 @@ const SolveReview = (() => {
    * guide: the MethodGuide of the solve; start: the cube after the scramble; moves: the scramble; steps: [{ toks, label }]; cancel: what cancels between two steps is not counted;
    * seconds(moves, isAlg): of the fastest solver; wait(): until the guide may know more; alive(): is the answer still wanted.
    * onStep(i, entry) for each: { label, toks, own, best, lost }: best: the guide's first suggestion that gets as far (a cross for a cross, not an XCross),
-   * null when that is not clearly faster; own, best.seconds: turning, algs with recognition; lost: seconds. When none gets as far (a skip, two pairs at once),
+   * null when that is not clearly faster; part: it leaves more to do than own did (an OLL for a whole last layer); own, best.seconds: turning, algs with recognition; lost: seconds. When none gets as far (a skip, two pairs at once),
    * what is left to do counts as it is on average; without an average nothing is said. null: no longer wanted.
    */
   async function run({ guide, start, moves, steps, cancel = false, seconds, wait, alive = () => true, onStep = () => {} }) {
@@ -29,7 +29,7 @@ const SolveReview = (() => {
         if (best && entry.own !== null && same(best.toks) !== same(toks)) {
           const there = stageAfter(best);
           entry.lost = entry.own - best.seconds + (alike(next, there) ? 0 : guide.left(next)[0] - guide.left(there)[0]);
-          if (entry.lost >= CLEARLY) entry.best = best; else entry.lost = 0;
+          if (entry.lost >= CLEARLY) { entry.best = best; entry.part = !alike(next, there); } else entry.lost = 0;
         }
       }
       out[i] = entry; onStep(i, entry);

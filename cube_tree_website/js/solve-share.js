@@ -62,6 +62,9 @@ const SolveShare = (() => {
   const METHODS = [['Roux', /\b(fb|sb|f2b|cmll|lse|first block|second block)\b/i], ['ZZ-OCLL', /\b(eo ?line|eo ?cross|eo ?arrow)\b/i], ['Petrus', /\b(2x2x[23]|petrus)\b/i]];
   const methodOf = t => { const m = METHODS.find(([, re]) => re.test((t.match(/\/\/.*/g) || []).join(' '))); return m ? m[0] : ''; };
   function fromLink(address) {
+    // (Twizzle writes its address like any other: + for a space, %0A for a new line)
+    const tw = String(address).trim().match(/^(?:https?:\/\/)?(?:alpha\.|www\.)?(?:twizzle\.net\/(?:edit|explore)|experiments\.cubing\.net\/cubing\.js\/alg\.cubing\.net)\/?(?:index\.html)?\?(\S+)$/i);
+    if (tw) { const q = new URLSearchParams(tw[1]), get = k => (q.get(k) || '').replace(/\r/g, '').replace(/[\u2018\u2019]/g, "'").split('\n').map(l => l.trim()).join('\n').trim(), x = solve([(get('setup-alg') || get('setup')).replace(/\s+/g, ' '), get('alg'), '2h', methodOf(get('alg'))]); return x.text || x.scramble ? x : null; }
     const m = String(address).trim().match(/^(?:https?:\/\/)?(?:www\.)?(cubedb\.net|alg\.cubing\.net)\/?\?(\S+)$/i);
     if (!m) return null;
     const q = new URLSearchParams(m[2]), moves = k => (q.get(k) || '').replace(/_/g, ' ').replace(/-/g, "'").replace(/&#45;/g, '-').replace(/\r/g, ''), x = solve([moves(m[1].toLowerCase() === 'cubedb.net' ? 'scramble' : 'setup').replace(/\s+/g, ' ').trim(), moves('alg').split('\n').map(l => l.trim()).join('\n').trim(), '2h', '', 0, (q.get('title') || '').replace(/_/g, ' ').trim(), Number(q.get('time'))]);
@@ -82,12 +85,21 @@ const SolveShare = (() => {
     if (at < 0) return null;
     const scramble = lines[at].replace(called, '').replace(/\s+/g, ' '), rest = lines.slice(at + 1), told = rest.map(secondsIn).find(Boolean) || 0, below = rest.filter(l => !secondsIn(l)).map(l => l.replace(/^(solution|reconstruction)\s*(:\s*|$)/i, '')).join('\n').trim(), named = called.test(lines[at]) || (at > 0 && /^scramble\s*:?$/i.test(lines[at - 1]));
     // (a list of scrambles is no solve: below stands another line of only face turns that is as long)
-    const isMoves = l => /^[(\[]?([xyzURFDLBMESurfdlb]w?(2'?|')?[)\]]?(\s+|$))+/.test(l), apart = () => { const l = below.split('\n').filter(Boolean); return scramble.split(' ').length >= 17 && !lines.slice(0, at).some(isMoves) && !l.some(x => { const t = x.split(/\s+/); return t.length >= 15 && t.every(m => /^[URFDLB](2'?|')?$/.test(m)); }) && (rest[0] === '' || l.length > 1 || /\/\//.test(below)); };
+    const isMoves = l => /^[(\[]?([xyzURFDLBMESurfdlb]w?(2'?|')?[)\]]?(\s+|$))+(\/\/.*)?$/.test(l), apart = () => { const l = below.split('\n').filter(Boolean); return scramble.split(' ').length >= 17 && !lines.slice(0, at).some(isMoves) && !l.some(x => { const t = x.split(/\s+/); return t.length >= 15 && t.every(m => /^[URFDLB](2'?|')?$/.test(m)); }) && (rest[0] === '' || l.length > 1 || /\/\//.test(below)); };
     if (!below || !(named || solves(scramble, below.replace(/\/\/.*/g, ' ')) || apart())) return null;
     const above = lines.slice(0, at).filter(l => l && !/^scramble\s*:?$/i.test(l)), title = above.find(l => !secondsIn(l)) || '', time = above.map(secondsIn).find(Boolean) || inTitle(title) || told;
     return solve([scramble, below, '2h', methodOf(below), 0, title, time]);
   }
+  /** several reconstructions one below the other, each with its scramble: a list of two or more, or null. What stands right above a scramble belongs to it */
+  function several(pasted, solves) {
+    const lines = String(pasted).slice(0, 200000).replace(/\r/g, '').split('\n'), plain = l => l.replace(/[\u2018\u2019\u2032\u00b4`]/g, "'").trim(), called = /^scramble\s*:?\s*/i;
+    const isScramble = l => { const t = plain(l).replace(called, '').split(/\s+/); return t.length >= 15 && t.every(m => /^[URFDLB](2'?|')?$/.test(m)); }, isMoves = l => /^[(\[]?([xyzURFDLBMESurfdlb]w?(2'?|')?[)\]]?(\s+|$))+(\/\/.*)?$/.test(plain(l)) && !!plain(l);
+    const at = lines.map((l, i) => (isScramble(l) ? i : -1)).filter(i => i >= 0); if (at.length < 2) return null;
+    const from = at.map((i, n) => { let k = i; while (k > (n ? at[n - 1] + 1 : 0) && !isMoves(lines[k - 1]) && !/\/\//.test(lines[k - 1])) k--; return k; });
+    const list = from.map((k, n) => fromText(lines.slice(k, from[n + 1]).join('\n').trim(), solves));
+    return list.every(Boolean) ? list : null;
+  }
   const is = hash => String(hash || '').startsWith(MARK);
-  return { pack, unpack, is, fromLink, fromText, squeeze, open, LONG, MOST };
+  return { pack, unpack, is, fromLink, fromText, several, squeeze, open, LONG, MOST };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { SolveShare };

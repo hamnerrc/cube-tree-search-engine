@@ -288,6 +288,8 @@
     SCREEN_RENDER[key](sec);
   }
 
+  // (a solve of 11.59 s in a link, as Share makes it: opened with its review)
+  const EXAMPLE = '#share=1TY_NasMwEIRfZdBlWxCVvW0PvabGpw0JAp1sH0oaqKEowfYhfvuwK_fnsoxmP81Inauc7zonjB0j6mgZyU6JsCMIoSHVgpaQ1IpoGMLOuxshBIx5vp5Py3jJfW4IN0IkNDpWJaNBp-kyz31OECQNTazK8kNAPS-4foxTn6OVRRubDAGcP7d9YtvakglrwQr1PP1SenPd8kvn-pcaAl6Wr__oTyK-S1gq39BXFv4got3WuWd72MNEiI_FMcN8Vvoo4nzl3Xt7OKqofF0_vb4Nw3AH';
   // what the site does, for someone who has never been here
   function renderWelcome() {
     $('#onboard-title').textContent = caption('welcome.title');
@@ -297,7 +299,7 @@
       el('p', { class: 'intro', text: caption('welcome.text') }),
       el('ul', { class: 'welcome-list' }, row('solves.html', 'Solves', 'solves'), row('index.html?start', 'Reconstruct', 'solve'), row('algs.html', 'Algs', 'algs'), row('train.html', 'Trainer', 'train')),
       el('p', { class: 'sub', text: caption('welcome.times') }),
-      el('div', { class: 'speed-row welcome-go' }, el('button', { type: 'button', class: 'btn primary', id: 'welcome-start', onclick: () => startDraft(null) }, caption('welcome.start')), el('a', { class: 'btn', href: 'algs.html', text: caption('welcome.look') })),
+      el('div', { class: 'speed-row welcome-go' }, el('button', { type: 'button', class: 'btn primary', id: 'welcome-start', onclick: () => startDraft(null) }, caption('welcome.start')), el('a', { class: 'btn', id: 'welcome-example', href: `solver.html?review${EXAMPLE}`, text: caption('welcome.example') }), el('a', { class: 'btn', href: 'algs.html', text: caption('welcome.look') })),
       el('p', { class: 'sub languages' }, ...Lang.CHOICES.filter(c => c[0] !== Lang.now()).map(([id, name]) => el('button', { type: 'button', class: 'btn quiet', lang: id, onclick: () => Lang.choose(id) }, name))),
     );
     $('#onboard-nav').hidden = true;
