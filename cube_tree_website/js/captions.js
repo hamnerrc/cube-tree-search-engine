@@ -278,6 +278,7 @@ const CAPTIONS = {
   'film.average': 'These solves average {t} s, the profile says {now} s.',
   'film.average.none': 'These solves average {t} s.',
   'film.average.use': 'Use {t} s',
+  'film.average.how': 'From the first turn to the last. A timer shows about 0.3 s more.',
   'film.look.read': 'Looking for solves: {p}%, about {left} min. {n} read so far. Keep this page open.',
   'film.solve.first': 'Reading solve {i} of {n}. Keep this page open.',
   'film.solve': 'Reading solve {i} of {n}, about {left} min. Keep this page open.',

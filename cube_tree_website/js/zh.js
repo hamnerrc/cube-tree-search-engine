@@ -273,6 +273,7 @@ const ZH = {
     'film.average': '这些还原平均 {t} 秒，档案里写的是 {now} 秒。',
     'film.average.none': '这些还原平均 {t} 秒。',
     'film.average.use': '改用 {t} 秒',
+    'film.average.how': '从第一步转动到最后一步。计时器显示的大约多 0.3 秒。',
     'film.look.read': '正在寻找还原：{p}%，约 {left} 分钟。已识别 {n} 次。请不要关闭此页。',
     'film.solve.first': '正在识别第 {i} 次还原，共 {n} 次。请不要关闭此页。',
     'film.solve': '正在识别第 {i} 次还原，共 {n} 次，约 {left} 分钟。请不要关闭此页。',

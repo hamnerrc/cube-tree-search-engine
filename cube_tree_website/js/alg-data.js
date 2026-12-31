@@ -7,7 +7,7 @@
 'use strict';
 
 const AlgData = (() => {
-  const root = typeof document === 'undefined' ? '../' : '', base = `${root}data/algs/`, MANIFEST = 'data/algs/manifest.json?v=29978949';
+  const root = typeof document === 'undefined' ? '../' : '', base = `${root}data/algs/`, MANIFEST = 'data/algs/manifest.json?v=29978999';
   const AUF = ['', 'U', 'U2', "U'"];
   const memo = new Map();
   function getJSON(url) {

@@ -34,6 +34,8 @@ const file = (f) => { const b = fs.readFileSync(at(f)); return { size: b.length,
     assert.deepStrictEqual(FilmRead.unclear(seen, sure), []); assert.deepStrictEqual(FilmRead.unclear(seen, new Map([[E, { r: null }]])).map(l => l.map(Math.round)), [[0, Math.round(E + 1500)]]);
     assert.deepStrictEqual(film([[5, 14, .5], [.6, 2, .6], [1.4, 14, .5], [2, 0, .1]]), [7]);      // nearly solved for a moment, the hands on it
     assert.deepStrictEqual(film([[5, 14, .5], [.6, 0, .1], [1.4, 14, .5], [2, 0, .1]]), [5]);      // solved, then played with
+    assert.deepStrictEqual(film([[5, 14, .5], [.6, 0, .1], [2.5, 14, .5], [2, 0, .1]]), [8.1]);      // looked solved, and a whole alg was still to come
+    assert.deepStrictEqual(film([[5, 14, .5], [2.5, 0, .1], [2.5, 14, .5], [2, 0, .1]]), [5]);      // solved and looked at, then played with
   }
   // two sides across from each other: the pictures tell which was turned first
   { const T = 30, e = { T, w: new Float64Array(6 * T).fill(1), g: new Float64Array(6 * T).fill(-50), rp: new Float64Array(24 * T), L: new Float64Array(324 * T) }, a = turned(start, 12), b = turned(a, 3); for (let k = 0; k < T; k++) { const f = k < 10 ? start : k < 20 ? a : b; for (let x = 0; x < 54; x++) for (let c = 0; c < 6; c++) e.L[k * 324 + x * 6 + c] = c === f[x] ? -0.1 : -3; }
@@ -85,5 +87,10 @@ const file = (f) => { const b = fs.readFileSync(at(f)); return { size: b.length,
     const { applyAlgorithm: A, SOLVED_FACELETS: Z } = require('../js/facelet-cube.js'), parse = t => t.split(' ').map(x => ['URFDLB'.indexOf(x[0]), x[1] === '2' ? 2 : x[1] ? 3 : 1]), SOLVE = "R' F D2 L B' D U R U' R' U F' U' F U' R' U R U R' U' R U2 L U' L' U' L U L' U' L' U L F' L F L' F R U R' U' F'", MORE = "R2 B' L2 D F' U2 B R2 U L' D2 F2 R' B2", inverse = t => t.split(' ').reverse().map(x => (x[1] === '2' ? x : x[1] ? x[0] : `${x}'`)).join(' ');
     const made = (moves, gapAt, gap) => ({ start: [...A(Z, inverse(moves))].map(c => 'URFDLB'[Math.floor(Z.indexOf(c) / 9)]).join(''), turns: parse(moves), at: parse(moves).map((_, i) => i * 120 + (i >= gapAt ? gap : 0)) }), early = x => FilmRead.tooEarly(x), x = made(`${MORE} ${SOLVE}`, 14, 4000);
     assert.strictEqual(early(x), 14); assert.strictEqual(FilmRead.without(x, 14).start, made(SOLVE, 0, 0).start); assert.strictEqual(early(made(SOLVE, 3, 2500)), 0); assert.strictEqual(early(made(SOLVE, 8, 5000)), 0); assert.strictEqual(early(made(SOLVE, 0, 0)), 0); }
+  { // turns read at the end of the inspection that its pictures contradict are the scramble's
+    const { applyAlgorithm: A, SOLVED_FACELETS: Z } = require('../js/facelet-cube.js'), parse = t => t.split(' ').map(x => ['URFDLB'.indexOf(x[0]), x[1] === '2' ? 2 : x[1] ? 3 : 1]), scramble = "R2 B' L2 D F' U2 B R2 U L' D2 F2", state = moves => [...A(Z, moves)].map(c => Math.floor(Z.indexOf(c) / 9));
+    const seen = (z, n = 60) => { const o = { t: Float64Array.from({ length: n }, (_, i) => i * 1000 / 15), present: new Float32Array(6 * n), st: new Float32Array(378 * n), turn: new Float32Array(n), ori: new Float32Array(9 * n), thumb: new Float32Array(6 * n) }; for (let k = 0; k < n; k++) for (const f of k < n / 2 ? [0, 1, 2] : [3, 4, 5]) { o.present[6 * k + f] = 1; for (let i = 0; i < 9; i++) o.st[k * 378 + f * 63 + i * 7 + z[f * 9 + i]] = 1; } return o; };
+    const names = 'URFDLB', x = { start: state(scramble).map(v => names[v]).join(''), turns: parse("U R' F D2 L B' D U R U' R' U F'") }, C = new Float64Array(36).fill(.01); for (let i = 0; i < 6; i++) C[i * 7] = .95;
+    const p = { ...FilmRead.DEF, cal: C }; assert.strictEqual(FilmRead.leftOver(x, seen(state(scramble)), p), 0); assert.strictEqual(FilmRead.leftOver(x, seen(state(`${scramble} U R' F`)), p), 3); }
   console.log('film passes');
 })().catch((x) => { console.error(x); process.exit(1); });
