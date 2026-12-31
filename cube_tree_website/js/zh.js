@@ -268,6 +268,7 @@ const ZH = {
     'solves.count': '{n} 条还原',
     'solves.count.one': '1 条还原',
     'film.load': '正在载入识别模型：{p}%（59 MB，仅一次）',
+    'film.small': '视频中的魔方很小，大部分还原可能无法识别。拍得更近或分辨率更高，能识别的会更多。',
     'film.look.first': '正在寻找还原。请不要关闭此页。',
     'film.look': '正在寻找还原：{p}%，约 {left} 分钟。请不要关闭此页。',
     'film.average': '这些还原平均 {t} 秒，档案里写的是 {now} 秒。',

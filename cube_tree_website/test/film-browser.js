@@ -18,6 +18,8 @@ require('./browser-page')(async ({ ev, until, shot, go, sleep, send }) => {
   await give(at('film-clips/plain.mp4')); await until("/2 of 4/.test(document.querySelector('#film-line span').textContent)", 8000); assert.match(await ev('window.lookSaid'), /30%.*2 read so far/); await shot('film-reading');
   // only hard ones left: what is read so far, and that a stop keeps it
   await ev("(window.stub.onmessage({ data: { stage: 'solve', i: 3, of: 4, read: 2, hard: 2 } }), 1)"); assert.match(await said(), /2 read\. 2 are hard to see.*Stop keeps/);
+  // a cube too small to read most of it: said while it reads
+  assert.ok(!/is small in this video/.test(await said())); await ev("(window.stub.onmessage({ data: { stage: 'look', at: 60000, of: 200000, left: 200, read: 2, small: true } }), 1)"); assert.match(await said(), /30%.*is small in this video/); await shot('film-small'); await ev("(window.stub.onmessage({ data: { stage: 'look', at: 60000, of: 200000, left: 200, read: 2 } }), 1)"); assert.ok(!/is small/.test(await said()));
   // the first ones can be looked at while the film goes on; one changed by hand stays so when the rest comes
   const texts = () => ev("JSON.stringify(SolveHistory.open(siteStorage, profileKey(SolveHistory.KEY)).list().map(x => [x.title, x.group, x.text]))").then(JSON.parse);
   await ev(`(() => { window.filmList = ${JSON.stringify(list.filter(x => x.joined).slice(0, 2))}; window.stub.onmessage({ data: { stage: 'some' } }); return 1; })()`); await until("document.querySelectorAll('.solve-row').length === 2", 8000); await sleep(300); const first2 = await texts();

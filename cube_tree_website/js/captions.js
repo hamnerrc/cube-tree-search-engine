@@ -273,6 +273,7 @@ const CAPTIONS = {
   'comp.bounds': 'Average after the fifth: {best} at best, {worst} at worst',
   'comp.bounds.dnf': 'Average after the fifth: {best} at best',
   'film.load': 'Loading the reader: {p}% (59 MB, once)',
+  'film.small': 'The cube is small in this video: most solves may not be read. Filmed closer or in a higher resolution, more are.',
   'film.look.first': 'Looking for solves. Keep this page open.',
   'film.look': 'Looking for solves: {p}%, about {left} min. Keep this page open.',
   'film.average': 'These solves average {t} s, the profile says {now} s.',
