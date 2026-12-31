@@ -31,6 +31,7 @@ require('./browser-page')(async ({ ev, until, shot, go, send, sleep }) => {
     assert.ok(!await ev("!!document.getElementById('settings')"), `${page}: made only when it is opened`);
     await drawer();
     assert.deepStrictEqual(await ev("[...document.querySelectorAll('#settings [role=tab]')].map(b=>b.textContent)"), ['Display', 'Steps', 'Hands', 'Last layer']);
+    await until("!document.getElementById('colors-worth').hidden", 20000);   // (it comes with a file of its own)
     const m = await ev("document.getElementById('settings').innerHTML.replace(/ tabindex=\"-?\\d\"/g,'')"); if (markup) assert.strictEqual(m, markup, page); markup = m;
     // keys: the parts, out, and back to the button
     assert.strictEqual(await ev('document.activeElement.dataset.tab'), 'display'); await key('ArrowRight'); assert.strictEqual(await ev('document.activeElement.dataset.tab'), 'steps'); assert.ok(await seen('#colors-group') && !await seen('#theme-select'));

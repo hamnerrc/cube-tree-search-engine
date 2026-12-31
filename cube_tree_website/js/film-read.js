@@ -547,7 +547,8 @@ const FilmRead = (() => {
     return all;
   }
   // what follows the input and output files on the search's command line: beam, delta, and for whole last layers the file of algs and their costs
-  const ARGS = { open: ['8000', '60'], reveal: ['6000', '40'], quick: ['3000', '60', '/algs.bin', '2', '8', '10', '6'], solve: ['8000', '60', '/algs.bin', '2', '8', '10', '6'], habits: ['12000', '70', '/algs.bin', '2', '8', '10', '6'] };
+  const ARGS = { open: ['8000', '60'], reveal: ['6000', '40'], quick: ['3000', '60', '/algs.bin', '2', '8', '10', '6'], solve: ['8000', '60', '/algs.bin', '2', '8', '10', '6'], habits: ['12000', '70', '/algs.bin', '2', '8', '10', '6'],
+    end: ['8000', '60', '/algs.bin', '2', '8', '10', '6', '50', '1'] };      // (end: from the solved cube backwards, its last algs as pieces)
 
   /**
    * The stickers never in view before the start: the first turns with these left open; what they bring into view goes
@@ -1023,6 +1024,9 @@ const FilmRead = (() => {
   // a solve without its end is taken when its start is clearly another than the next likely one, and the pictures agree with the turns about as well as they can
   // (OPEN: of 36 clips cut out of known solves those up to 3.2 had 0 to 5 of 42 turns wrong, but for one, those from 3.6 mostly about half of them)
   const LEAD = 6, SHORT = 2, OPEN = 3.3, CLEAR = 4;
+  // What a turn costs where nothing is known of the cube before it: at 6 the first turns of a clip were left out sooner than read (23 clips of the ends of solves: 263 turns of 836 wrong at 6, 188 at 4, 109 at 2.5, 137 at 1.5).
+  // (FIT: of those with every turn right none fitted worse than 2.3; those with half of them wrong came at 2.5 to 3.8)
+  const FREE = 2.5, FIT = 2.4;
   // The cubes a timer's list names, among those the pictures suggest: each is worth HINT more than what is seen of it, for there are only a few of them.
   const HINT = 25;
   function likely(Z, z0, A, known) {
@@ -1175,10 +1179,25 @@ const FilmRead = (() => {
       // (most solves are found by a search a third as wide; one that leaves a doubt is looked for in full, and so is one that is not found by it)
       const had = await round(ARGS.quick);
       return had.kept || had.wide ? finish(had) : { later: async () => { const full = await round(ARGS.solve); return finish(full.r.best || !had.r.best ? full : had); } };
+      // The film begins with the cube being turned: read from the solved cube backwards. -> r or null
+      async function fromEnd() {
+        const P2 = { ...p, mcost: FREE }, near = frames(q, -Infinity, E + 50), { backs: l = [] } = await search(searchInput(near, emission(near, P2), [], [], P2), ARGS.end);      // (what is seen while the cube is put down misleads) if (!l.length || !l[0].path.length) return null;
+        return { best: l[0].path, state: l[0].state, total: l[0].total, alt_total: l[0].total - Math.min(LEAD - 1, l[1] ? l[0].total - l[1].total : LEAD), doubt: [], by: 'end' };      // (never sure)
+      }
+      function along(r) { const S = [Uint8Array.from(r.state)]; for (const [, m] of r.best) S.push(turned(S[S.length - 1], m)); return forced(scoreStates(e, S), S.length, FREE).total; };
       async function finish(got) {
         let r = got.r; const kept = got.kept; ({ Z, z0 } = got);
+        if (b.open) {
+          const fits = (y) => { retime(y, e); return (y.fit[1] - y.fit[0]) / Math.max(1, sum(e.w)) <= FIT; };
+          if (r.best) { const good = fits(r) && !madeUp(r, e, q.t); if (good) halfway(r); if (!good || !real(r, q.t)) r.best = null; }
+          // (joined with a cube of the beginning far ahead of any other: right, 23 whole solves from their first turn; what led by less was half wrong as often as not)
+          if (!(kept && r.best && (r.alt_total === undefined || r.total - r.alt_total >= 4 * LEAD))) {
+            const y = await fromEnd(); if (y && fits(y) && (!r.best || along(y) > along(r))) return ended(y);
+            if (r.best) r.alt_total = Math.max(r.alt_total === undefined ? -Infinity : r.alt_total, r.total - LEAD + 1);      // (never sure)
+          }
+        }
         if (kept) r = kept; else if (r.best) r.alt_total = r.total;      // (joined by force: not sure at all)
-        if (!r.best && table) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
+        if (!r.best && table && !b.open) r = found(await search(searchInput(q, e, Z, lead, p, 1, habits(q, table)), ARGS.habits));
         if (r.best) retime(r, e);
         const invented = r.best && madeUp(r, e, q.t); if (invented) r.best = null;      // (by the times as they are in the film)
         if (r.best) halfway(r);
@@ -1187,6 +1206,10 @@ const FilmRead = (() => {
         const x = describe({ name: k, E, c: b.c, Z, r, t: q.t }), off = r.best && kept && x.margin >= LEAD ? oneOff(r, e, q.t) : -1;
         if (off >= 0) offBy(x, off, even(q.t[q.t.length - 1]));
         if (!x.joined && held && !invented) { const o = outline(q, E); if (o) { x.outline = o; x[sure ? 'start' : 'guess'] = Array.from(held, v => FACES[v]).join(''); } }
+        return told(x, r);
+      }
+      function ended(r) { halfway(r); return told({ ...describe({ name: k, E, c: b.c, Z, r, t: q.t }), short: (r.fit[1] - r.fit[0]) / Math.max(1, sum(e.w)) }, r); }
+      function told(x, r) {
         const pic = x.joined ? join([frames(coarse, b.c - 1500, Math.min(E + 400, q.t.length ? q.t[0] - 1e-6 : Infinity)), q]) : null;
         say({ stage: 'read', solve: k, joined: x.joined, turns: x.joined ? words(x.turns.map(([f, n]) => f * 3 + n - 1)) : '', by: r.by || 'turns', pictures: r.fit });
         return { x, pic };
