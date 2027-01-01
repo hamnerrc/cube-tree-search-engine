@@ -460,15 +460,17 @@ const FilmRead = (() => {
     }
     return say;
   }
+  // (the turning has begun once the pictures disagree for this long, taken together: later ones, half behind the fingers, may agree again by chance)
+  const LOST = 1000;
   function inspection(o, u, E, prev, p, least = prev) {
     const b = still(o, u, E, least, p); if (!b) return null;
     let { from, to } = b, { A, n } = collect(emission(frames(o, from, to), p)), a = 0, c = 0;
     // further pictures of the same cube, before and after: where they begin to disagree the turning begins
     for (let again = 0; again < 3; again++) {
       const near = frames(o, Math.max(from - 9000, prev), E), t = near.t, T = t.length, e = emission(near, p);
-      const say = agrees(e, A);
+      const say = agrees(e, A), lost = LOST * (T - 1) / (t[T - 1] - t[0]);
       const mid = Math.min(T - 1, lower(t, from + 1200)); let run = 0, most = -Infinity;
-      for (let k = mid; k < T; k++) if ((run += say[k]) > most) { most = run; c = k; }
+      for (let k = mid; k < T && most - run < lost; k++) if ((run += say[k]) > most) { most = run; c = k; }
       run = 0; most = -Infinity;
       for (let k = mid; k >= 0; k--) if ((run += say[k]) > most) { most = run; a = k; }
       ({ A, n } = collect(emission(slice(near, a, c + 1), p)));
@@ -481,30 +483,45 @@ const FilmRead = (() => {
   const CROSS = [0, 1, 2, 3, 4, 5].map(f => [].concat(...EP.filter(e => e.some(i => (i / 9 | 0) === f))));
   const STILL = -1.6;      // how far the pictures of a cube that stands still may be from agreeing on it, each
   const BLURRED = -3;
-  const crossed = z => CROSS.some(c => c.every(i => z[i] === (i / 9 | 0)));
+  const PAUSED = 12000;    // how long before a pause in the first turns the inspection may have ended
+  // and those of each block of 2x2x2 and 1x2x3: the pieces of a corner, or of two corners side by side, with every edge beside them that lies on a side they share
+  const sidesOf = c => c.map(i => i / 9 | 0), BLOCKS = (() => {
+    const on = (e, f) => sidesOf(e).every(x => f.includes(x)), r = CP.map(c => [c, ...EP.filter(e => on(e, sidesOf(c)))]);
+    for (const a of CP) for (const b of CP) { const both = sidesOf(a).filter(x => sidesOf(b).includes(x)); if (a[0] < b[0] && both.length === 2) for (const f of both) r.push([a, b, ...EP.filter(e => sidesOf(e).includes(f) && (on(e, sidesOf(a)) || on(e, sidesOf(b))))]); }
+    return r.map(l => [].concat(...l));
+  })();
+  // (A: what was seen of the cube, if it is only guessed from that: pieces nobody saw come out solved, so a block counts only when all but three of its stickers were seen)
+  const crossed = (z, A = null) => { const home = c => c.every(i => z[i] === (i / 9 | 0)), seen = i => A[i * 6 + z[i]] - Math.max(...[0, 1, 2, 3, 4, 5].map(c => (c === z[i] ? -Infinity : A[i * 6 + c]))) > 2; return CROSS.some(home) || BLOCKS.some(c => home(c) && (!A || c.filter(seen).length >= c.length - 3)); };
   /**
-   * Where the reading of a solve begins. Usually the inspection. A cube with its cross done is a pause in the middle of the solve: then the longest earlier moment without one,
-   * or the first moment the cube is in view (the film may begin with the first turn). -> { a, c, A, n, open: the cube was hardly seen before the turns } or null
+   * Where the reading of a solve begins. Usually the inspection. A cube with a cross or a block done is a pause in the middle of the solve: then the longest earlier moment without one,
+   * or the first moment the cube is in view (the film may begin with the first turn). past: only what ends before it (what came after is known to be no beginning). -> { a, c, A, n, open: the cube was hardly seen before the turns } or null
    */
-  function beginning(o, u, E, prev, p) {
+  function beginning(o, u, E, prev, p, past = null) {
     const T = o.t.length; let from = 0; if (prev > 0) { from = lower(o.t, prev); while (from < T && !(u[from] < .8)) from++; }
-    const least = from < T ? o.t[from] : E, b = inspection(o, u, E, prev, p), good = x => x && x.fit > STILL && !crossed(cubes(x.A, 1, 2000).Z[0]), unseen = x => x.n.reduce((k, v) => k + (v < 5), 0);
+    const least = from < T ? o.t[from] : E, b = past === null ? inspection(o, u, E, prev, p) : null, good = x => x && x.fit > STILL && !crossed(cubes(x.A, 1, 2000).Z[0], x.A), unseen = x => x.n.reduce((k, v) => k + (v < 5), 0);
     if (good(b)) {
       // (the first fast turns show so little that nothing in them disagrees: the cube just before them, seen from more sides, is the one)
       const x = unseen(b) > 1 && b.a - 2500 > least ? inspection(o, u, b.a + 3500, Math.max(prev, b.a - 13500), p, Math.max(least, b.a - 13500)) : null;
-      return x && x.a < b.a && b.a - x.c < 2000 && unseen(x) < unseen(b) && good(x) ? x : b;
+      if (x && x.a < b.a && b.a - x.c < 2000 && unseen(x) < unseen(b) && good(x)) return x;
+      // (a pause in the first turns, seen from few sides: the cube stood longer before it, and is seen more clearly there)
+      for (let to = b.a; unseen(b) > 1 && to - 2500 > least && b.a - to < PAUSED;) {
+        const y = inspection(o, u, to + 3500, Math.max(prev, to - 13500), p, Math.max(least, to - 13500)); if (!y) break;
+        if (y.c <= b.a && y.fit > b.fit && y.c - y.a > 1.3 * (b.c - b.a) && unseen(y) <= unseen(b) && good(y)) return y;
+        to = Math.min(to - 1000, y.a);
+      }
+      return b;
     }
-    let limit = b ? b.a : E, best = null, faint = null;
+    let limit = past !== null ? past : b ? b.a : E, best = null, faint = null;
     while (limit - 2500 > least && limit > E - 180000) {
       const x = inspection(o, u, limit + 3500, Math.max(prev, limit - 13500), p, Math.max(least, limit - 13500)); if (!x) { limit -= 13500; continue; }
-      const open = x.fit > BLURRED && !crossed(cubes(x.A, 1, 2000).Z[0]); if (open && x.fit > STILL && (!best || x.c - x.a > best.c - best.a)) best = x;
+      const open = x.fit > BLURRED && !crossed(cubes(x.A, 1, 2000).Z[0], x.A); if (open && x.fit > STILL && (!best || x.c - x.a > best.c - best.a)) best = x;
       if (open && x.c - x.a >= 2500 && (!faint || x.c - x.a > faint.c - faint.a)) faint = x;
       limit = Math.min(limit - 1000, x.a);
     }
     if (best && best.c - best.a >= 3000) return best;
     // (seen less clearly than usual, but long enough: likelier than turns nobody saw begin)
-    if (b && b.fit > BLURRED && b.c - b.a >= 2500 && !crossed(cubes(b.A, 1, 2000).Z[0])) return b;
-    if (faint) return faint;
+    if (b && b.fit > BLURRED && b.c - b.a >= 2500 && !crossed(cubes(b.A, 1, 2000).Z[0], b.A)) return b;
+    if (faint || past !== null) return faint;
     // from the first second the cube is in view, not further back than a slow solve takes
     let k = lower(o.t, Math.max(least, E - 90000)); const seen = i => { for (let f = 0; f < 6; f++) if (o.present[i * 6 + f] >= .5) return true; return false; };
     while (k < T && o.t[k] < E && !seen(k)) k++;
@@ -955,7 +972,7 @@ const FilmRead = (() => {
     return seen >= .7 * (b - a + 1) ? { from: q.t[a], to: q.t[b], still } : null;
   }
   /**
-   * Turns of the scrambling read as the first of the solve: a long standstill (against what comes after it) before any cross is made, and a whole solve behind it.
+   * Turns of the scrambling read as the first of the solve: a long standstill (against what comes after it) before any cross or block is made, and a whole solve behind it.
    * -> how many turns stand before the last such standstill, 0: none
    */
   const LATE = 1500, WHOLE = 25, CROSSES = 12;      // (nobody turns more than that for a cross and has none)
@@ -1131,6 +1148,13 @@ const FilmRead = (() => {
 
     // the turns before a long standstill were not of the solve: it begins with the cube as it was seen there
     async function begun(r, k, E, q) {
+      // (the turns lead back to a cube that is half solved: the solve began before the place it was read from)
+      if (r.half !== undefined && !over) {
+        const b = beginning(coarse, u, E, before(k), p, r.half); if (!b) return r;
+        say({ stage: 'again', solve: k }); const q2 = await until(more(b.c - 150, E + 400)); if (over) return r;
+        let s = await solveOne(k, E, b, cubes(b.A), q2, p); if (s.later && !over) s = await s.later();
+        return s.x && (s.x.joined || s.x.outline) ? s : r;
+      }
       if (r.x && r.x.joined && !over) {
         const b = beginning(coarse, u, E, before(k), p), m = b && !b.open && r.x.turns.length > WHOLE ? leftOver(r.x, frames(coarse, b.a, b.c), { ...p, ...TURNS }) : 0; if (m) r = { ...r, x: without(r.x, m) };
       }
@@ -1194,7 +1218,7 @@ const FilmRead = (() => {
       if (z0[1] - z0[0] > -6) ({ Z, z0 } = cubes(await reveal(q, e, b.A, p, search, x => say({ solve: k, ...x }))));
       Z = Z.slice(0, 400); z0 = z0.slice(0, 400);
       ({ Z, z0 } = likely(Z, z0, b.A, timed.map(x => x.state)));
-      const held = !crossed(Z[0]) && !b.open ? Z[0] : null, sure = z0[1] - z0[0] < -HELD;      // (the scrambled cube, whatever becomes of the turns)
+      const held = !crossed(Z[0], b.A) && !b.open ? Z[0] : null, sure = z0[1] - z0[0] < -HELD;      // (the scrambled cube, whatever becomes of the turns)
       const Z1 = Z, z1 = z0, top = z0[0], lead = z0.map(v => v - top), doubtful = r => b.open || rush(r, q.t) > RUSH, look = async (Z, z, args) => found(await search(searchInput(q, e, Z, z, p), args));
       // A search from the likeliest beginnings; what does not join tells better ones, from its turns read forwards and backwards. -> { r, kept: joined and not doubtful }
       const round = async (args) => {
@@ -1241,7 +1265,7 @@ const FilmRead = (() => {
         if (r.best) retime(r, e);
         const invented = r.best && madeUp(r, e, q.t); if (invented) r.best = null;      // (by the times as they are in the film)
         if (r.best) halfway(r);
-        if (r.best && !real(r, q.t)) r.best = null;
+        const half = !!r.best && crossed(r.state); if (r.best && !real(r, q.t)) r.best = null;
         if (r.best && cutShort(q.t[r.best[r.best.length - 1][0]], E, q)) r.alt_total = Math.max(r.alt_total === undefined ? -Infinity : r.alt_total, r.total - LEAD + 1);      // (never sure)
         if (r.best && kept) astray(slips(r, e, q.t, p.mcost), e, q.t, p.mcost);
         if (r.best) r.best = played(r.state, r.best, q);
@@ -1249,7 +1273,7 @@ const FilmRead = (() => {
         const off = r.best && kept && x.margin >= LEAD ? oneOff(r, e, q.t) : -1;
         if (off >= 0) offBy(x, off, even(q.t[q.t.length - 1]));
         if (!x.joined && held && !invented) { const o = outline(q, E); if (o) { x.outline = o; x[sure ? 'start' : 'guess'] = Array.from(held, v => FACES[v]).join(''); } }
-        return told(x, r);
+        return half ? { ...told(x, r), half: b.a } : told(x, r);
       }
       function ended(r) { r.best = played(r.state, r.best, q); if (isSolved(r.state) || r.best.length < 6) return told({ name: k, solved: E, still: b.c, joined: false }, { ...r, best: null }); halfway(r); return told({ ...describe({ name: k, E, c: b.c, Z, r, t: q.t }), short: (r.fit[1] - r.fit[0]) / Math.max(1, sum(e.w)) }, r); }
       function told(x, r) {
