@@ -4,7 +4,7 @@
 'use strict';
 
 const FilmEyes = (() => {
-  const RUN = 8 /* pictures the reader takes in one run: known beforehand, a sixth faster on the graphics chip */, SEE = 320, READ = 224, SURE = 0.5, THUMB = 24, SAME = 0.6 /* the place of another cube */, STANDS = 0.75, STILLS = 0.93, HAND = 192, WIDE = 3;
+  const RUN = 8 /* pictures the reader takes in one run: known beforehand, a sixth faster on the graphics chip */, SEE = 320, READ = 224, SURE = 0.5, THUMB = 24, SAME = 0.6 /* the place of another cube */, STANDS = 0.75, STILLS = 0.93, HAND = 192, WIDE = 3, GROWN = 1.6 /* times its usual size: no cube, an arm or a box */, NEARER = 1.5e6 /* as long as this (microseconds): it came nearer */;
   let ort = null, finder = null, reader = null, hands = null, small = null, large = null, palm = null, on = '', full = false;
   const canvas = n => new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: false, alpha: false });      // (drawn by the graphics chip, where the picture is: four times as fast)
   /** runtime: onnxruntime-web; where: address of the models */
@@ -26,8 +26,8 @@ const FilmEyes = (() => {
 
   /** A film: pictures come in with add(), in order; each(k, t, reading) is told of what was read. The picture as it is shown: quarter turns to the right already done. */
   class Film {
-    constructor(width, height, turned = 0) { this.turned = turned; [this.w, this.h] = turned % 2 ? [height, width] : [width, height]; this.now = null; this.missed = 0; this.tries = 0; this.rest = []; this.others = []; this.last = null; this.calm = 0; this.round = 0; this.empty = new Map(); this.stands = new Map(); this.taken = 0; this.stir = 0; this.beside = null; }
-    mark(b) { if (!this.other(b)) this.others.push(b); this.rest = this.rest.filter(p => over(p.box, b) < SAME); }
+    constructor(width, height, turned = 0) { this.turned = turned; [this.w, this.h] = turned % 2 ? [height, width] : [width, height]; this.now = null; this.missed = 0; this.tries = 0; this.rest = []; this.others = []; this.last = null; this.calm = 0; this.round = 0; this.empty = new Map(); this.stands = new Map(); this.taken = 0; this.stir = 0; this.beside = null; this.sizes = []; this.grown = null; this.spot = null; this.stay = 0; }
+    mark(b) { if (!this.other(b)) { this.others.push(b); this.sizes = []; this.grown = null; } this.rest = this.rest.filter(p => over(p.box, b) < SAME); }
     whole() { const L = Math.max(this.w, this.h); return [(this.w - L) / 2, (this.h - L) / 2, L]; }
     // part (x, y, side) of the shown picture onto a canvas of n points
     put(c, n, f, x, y, side, back) {
@@ -56,10 +56,10 @@ const FilmEyes = (() => {
         if (await there(p.box)) { if (++p.seen >= 3) this.mark(p.box); } else if (++p.gone >= 2) this.rest.splice(this.rest.indexOf(p), 1);
       }
       // (and the other way round: the one followed does not move, and beside it one is moved)
-      if (b && !this.missed && this.calm >= 24) {
+      if (b && !this.missed && this.stay >= 24) {
         const [z] = await this.looks([f], ...this.whole(), [b, ...this.others]), at = z.box && apart(z.box, b) ? z.box : null;
-        this.stir = at ? (this.beside && over(this.beside, at) < STILLS ? this.stir + 1 : this.stir) : 0; this.beside = at;
-        if (this.stir >= 3) { this.mark(b); this.now = this.beside = this.last = null; this.stir = this.calm = 0; }
+        const went = at && this.beside && over(this.beside, at) < STANDS; this.stir = at ? this.stir + went : 0; if (!at || !this.beside || went) this.beside = at;
+        if (this.stir >= 3) { this.mark(b); this.now = this.beside = this.last = this.spot = null; this.stir = this.calm = this.stay = 0; }
       } else { this.stir = 0; this.beside = null; }
       if (++this.round % 4 === 0) {
         const l = this.others.filter(p => (this.stands.get(p) || 0) < 5), p = l[this.round / 4 % l.length];      // (seen there often enough, it stays one: an arm may be before it)
@@ -75,30 +75,41 @@ const FilmEyes = (() => {
     // around a place: four times as wide as the cube there
     async around(f, b) { return (await this.near([f], b))[0]; }
     near(l, b) { const L = Math.max(b[2], b[3]) * 4; return this.looks(l, b[0] + b[2] / 2 - L / 2, b[1] + b[3] / 2 - L / 2, L); }
+    // the box if it can be the cube's: a cube does not grow from one picture to the next
+    fit(b) { const l = this.sizes; return b && !(l.length >= 30 && Math.max(b[2], b[3]) > GROWN * [...l].sort((x, y) => x - y)[l.length >> 1]) ? b : null; }
     async find(f) {
+      const all = []; let b = await this.seek(f, (x) => { if (x) all.push(x); return this.fit(x); });
+      if (b) this.grown = null;
+      else if (all.length && this.grown === null) this.grown = f.timestamp;
+      else if (all.length && f.timestamp - this.grown >= NEARER) { this.sizes = []; this.grown = null; b = all[all.length - 1]; }
+      return b;
+    }
+    async seek(f, fit) {
       const less = 0.25 * Math.max(this.w, this.h);
       // (where it was a moment ago it mostly still is: one look, not two)
-      if (this.now && !this.missed && Math.max(this.now[2], this.now[3]) < less) { const z = await this.around(f, this.now); if (z.box) return z.box; }
-      const whole = await this.look(f), near = whole.box || this.now;
-      if (near && Math.max(near[2], near[3]) < less) { const z = await this.around(f, near); if (z.box) return z.box; }
-      if (whole.box || this.now) return whole.box;
+      if (this.now && !this.missed && Math.max(this.now[2], this.now[3]) < less) { const z = fit((await this.around(f, this.now)).box); if (z) return z; }
+      const whole = fit((await this.look(f)).box), near = whole || this.now;
+      if (near && Math.max(near[2], near[3]) < less) { const z = fit((await this.around(f, near)).box); if (z) return z; }
+      if (whole || this.now) return whole;
       const p = await this.parts(f); if (!p) return null;
-      return (await this.around(f, p.box)).box;
+      return fit((await this.around(f, p.box)).box);
     }
     /** where the cube is in this picture, smoothed */
     async track(f) { const b = this.settle(await this.find(f)); if (++this.taken % 8 === 0) await this.rests(f); return b; }
     /** the same for some pictures shortly after each other: where the cube was just now, all in one run; one by one where it is not there */
     async follow(l) {
       const small = this.now && Math.max(this.now[2], this.now[3]) < 0.25 * Math.max(this.w, this.h), seen = this.now && !this.missed ? small ? await this.near(l, this.now) : await this.looks(l) : [], out = [];
-      for (let i = 0; i < l.length; i++) out.push(seen[i] && seen[i].box ? this.settle(seen[i].box) : await this.track(l[i]));
+      for (let i = 0; i < l.length; i++) out.push(seen[i] && this.fit(seen[i].box) ? this.settle(seen[i].box) : await this.track(l[i]));
       if (l.length) await this.rests(l[l.length - 1]);
       return out;
     }
     settle(b) {
       // (at rest: ten pictures in a row at the same place)
       if (b && this.last && over(this.last, b) >= STILLS) { if (++this.calm === 10 && this.rest.length < 8 && !this.rest.some(p => over(p.box, b) >= STANDS) && !this.other(b)) this.rest.push({ box: b, seen: 0, gone: 0 }); } else this.calm = 0;
+      // (at the same place for a while: the box of a cube half in the picture is never quite still)
+      if (b) { if (this.spot && over(this.spot, b) >= STANDS) this.stay++; else { this.spot = b; this.stay = 0; } }
       this.last = b;
-      if (!b) { if (++this.missed > 8) this.now = null; } else { this.missed = 0; this.now = this.now && over(this.now, b) >= 0.3 ? this.now.map((p, i) => p + (b[i] - p) * 0.6) : b; }
+      if (!b) { if (++this.missed > 8) this.now = null; } else { this.missed = 0; this.sizes.push(Math.max(b[2], b[3])); if (this.sizes.length > 150) this.sizes.shift(); this.now = this.now && over(this.now, b) >= 0.3 ? this.now.map((p, i) => p + (b[i] - p) * 0.6) : b; }
       return this.now;
     }
     /** the sides of the cube a palm is at (FilmHands.sides), null: not looked for */

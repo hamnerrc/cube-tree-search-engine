@@ -38,6 +38,8 @@ const FilmSolves = (() => {
   const lockups = (text, steps) => { let k = 0; return text.split('\n').map(l => (l.split(' //')[0].split(' ').some(t => t && !ROT.test(t)) && steps[k] ? locked(l, steps[k++]) : l)).join('\n'); };
   // The last turn made long after the others: the timer had been stopped by then. (Of 37 filmed solves one was such a +2, 1.7 s; in the others the last turn came after half a second at most.)
   const isLate = (at) => { const n = at.length, gaps = at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b); return n > 20 && at[n - 1] - at[n - 2] >= Math.max(1000, 10 * gaps[gaps.length >> 1]); };
+  // How long a solve took that could not be read is a guess, never its time: 10 of 18 were off by more than 1.5 s. More than this between the inspection and the first turn seen: not even a guess.
+  const MISSED = 2000;
   /** timed: solves of a timer { scramble, time (without the penalty), plus2, dnf, date, result }: the one that belongs to a solve gives its time, its scramble, and whether that was on the cube.
    *  first: how many solves of the same average came before, from another film.
    *  list: of FilmRead.solves; model: of the way pros write; group: the name of the film; date: of its first picture. -> { solves, unread: [ms: where a solve ended that could not be read] } */
@@ -63,9 +65,9 @@ const FilmSolves = (() => {
     }
     for (const x of blanks) {
       const j = m.of.indexOf(done.indexOf(x)), own = j < 0 ? null : timed[j], cube = x.start && [...x.start].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''), known = own && (m.same[j] || !cube) ? own.scramble : cube && scrambleTo(cube), scramble = known || (x.blank.guess && scrambleTo([...x.blank.guess].map(c => HOME[9 * 'URFDLB'.indexOf(c)]).join(''))); if (!scramble) continue;      // (a guess only keeps its place: lost)
-      const { from, to, still } = x.blank.outline, seconds = Math.round((to - from) / 10) / 100; unread.splice(unread.indexOf(x.blank.solved), 1);
-      solves.push({ t: Math.round(date + from), scramble, text: '', hand: all || hand, ...(who ? { who } : {}), title: own && own.dnf ? 'DNF' : own && own.plus2 ? '+2' : '', ...(own && own.dnf ? {} : { result: own && own.time && Math.abs(own.time - seconds) < 3 ? own.result : seconds }), group,
-        film: { ...(bytes ? { bytes } : {}), ...(fps ? { fps } : {}), from: Math.round(from), at: [], blank: 1, ...(known ? {} : { lost: 1 }), long: Math.round(to - from), still: still.map(p => p.map(t => Math.round(t - from))), ...(all ? {} : { hands: '?' }), ...(own ? { timer: own.scramble } : {}), unsure: 1 } });
+      const { from, to, still } = x.blank.outline, late = from - x.blank.still > MISSED, result = own && own.time ? own.result : 0; unread.splice(unread.indexOf(x.blank.solved), 1);
+      solves.push({ t: Math.round(date + from), scramble, text: '', hand: all || hand, ...(who ? { who } : {}), title: own && own.dnf ? 'DNF' : own && own.plus2 ? '+2' : '', ...(own && own.dnf || !result ? {} : { result }), group,
+        film: { ...(bytes ? { bytes } : {}), ...(fps ? { fps } : {}), from: Math.round(from), at: [], blank: 1, ...(known ? {} : { lost: 1 }), ...(late ? { late: 1 } : {}), long: Math.round(to - from), still: still.map(p => p.map(t => Math.round(t - from))), ...(all ? {} : { hands: '?' }), ...(own ? { timer: own.scramble } : {}), unsure: 1 } });
     }
     solves.sort((a, b) => a.t - b.t);
     solves.forEach((x, i) => { x.title = `${group} ${first + i + 1}${x.title ? ` (${x.title})` : ''}`; });
